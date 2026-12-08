@@ -20,13 +20,13 @@
     "e2e:setup": "npx playwright install chromium"
   },
   "dependencies": {
-    "@auth/core": "^0.37.0",
+    "@auth/core": "^0.41.3",
     "@capacitor/android": "^7.4.2",
     "@capacitor/cli": "^7.4.2",
     "@capacitor/core": "^7.4.2",
     "@capacitor/haptics": "^7.0.2",
     "@capacitor/ios": "^7.4.2",
-    "@convex-dev/auth": "^0.0.88",
+    "@convex-dev/auth": "^0.0.99",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
