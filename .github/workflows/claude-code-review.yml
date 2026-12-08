@@ -12,6 +12,11 @@ on:
 
 jobs:
   claude-review:
+    # Opt-in: skipped unless the repository variable ENABLE_CLAUDE_REVIEW is 'true'.
+    # The action needs the Claude GitHub App (https://github.com/apps/claude)
+    # installed on this repo plus the CLAUDE_CODE_OAUTH_TOKEN secret; without
+    # them it fails every PR with "Claude Code is not installed on this repository".
+    if: vars.ENABLE_CLAUDE_REVIEW == 'true'
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||
