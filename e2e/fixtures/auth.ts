@@ -45,7 +45,7 @@ async function signInTestUser(
   displayName: string
 ): Promise<void> {
   // Navigate to test login page
-  await page.goto("/test-login");
+  await page.goto("/dev/test-login");
 
   // Wait for the page to load
   await page.waitForSelector('[data-testid="test-login-page"]', {
