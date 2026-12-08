@@ -4,7 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
  * Playwright configuration for E2E testing.
  *
  * Prerequisites:
- * 1. Run `npx convex dev` in one terminal (Convex backend)
+ * 1. Run `npx convex dev` in one terminal (Convex backend). The dev
+ *    deployment must have ENABLE_E2E_PASSWORD_AUTH=true so the test login
+ *    page can use the Password provider (see convex/lib/authProviders.ts).
  * 2. The webServer config below will start `npm run dev` automatically
  *
  * Or run both manually and use `reuseExistingServer: true`

@@ -1,16 +1,11 @@
 import { convexAuth } from "@convex-dev/auth/server";
-import { Password } from "@convex-dev/auth/providers/Password";
-import { ResendOTP } from "./ResendOTP";
-
-// Password provider for E2E testing - allows programmatic sign-in without email OTP
-const TestPassword = Password({
-  id: "password",
-  // No email verification required for test accounts
-});
+import { buildAuthProviders } from "./lib/authProviders";
 
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  // Include Password provider for E2E testing alongside OTP for production
-  providers: [ResendOTP, TestPassword],
+  // Email OTP everywhere. The unverified Password provider used by E2E tests
+  // is added only when the deployment sets ENABLE_E2E_PASSWORD_AUTH=true
+  // (see convex/lib/authProviders.ts). Production does not set it.
+  providers: buildAuthProviders(process.env),
   callbacks: {
     async createOrUpdateUser(ctx, args) {
       if (args.existingUserId) {
