@@ -5,6 +5,10 @@
  * to authenticate without email OTP verification.
  *
  * IMPORTANT: This page should only be accessible in development.
+ *
+ * The backend only registers the Password provider when the Convex deployment
+ * sets ENABLE_E2E_PASSWORD_AUTH=true (see convex/lib/authProviders.ts).
+ * Without it, sign-in here fails with a provider-not-configured error.
  */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
