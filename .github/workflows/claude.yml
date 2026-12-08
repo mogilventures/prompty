@@ -12,11 +12,14 @@ on:
 
 jobs:
   claude:
+    # Opt-in: skipped unless the repository variable ENABLE_CLAUDE_REVIEW is 'true'
+    # (needs the Claude GitHub App installed; see claude-code-review.yml).
     if: |
+      vars.ENABLE_CLAUDE_REVIEW == 'true' && (
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude'))))
     runs-on: ubuntu-latest
     permissions:
       contents: read
