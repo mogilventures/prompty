@@ -1,4 +1,9 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "fix/pr93-convex-node-bundle": false
+    }
+  },
   "rewrites": [
     {
       "source": "/(.*)",
