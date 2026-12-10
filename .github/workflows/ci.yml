@@ -32,6 +32,9 @@ jobs:
       
     - name: Type check
       run: npx tsc --noEmit
+
+    - name: Run unit tests
+      run: npm run test:once
       
     - name: Build project
       run: npm run build
@@ -41,7 +44,6 @@ jobs:
 
   convex-check:
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
     
     steps:
     - name: Checkout code
@@ -57,4 +59,4 @@ jobs:
       run: npm ci
       
     - name: Validate Convex functions
-      run: npx convex dev --until-success --dry-run || echo "Convex validation completed"
+      run: npx convex codegen --typecheck enable
