@@ -87,7 +87,7 @@
     "react-window-infinite-loader": "^1.0.10",
     "recharts": "^2.15.4",
     "resend": "^6.0.1",
-    "sharp": "^0.33.5",
+    "sharp": "^0.35.6",
     "sonner": "^1.7.4",
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
