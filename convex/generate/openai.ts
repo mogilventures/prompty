@@ -68,15 +68,16 @@ export async function generateWithOpenAI(
         style: "vivid",
       });
 
-      if (!dalleResponse.data || !dalleResponse.data[0]) {
+      const generatedImage = dalleResponse.data?.[0];
+      if (!generatedImage) {
         throw new Error("No image data returned from DALL-E 3");
       }
 
-      imageUrl = dalleResponse.data[0].url!;
-      
+      imageUrl = generatedImage.url!;
+
       // DALL-E responses might include revised prompt
-      if (dalleResponse.data[0].revised_prompt) {
-        console.log(`[generateWithOpenAI] DALL-E revised prompt: ${dalleResponse.data[0].revised_prompt}`);
+      if (generatedImage.revised_prompt) {
+        console.log(`[generateWithOpenAI] DALL-E revised prompt: ${generatedImage.revised_prompt}`);
       }
     }
 
