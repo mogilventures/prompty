@@ -482,4 +482,140 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
     );
     expect(expiredMiss).toEqual({ hit: false });
   });
+
+  it("atomically reserves quota slots & credits across concurrent rounds and refunds credits on failure", async () => {
+    const t = convexTest(schema);
+    const { hostUserId, roomId, roundId, promptIds } = await t.run(
+      async (ctx) => {
+        const hostId = await ctx.db.insert("users", { name: "Host" });
+        const rId = await ctx.db.insert("rooms", {
+          code: "RES123",
+          name: "Reserve Room",
+          hostId,
+          status: "playing",
+          settings: {
+            maxPlayers: 8,
+            roundsPerGame: 3,
+            timePerRound: 60,
+            isPrivate: false,
+            allowLateJoin: true,
+          },
+          createdAt: NOW,
+        });
+        const pId = await ctx.db.insert("players", {
+          roomId: rId,
+          userId: hostId,
+          status: "connected",
+          isHost: true,
+          score: 0,
+          joinedAt: NOW,
+          lastSeenAt: NOW,
+        });
+        const cardId = await ctx.db.insert("questionCards", {
+          text: "Draw a wizard",
+          isActive: true,
+        });
+        const rndId = await ctx.db.insert("rounds", {
+          roomId: rId,
+          roundNumber: 1,
+          questionCardId: cardId,
+          status: "generating",
+          startedAt: NOW,
+        });
+        const pr1 = await ctx.db.insert("prompts", {
+          roundId: rndId,
+          playerId: pId,
+          text: "Prompt 1",
+          submittedAt: NOW,
+        });
+        const pr2 = await ctx.db.insert("prompts", {
+          roundId: rndId,
+          playerId: pId,
+          text: "Prompt 2",
+          submittedAt: NOW,
+        });
+        const pr3 = await ctx.db.insert("prompts", {
+          roundId: rndId,
+          playerId: pId,
+          text: "Prompt 3",
+          submittedAt: NOW,
+        });
+        // Daily limit 1 + 1 prepaid credit = 2 total allowed images
+        await ctx.db.insert("hostEntitlements", {
+          userId: hostId,
+          plan: "credits",
+          dailyImageLimit: 1,
+          creditBalance: 1,
+          updatedAt: NOW,
+        });
+        return {
+          hostUserId: hostId,
+          roomId: rId,
+          roundId: rndId,
+          promptIds: [pr1, pr2, pr3],
+        };
+      },
+    );
+
+    const dayKey = getUtcDayKey(NOW);
+
+    // Reserve 2 slots first (1 daily + 1 credit), leaving 0 remaining
+    const firstBatch = await t.mutation(internal.game.reserveGenerationSlots, {
+      dayKey,
+      hostUserId,
+      roomId,
+      roundId,
+      provider: "fal",
+      model: "fal/flux-schnell",
+      promptIds: [promptIds[0], promptIds[1]],
+      dailyGlobalImageLimit: 100,
+      dailyHostImageLimit: 1,
+      now: NOW,
+    });
+
+    expect(firstBatch[0].allowed).toBe(true);
+    expect(firstBatch[0].usesCredit).toBe(false);
+    expect(firstBatch[1].allowed).toBe(true);
+    expect(firstBatch[1].usesCredit).toBe(true);
+
+    // A second concurrent round reserving before the first batch finishes must be blocked
+    const secondBatch = await t.mutation(internal.game.reserveGenerationSlots, {
+      dayKey,
+      hostUserId,
+      roomId,
+      roundId,
+      provider: "fal",
+      model: "fal/flux-schnell",
+      promptIds: [promptIds[2]],
+      dailyGlobalImageLimit: 100,
+      dailyHostImageLimit: 1,
+      now: NOW,
+    });
+    expect(secondBatch[0].allowed).toBe(false);
+
+    // Reserved rows count toward usage and credit is already deducted
+    const midUsage = await t.query(internal.game.getQuotaUsageAndEntitlement, {
+      hostUserId,
+      dayKey,
+    });
+    expect(midUsage.hostUsedToday).toBe(2);
+    expect(midUsage.entitlement?.creditBalance).toBe(0);
+
+    // Finalizing the credit-backed reservation as failed refunds the credit and frees the reserved slot
+    await t.mutation(internal.game.finalizeGenerationReservation, {
+      ledgerId: firstBatch[1].ledgerId,
+      status: "failed",
+      provider: "fal",
+      model: "fal/flux-schnell",
+      estimatedCostUsd: 0,
+      refundCredit: true,
+    });
+
+    const afterRefund = await t.query(internal.game.getQuotaUsageAndEntitlement, {
+      hostUserId,
+      dayKey,
+    });
+    expect(afterRefund.hostUsedToday).toBe(1);
+    expect(afterRefund.entitlement?.creditBalance).toBe(1);
+  });
 });

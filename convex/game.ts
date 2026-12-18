@@ -47,6 +47,8 @@ export {
   storeImageCache,
   getQuotaUsageAndEntitlement,
   recordGenerationLedger,
+  reserveGenerationSlots,
+  finalizeGenerationReservation,
 } from "./game/generation";
 
 // Scoring - Score calculation

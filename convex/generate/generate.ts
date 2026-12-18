@@ -23,7 +23,6 @@ import {
   type ProviderGenerationOutput,
 } from "./providers";
 import {
-  evaluateGenerationQuota,
   getUtcDayKey,
   parseQuotaConfig,
   type QuotaEnv,
@@ -236,81 +235,64 @@ export const generateDecoratedImages = internalAction({
         cacheMissPrompts.push(prompt);
       }
 
-      // Phase 2: Enforce global + host daily quota before invoking external providers.
+      // Phase 2: Atomically reserve global + host daily quota slots (and prepaid credits)
+      // in a single mutation transaction before invoking external providers.
       const allowedToGenerate: Array<{
         prompt: { id: Id<"prompts">; text: string };
+        ledgerId: Id<"generationLedger">;
         usesCredit: boolean;
       }> = [];
 
       if (cacheMissPrompts.length > 0) {
-        const usage = await ctx.runQuery(
-          internal.game.getQuotaUsageAndEntitlement,
+        const promptById = new Map(
+          cacheMissPrompts.map((p) => [p.id, p] as const),
+        );
+
+        const reservations = await ctx.runMutation(
+          internal.game.reserveGenerationSlots,
           {
-            hostUserId: round.hostUserId,
             dayKey,
+            hostUserId: round.hostUserId,
+            roomId: round.roomId,
+            roundId,
+            provider: getProviderName(primaryModel),
+            model: primaryModel,
+            promptIds: cacheMissPrompts.map((p) => p.id),
+            dailyGlobalImageLimit: quotaConfig.dailyGlobalImageLimit,
+            dailyHostImageLimit: quotaConfig.dailyHostImageLimit,
+            now,
           },
         );
 
-        let runningGlobalUsed = usage.globalUsedToday;
-        let runningHostUsed = usage.hostUsedToday;
-        const runningEntitlement = usage.entitlement
-          ? { ...usage.entitlement }
-          : null;
+        for (const reservation of reservations) {
+          const prompt = promptById.get(reservation.promptId);
+          if (!prompt) continue;
 
-        for (const prompt of cacheMissPrompts) {
-          const decision = evaluateGenerationQuota({
-            globalUsedToday: runningGlobalUsed,
-            hostUsedToday: runningHostUsed,
-            entitlement: runningEntitlement,
-            config: quotaConfig,
-            now,
-            cacheHit: false,
-          });
-
-          if (!decision.allowed) {
+          if (!reservation.allowed) {
+            const msg = reservation.error ?? "Daily image generation limit reached.";
             quotaBlocked++;
             failed++;
-            quotaError = quotaError ?? decision.message;
-
-            await ctx.runMutation(internal.game.recordGenerationLedger, {
-              dayKey,
-              hostUserId: round.hostUserId,
-              roomId: round.roomId,
-              roundId,
-              provider: "quota",
-              model: primaryModel,
-              estimatedCostUsd: 0,
-              cacheHit: false,
-              status: "quota_blocked",
-              consumeCredit: false,
-            });
+            quotaError = quotaError ?? msg;
 
             await ctx.runMutation(internal.game.storeImageError, {
               promptId: prompt.id,
-              error: decision.message,
+              error: msg,
             });
-
             handledPromptIds.add(prompt.id);
             continue;
           }
 
-          runningGlobalUsed++;
-          runningHostUsed++;
-          if (decision.usesCredit && runningEntitlement) {
-            runningEntitlement.creditBalance = Math.max(
-              0,
-              runningEntitlement.creditBalance - 1,
-            );
-          }
-
           allowedToGenerate.push({
             prompt,
-            usesCredit: decision.usesCredit,
+            ledgerId: reservation.ledgerId,
+            usesCredit: reservation.usesCredit,
           });
         }
       }
 
       // Phase 3: Generate allowed prompts via configured fallback chain in bounded batches.
+      // Use Promise.allSettled with per-prompt isolation so one failure cannot create
+      // duplicate images or leave reserved credits unrefunded.
       for (
         let i = 0;
         i < allowedToGenerate.length;
@@ -321,96 +303,146 @@ export const generateDecoratedImages = internalAction({
           i + MAX_CONCURRENT_GENERATIONS,
         );
 
-        await Promise.all(
-          batch.map(async ({ prompt, usesCredit }) => {
-            const result = await executeWithProviderFallback(
-              providerChain,
-              (candidateModel) =>
-                dispatchProvider(
-                  ctx,
-                  candidateModel,
-                  prompt.text,
-                  round.questionText,
-                ),
-            );
-
-            if (result.ok) {
-              await ctx.runMutation(internal.game.storeGeneratedImage, {
-                promptId: prompt.id,
-                imageUrl: result.url,
-                storageId: result.storageId,
-                metadata: {
-                  ...result.metadata,
-                  cacheHit: false,
-                  generatedAt: Date.now(),
-                },
-              });
-
-              await ctx.runMutation(internal.game.recordGenerationLedger, {
-                dayKey,
-                hostUserId: round.hostUserId,
-                roomId: round.roomId,
-                roundId,
-                provider: result.provider,
-                model: result.model,
-                estimatedCostUsd: result.estimatedCostUsd,
-                cacheHit: false,
-                status: "succeeded",
-                consumeCredit: usesCredit,
-              });
-
-              if (cacheEnabled) {
-                try {
-                  const promptHash = await computeImageCacheKey(
-                    round.questionText,
+        await Promise.allSettled(
+          batch.map(async ({ prompt, ledgerId, usesCredit }) => {
+            let storedImage = false;
+            try {
+              const result = await executeWithProviderFallback(
+                providerChain,
+                (candidateModel) =>
+                  dispatchProvider(
+                    ctx,
+                    candidateModel,
                     prompt.text,
-                    result.model,
-                  );
-                  await ctx.runMutation(internal.game.storeImageCache, {
-                    promptHash,
-                    imageUrl: result.url,
-                    storageId: result.storageId,
+                    round.questionText,
+                  ),
+              );
+
+              if (result.ok) {
+                await ctx.runMutation(internal.game.storeGeneratedImage, {
+                  promptId: prompt.id,
+                  imageUrl: result.url,
+                  storageId: result.storageId,
+                  metadata: {
+                    ...result.metadata,
+                    cacheHit: false,
+                    generatedAt: Date.now(),
+                  },
+                });
+                storedImage = true;
+                handledPromptIds.add(prompt.id);
+
+                await ctx.runMutation(
+                  internal.game.finalizeGenerationReservation,
+                  {
+                    ledgerId,
+                    status: "succeeded",
+                    provider: result.provider,
                     model: result.model,
-                    originalPrompt: prompt.text,
-                    questionText: round.questionText,
+                    estimatedCostUsd: result.estimatedCostUsd,
+                    refundCredit: false,
+                  },
+                );
+
+                if (cacheEnabled) {
+                  try {
+                    const promptHash = await computeImageCacheKey(
+                      round.questionText,
+                      prompt.text,
+                      result.model,
+                    );
+                    await ctx.runMutation(internal.game.storeImageCache, {
+                      promptHash,
+                      imageUrl: result.url,
+                      storageId: result.storageId,
+                      model: result.model,
+                      originalPrompt: prompt.text,
+                      questionText: round.questionText,
+                    });
+                  } catch (cacheError) {
+                    console.warn(
+                      `[generateDecoratedImages] Failed to populate imageCache for prompt ${prompt.id}:`,
+                      cacheError,
+                    );
+                  }
+                }
+
+                succeeded++;
+                return;
+              }
+
+              console.error(
+                `[generateDecoratedImages] All providers failed for prompt ${prompt.id}: ${result.error}`,
+              );
+
+              await ctx.runMutation(
+                internal.game.finalizeGenerationReservation,
+                {
+                  ledgerId,
+                  status: "failed",
+                  provider: getProviderName(primaryModel),
+                  model: primaryModel,
+                  estimatedCostUsd: 0,
+                  refundCredit: usesCredit,
+                },
+              );
+
+              await ctx.runMutation(internal.game.storeImageError, {
+                promptId: prompt.id,
+                error: result.error,
+              });
+              handledPromptIds.add(prompt.id);
+              failed++;
+            } catch (promptError) {
+              const errMsg =
+                promptError instanceof Error
+                  ? promptError.message
+                  : "Unexpected generation error";
+              console.error(
+                `[generateDecoratedImages] Prompt ${prompt.id} failed unexpectedly:`,
+                promptError,
+              );
+
+              try {
+                await ctx.runMutation(
+                  internal.game.finalizeGenerationReservation,
+                  {
+                    ledgerId,
+                    status: storedImage ? "succeeded" : "failed",
+                    provider: getProviderName(primaryModel),
+                    model: primaryModel,
+                    estimatedCostUsd: 0,
+                    refundCredit: !storedImage && usesCredit,
+                  },
+                );
+              } catch (finalizeError) {
+                console.error(
+                  `[generateDecoratedImages] Failed to finalize reservation ${ledgerId}:`,
+                  finalizeError,
+                );
+              }
+
+              if (!storedImage && !handledPromptIds.has(prompt.id)) {
+                try {
+                  await ctx.runMutation(internal.game.storeImageError, {
+                    promptId: prompt.id,
+                    error: errMsg,
                   });
-                } catch (cacheError) {
-                  console.warn(
-                    `[generateDecoratedImages] Failed to populate imageCache for prompt ${prompt.id}:`,
-                    cacheError,
+                  handledPromptIds.add(prompt.id);
+                } catch (storeErr) {
+                  console.error(
+                    `[generateDecoratedImages] Failed to store error for prompt ${prompt.id}:`,
+                    storeErr,
                   );
                 }
               }
 
-              handledPromptIds.add(prompt.id);
-              succeeded++;
-              return;
+              if (storedImage) {
+                succeeded++;
+              } else {
+                failed++;
+              }
             }
-
-            console.error(
-              `[generateDecoratedImages] All providers failed for prompt ${prompt.id}: ${result.error}`,
-            );
-
-            await ctx.runMutation(internal.game.recordGenerationLedger, {
-              dayKey,
-              hostUserId: round.hostUserId,
-              roomId: round.roomId,
-              roundId,
-              provider: getProviderName(primaryModel),
-              model: primaryModel,
-              estimatedCostUsd: 0,
-              cacheHit: false,
-              status: "failed",
-              consumeCredit: false,
-            });
-
-            await ctx.runMutation(internal.game.storeImageError, {
-              promptId: prompt.id,
-              error: result.error,
-            });
-
-            handledPromptIds.add(prompt.id);
-            failed++;
           }),
         );
       }
