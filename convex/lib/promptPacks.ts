@@ -142,9 +142,12 @@ export function assertValidPromptPackCategories(
   input: ReadonlyArray<string>
 ): Array<PromptPackCategory> {
   const parsed = parsePromptPackCategories(input);
-  if (!parsed.ok) {
+  if ("invalidCategories" in parsed) {
+    const sample = parsed.invalidCategories
+      .slice(0, 5)
+      .map((s) => s.slice(0, 32));
     throw new Error(
-      `Invalid prompt pack ${parsed.invalidCategories.length === 1 ? "category" : "categories"}: ${parsed.invalidCategories.join(", ")}`
+      `Invalid prompt pack ${parsed.invalidCategories.length === 1 ? "category" : "categories"}: ${sample.join(", ")}`
     );
   }
   return parsed.categories;

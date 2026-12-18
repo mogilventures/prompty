@@ -194,10 +194,9 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
   const buildWinnerCardInput = () => {
     if (!primaryWinner) return null;
     const winnerName =
-      primaryWinner.authorName ??
-      (winningImages.length > 1
+      winningImages.length > 1
         ? `${winningImages.length}-Way Tie`
-        : sortedPlayers[0]?.displayName ?? "Round Winner");
+        : primaryWinner.authorName ?? "Round Winner";
 
     return {
       roundNumber: gameState.room.currentRound ?? 1,
@@ -319,6 +318,7 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
                         <img
                           src={primaryWinner.imageUrl}
                           alt="Winning submission"
+                          crossOrigin="anonymous"
                           className="w-full h-full object-cover"
                         />
                         
