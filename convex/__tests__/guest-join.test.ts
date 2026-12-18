@@ -84,6 +84,85 @@ describe("Guest Join, Host-Only Room Creation & Curated Prompts", () => {
         })
       ).rejects.toThrow("Only guest accounts can use guest profile setup");
     });
+
+    it("rejects legacy email accounts where isAnonymous is undefined", async () => {
+      const t = convexTest(schema);
+      const legacyUserId = await t.run(async (ctx) =>
+        ctx.db.insert("users", {
+          email: "legacy@example.com",
+          username: "legacyhost",
+          displayName: "Legacy Host",
+          onboardingCompleted: true,
+        })
+      );
+      const legacyClient = asUser(t, legacyUserId);
+
+      await expect(
+        legacyClient.mutation(api.users.setupGuestProfile, {
+          displayName: "Accidental Downgrade",
+        })
+      ).rejects.toThrow("Only guest accounts can use guest profile setup");
+
+      const stillHost = await t.run(async (ctx) => ctx.db.get(legacyUserId));
+      expect(stillHost?.isAnonymous).toBeUndefined();
+      expect(stillHost?.displayName).toBe("Legacy Host");
+    });
+
+    it("blocks anonymous guests from claiming host usernames via updateUsername or completeOnboarding", async () => {
+      const t = convexTest(schema);
+      const guestUserId = await t.run(async (ctx) =>
+        ctx.db.insert("users", {
+          isAnonymous: true,
+          onboardingCompleted: false,
+        })
+      );
+      const guestClient = asUser(t, guestUserId);
+
+      await expect(
+        guestClient.mutation(api.users.updateUsername, { username: "squatter" })
+      ).rejects.toThrow("Guest accounts cannot set a host username");
+
+      await expect(
+        guestClient.mutation(api.users.completeOnboarding, {
+          username: "squatter",
+          displayName: "Squatter",
+        })
+      ).rejects.toThrow("Guest accounts cannot complete host onboarding");
+    });
+  });
+
+  describe("host transfer guard", () => {
+    it("closes the waiting room instead of transferring host to an anonymous guest", async () => {
+      const t = convexTest(schema);
+      const { hostId, guestId } = await t.run(async (ctx) => {
+        const hostId = await ctx.db.insert("users", {
+          email: "host@example.com",
+          username: "roomhost",
+          displayName: "Room Host",
+          isAnonymous: false,
+          onboardingCompleted: true,
+        });
+        const guestId = await ctx.db.insert("users", {
+          isAnonymous: true,
+          displayName: "Party Guest",
+          onboardingCompleted: true,
+        });
+        return { hostId, guestId };
+      });
+
+      const hostClient = asUser(t, hostId);
+      const guestClient = asUser(t, guestId);
+      const { roomId, code } = await hostClient.mutation(api.rooms.create.createRoom, {
+        name: "Host Guard Room",
+      });
+      await guestClient.mutation(api.rooms.join.joinRoom, { code });
+
+      await hostClient.mutation(api.rooms.players.leaveRoom, { roomId });
+
+      const room = await t.run(async (ctx) => ctx.db.get(roomId));
+      expect(room?.status).toBe("finished");
+      expect(room?.hostId).toBe(hostId);
+    });
   });
 
   describe("host-only room creation guard", () => {

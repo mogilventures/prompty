@@ -45,12 +45,22 @@ export const leaveRoom = mutation({
         )
         .collect();
 
-      if (otherPlayers.length > 0) {
-        // Transfer host to next player
-        await ctx.db.patch(otherPlayers[0]._id, { isHost: true });
-        await ctx.db.patch(room._id, { hostId: otherPlayers[0].userId });
+      // Only transfer host to an email-authenticated (non-anonymous) player so
+      // anonymous guests cannot escalate to host privileges.
+      let nextHostPlayer: (typeof otherPlayers)[number] | null = null;
+      for (const candidate of otherPlayers) {
+        const candidateUser = await ctx.db.get(candidate.userId);
+        if (candidateUser && candidateUser.isAnonymous !== true) {
+          nextHostPlayer = candidate;
+          break;
+        }
+      }
+
+      if (nextHostPlayer) {
+        await ctx.db.patch(nextHostPlayer._id, { isHost: true });
+        await ctx.db.patch(room._id, { hostId: nextHostPlayer.userId });
       } else {
-        // Close room if no other players
+        // Close room if no eligible host remains
         await ctx.db.patch(room._id, { status: "finished", finishedAt: Date.now() });
       }
     }
