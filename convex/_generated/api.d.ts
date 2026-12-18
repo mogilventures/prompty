@@ -14,11 +14,11 @@ import type {
   FunctionReference,
 } from "convex/server";
 import type * as ResendOTP from "../ResendOTP.js";
+import type * as __tests___e2e from "../__tests__/e2e.js";
 import type * as __tests___fixtures from "../__tests__/fixtures.js";
 import type * as admin from "../admin.js";
 import type * as ai from "../ai.js";
 import type * as auth from "../auth.js";
-import type * as e2eTesting from "../e2eTesting.js";
 import type * as game_generation from "../game/generation.js";
 import type * as game_lifecycle from "../game/lifecycle.js";
 import type * as game_phases from "../game/phases.js";
@@ -33,11 +33,18 @@ import type * as generate_google from "../generate/google.js";
 import type * as generate_lib from "../generate/lib.js";
 import type * as generate_openai from "../generate/openai.js";
 import type * as http from "../http.js";
+import type * as lib_authProviders from "../lib/authProviders.js";
 import type * as lib_constants from "../lib/constants.js";
+import type * as lib_e2eHttpGuard from "../lib/e2eHttpGuard.js";
 import type * as lib_gameLogic from "../lib/gameLogic.js";
 import type * as lib_logger from "../lib/logger.js";
-import type * as rooms from "../rooms.js";
-import type * as testing from "../testing.js";
+import type * as rooms_create from "../rooms/create.js";
+import type * as rooms_helpers from "../rooms/helpers.js";
+import type * as rooms_index from "../rooms/index.js";
+import type * as rooms_join from "../rooms/join.js";
+import type * as rooms_players from "../rooms/players.js";
+import type * as rooms_settings from "../rooms/settings.js";
+import type * as rooms_state from "../rooms/state.js";
 import type * as users from "../users.js";
 
 /**
@@ -50,11 +57,11 @@ import type * as users from "../users.js";
  */
 declare const fullApi: ApiFromModules<{
   ResendOTP: typeof ResendOTP;
+  "__tests__/e2e": typeof __tests___e2e;
   "__tests__/fixtures": typeof __tests___fixtures;
   admin: typeof admin;
   ai: typeof ai;
   auth: typeof auth;
-  e2eTesting: typeof e2eTesting;
   "game/generation": typeof game_generation;
   "game/lifecycle": typeof game_lifecycle;
   "game/phases": typeof game_phases;
@@ -69,11 +76,18 @@ declare const fullApi: ApiFromModules<{
   "generate/lib": typeof generate_lib;
   "generate/openai": typeof generate_openai;
   http: typeof http;
+  "lib/authProviders": typeof lib_authProviders;
   "lib/constants": typeof lib_constants;
+  "lib/e2eHttpGuard": typeof lib_e2eHttpGuard;
   "lib/gameLogic": typeof lib_gameLogic;
   "lib/logger": typeof lib_logger;
-  rooms: typeof rooms;
-  testing: typeof testing;
+  "rooms/create": typeof rooms_create;
+  "rooms/helpers": typeof rooms_helpers;
+  "rooms/index": typeof rooms_index;
+  "rooms/join": typeof rooms_join;
+  "rooms/players": typeof rooms_players;
+  "rooms/settings": typeof rooms_settings;
+  "rooms/state": typeof rooms_state;
   users: typeof users;
 }>;
 export declare const api: FilterApi<

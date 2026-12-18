@@ -206,6 +206,7 @@ describe("convex/http.ts /e2e/* routes", () => {
       headers: { "x-e2e-test": "true", Origin: "http://localhost:8080" },
     });
     expect(res.status).toBe(404);
+    expect(await res.text()).toBe("Not Found");
   });
 
   it('allows /e2e/* routes only when ENABLE_E2E_ENDPOINTS is "true" and headers qualify', async () => {
@@ -225,6 +226,7 @@ describe("convex/http.ts /e2e/* routes", () => {
       },
     });
     expect(deniedRes.status).toBe(404);
+    expect(await deniedRes.text()).toBe("Not Found");
 
     // Authorized E2E request reaches the handler.
     const stateRes = await t.fetch(`/e2e/room-state?code=${roomCode}`, {
