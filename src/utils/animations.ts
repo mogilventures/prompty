@@ -1,6 +1,5 @@
 import { Variants } from "framer-motion";
 
-// Lazy load framer-motion only when animations are needed
 let motionImport: Promise<typeof import("framer-motion")> | null = null;
 
 export async function loadMotion() {
@@ -10,7 +9,6 @@ export async function loadMotion() {
   return motionImport;
 }
 
-// Optimized animation variants (lighter than importing all of framer-motion)
 export const fadeInUp: Variants = {
   initial: { opacity: 0, y: 20 },
   animate: { opacity: 1, y: 0 },
@@ -29,7 +27,6 @@ export const scaleIn: Variants = {
   exit: { scale: 0.8, opacity: 0 }
 };
 
-// Dynamic motion component loader
 export async function createMotionDiv() {
   const { motion } = await loadMotion();
   return motion.div;

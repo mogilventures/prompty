@@ -46,14 +46,11 @@ const Timer: React.FC<TimerProps> = ({
   const [testSpeed, setTestSpeed] = useState(1);
   const lastTimeRef = useRef(time);
 
-  // Calculate progress percentage
   const progress = isOvertime ? 100 : Math.max(0, ((totalTime - time) / totalTime) * 100);
   
-  // Determine urgency state
   const isUrgent = time <= 10 && time > 5;
   const isCritical = time <= 5 && time > 0;
   
-  // Color based on remaining time
   const getTimerColor = () => {
     if (isOvertime) return "hsl(var(--destructive))";
     if (isCritical) return "hsl(var(--destructive))";
@@ -61,7 +58,6 @@ const Timer: React.FC<TimerProps> = ({
     return "hsl(var(--primary))";
   };
 
-  // Milestone effects
   useEffect(() => {
     if (time !== lastTimeRef.current) {
       const milestones = [30, 15, 10, 5];
@@ -80,7 +76,6 @@ const Timer: React.FC<TimerProps> = ({
       
       if (time === 0 && !hasCompleted) {
         setHasCompleted(true);
-        // Trigger confetti effect
         setTimeout(() => setHasCompleted(false), 3000);
       }
       

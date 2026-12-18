@@ -10,7 +10,6 @@ import { api } from "../../../convex/_generated/api";
 import { useToast } from "@/hooks/useToast";
 import UsernameDialog from "@/components/auth/UsernameDialog";
 
-// Constants
 const ROOM_CODE_LENGTH = 6;
 const ROOM_CODE_REGEX = /^[A-Z0-9]{6}$/;
 const DEFAULT_ERROR_MESSAGE = "Unable to join room. Please try again.";
@@ -36,7 +35,6 @@ export const JoinRoomForm = () => {
     });
   }, [navigate, toast]);
 
-  // Helper function to provide user-friendly error messages
   const getErrorMessage = useCallback((backendError: string): string => {
     if (backendError.includes("Room not found")) {
       return "Room not found. Please check the code and try again.";
@@ -59,15 +57,12 @@ export const JoinRoomForm = () => {
     if (backendError.includes("complete onboarding")) {
       return "Please complete your profile setup first.";
     }
-    // Generic fallback
     return DEFAULT_ERROR_MESSAGE;
   }, []);
 
   const handleJoin = useCallback(async () => {
-    // Reset error state
     setError(null);
     
-    // Validate room code format
     if (!ROOM_CODE_REGEX.test(code)) {
       setError(`Please enter a valid ${ROOM_CODE_LENGTH}-character room code`);
       return;
@@ -76,20 +71,17 @@ export const JoinRoomForm = () => {
     setIsJoining(true);
     
     try {
-      // If not authenticated, redirect to login
       if (!isAuthenticated) {
         navigate("/login");
         return;
       }
       
-      // Check if user has a username, if not show dialog
       if (isAuthenticated && user && !user.username) {
         setShowNameModal(true);
         setIsJoining(false);
         return;
       }
       
-      // Try to join the room using the backend
       if (isAuthenticated && user?.username) {
         try {
           const result = await joinRoom({ code: code.toUpperCase() });
@@ -97,7 +89,6 @@ export const JoinRoomForm = () => {
             navigateToRoom(result.roomId);
           }
         } catch (joinError: unknown) {
-          // Handle specific error cases from backend
           const errorMessage = joinError instanceof Error 
             ? joinError.message 
             : DEFAULT_ERROR_MESSAGE;
@@ -115,7 +106,6 @@ export const JoinRoomForm = () => {
         await updateUsername({ username: name });
         setShowNameModal(false);
         
-        // Now try to join the room with the updated username
         try {
           const result = await joinRoom({ code: code.toUpperCase() });
           if (result.success && result.roomId) {
@@ -129,7 +119,6 @@ export const JoinRoomForm = () => {
         }
       } catch (error) {
         console.error("Failed to update username:", error);
-        // Dialog will show the error and remain open
       }
     },
     [code, updateUsername, navigateToRoom, joinRoom, getErrorMessage]

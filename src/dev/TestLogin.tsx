@@ -1,15 +1,3 @@
-/**
- * Test Login Page - For E2E testing only.
- *
- * This page uses the Password provider to allow E2E tests
- * to authenticate without email OTP verification.
- *
- * IMPORTANT: This page should only be accessible in development.
- *
- * The backend only registers the Password provider when the Convex deployment
- * sets ENABLE_E2E_PASSWORD_AUTH=true (see convex/lib/authProviders.ts).
- * Without it, sign-in here fails with a provider-not-configured error.
- */
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -31,17 +19,14 @@ const TestLogin = () => {
   const [completingOnboarding, setCompletingOnboarding] = useState(false);
   const onboardingAttempted = useRef(false);
 
-  // Block access in production
   useEffect(() => {
     if (import.meta.env.PROD && !import.meta.env.VITE_ENABLE_TEST_LOGIN) {
       navigate("/login");
     }
   }, [navigate]);
 
-  // Auto-complete onboarding for test users after auth
   useEffect(() => {
     const completeTestOnboarding = async () => {
-      // Only run once, when user is authenticated but doesn't have onboarding completed
       if (
         isAuthenticated &&
         user &&
@@ -52,7 +37,6 @@ const TestLogin = () => {
         onboardingAttempted.current = true;
         setCompletingOnboarding(true);
         try {
-          // Generate a username from the email prefix
           const emailPrefix = email.split("@")[0] || "testuser";
           const username = emailPrefix.replace(/[^a-zA-Z0-9_]/g, "_").slice(0, 20);
           const displayName = name || user.displayName || "Test User";
@@ -73,7 +57,6 @@ const TestLogin = () => {
     completeTestOnboarding();
   }, [isAuthenticated, user, email, name, completeOnboarding, completingOnboarding]);
 
-  // Navigate after successful auth AND onboarding
   useEffect(() => {
     if (isAuthenticated && user && user.onboardingCompleted) {
       navigate("/app/dashboard");
@@ -91,7 +74,6 @@ const TestLogin = () => {
       formData.append("password", password);
       formData.append("flow", flow);
 
-      // For signup, include name
       if (flow === "signUp" && name) {
         formData.append("name", name);
       }

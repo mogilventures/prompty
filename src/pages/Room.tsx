@@ -20,15 +20,12 @@ import { Id } from "../../convex/_generated/dataModel";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 
 const Room = () => {
-  // Get roomId from URL params
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
 
-  // User authentication
   const { user, isLoading: userLoading, isAuthenticated } = useAuth();
   const updateUsername = useMutation(api.users.updateUsername);
   
-  // Use the room hook for real data
   const {
     roomState,
     isHost,
@@ -40,15 +37,12 @@ const Room = () => {
     isLoading: roomLoading,
   } = useRoom(roomId);
 
-  // State for UI
   const [showSettings, setShowSettings] = useState(false);
   const [copied, setCopied] = useState(false);
   const reduceMotion = useReducedMotion();
   
-  // Only show username dialog if user is authenticated but doesn't have username
   const showUsernameDialog = !userLoading && isAuthenticated && user && !user.username;
 
-  // Page metadata
   useEffect(() => {
     const code = roomState?.room?.code || 'Unknown';
     document.title = `Room ${code} — AI Image Party`;
@@ -61,7 +55,6 @@ const Room = () => {
     }
   }, [roomState?.room?.code]);
 
-  // Actions
   const handleCopyCode = async () => {
     if (roomState?.room?.code) {
       await navigator.clipboard.writeText(roomState.room.code);
@@ -101,20 +94,17 @@ const Room = () => {
     
     try {
       await updateUsername({ username: trimmed });
-      // The user query will automatically refresh after the mutation
     } catch (error) {
       console.error("Failed to update username:", error);
     }
   };
 
   const handleUsernameDialogClose = () => {
-    // If user tries to close without setting username, redirect to dashboard
     if (user && !user.username) {
       navigate("/app/dashboard");
     }
   };
 
-  // Show loading state while authentication is being checked
   if (userLoading || roomLoading) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
@@ -126,7 +116,6 @@ const Room = () => {
     );
   }
 
-  // Show room not found if no room state
   if (!roomState) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">

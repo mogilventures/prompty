@@ -1,17 +1,6 @@
-/**
- * E2E Test Helper Functions for Convex
- *
- * These functions call the E2E HTTP endpoints on the Convex backend
- * to mock image generation, get room state, and force phase transitions.
- */
-
-// Get the Convex HTTP URL from environment or use default
 function getConvexHttpUrl(): string {
-  // For E2E tests, we use the Convex site URL for HTTP endpoints
-  // HTTP routes are served from .convex.site, not .convex.cloud
   const convexUrl =
     process.env.VITE_CONVEX_URL || "https://judicious-spaniel-983.convex.cloud";
-  // Convert .convex.cloud to .convex.site for HTTP endpoints
   return convexUrl.replace(".convex.cloud", ".convex.site");
 }
 
@@ -40,10 +29,6 @@ export interface RoomState {
   voteCount: number;
 }
 
-/**
- * Mock image generation for a room.
- * Bypasses real AI and creates placeholder images for all prompts.
- */
 export async function mockImageGeneration(
   roomCode: string
 ): Promise<MockImageResult> {
@@ -65,9 +50,6 @@ export async function mockImageGeneration(
   return response.json();
 }
 
-/**
- * Get the current state of a room for assertions.
- */
 export async function getRoomState(roomCode: string): Promise<RoomState> {
   const response = await fetch(
     `${getConvexHttpUrl()}/e2e/room-state?code=${roomCode.toUpperCase()}`,
@@ -87,10 +69,6 @@ export async function getRoomState(roomCode: string): Promise<RoomState> {
   return response.json();
 }
 
-/**
- * Force a phase transition for the current round.
- * Useful for speeding up tests without waiting for timers.
- */
 export async function forcePhaseTransition(roomCode: string): Promise<void> {
   const response = await fetch(`${getConvexHttpUrl()}/e2e/force-transition`, {
     method: "POST",
@@ -110,10 +88,6 @@ export async function forcePhaseTransition(roomCode: string): Promise<void> {
   }
 }
 
-/**
- * Wait for a room to reach a specific phase.
- * Polls the room state until the target phase is reached or timeout.
- */
 export async function waitForPhase(
   roomCode: string,
   targetPhase: string,
@@ -129,7 +103,6 @@ export async function waitForPhase(
         return;
       }
 
-      // Log current state for debugging
       console.log(
         `[waitForPhase] Current: ${state.currentRound?.status}, waiting for: ${targetPhase}`
       );
@@ -137,7 +110,6 @@ export async function waitForPhase(
       console.log(`[waitForPhase] Error getting state:`, error);
     }
 
-    // Poll every 500ms
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
 
@@ -146,10 +118,6 @@ export async function waitForPhase(
   );
 }
 
-/**
- * Wait for vote count to reach expected value.
- * Useful for verifying votes were registered.
- */
 export async function waitForVoteCount(
   roomCode: string,
   expectedCount: number,
@@ -175,7 +143,6 @@ export async function waitForVoteCount(
       console.log(`[waitForVoteCount] Error getting state:`, error);
     }
 
-    // Poll every 300ms
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 

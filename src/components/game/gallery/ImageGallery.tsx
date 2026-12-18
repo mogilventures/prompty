@@ -9,7 +9,6 @@ import { ImageCard } from './ImageCard';
 import { Lightbox } from './Lightbox';
 import { ImageData, ImageGalleryProps } from './types';
 
-// Mock placeholder images for demo
 const generateMockImages = (): ImageData[] => {
   const prompts = [
     "A cat wearing a wizard hat in a mystical forest",

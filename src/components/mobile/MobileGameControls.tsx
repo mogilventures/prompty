@@ -36,7 +36,6 @@ const MobileGameControls: React.FC<MobileGameControlsProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("portrait");
 
-  // Check if first visit for gesture hints
   useEffect(() => {
     const hasSeenHints = localStorage.getItem("gesture-hints-seen");
     if (!hasSeenHints && window.innerWidth <= 768) {
@@ -44,7 +43,6 @@ const MobileGameControls: React.FC<MobileGameControlsProps> = ({
     }
   }, []);
 
-  // Monitor orientation changes
   useEffect(() => {
     const handleOrientationChange = () => {
       setOrientation(window.innerHeight > window.innerWidth ? "portrait" : "landscape");
@@ -60,7 +58,6 @@ const MobileGameControls: React.FC<MobileGameControlsProps> = ({
     try {
       await Haptics.impact({ style });
     } catch (error) {
-      // Fallback to vibration API
       if ("vibrate" in navigator) {
         const patterns = {
           [ImpactStyle.Light]: 50,

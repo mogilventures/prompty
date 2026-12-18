@@ -20,18 +20,15 @@ export function ProtectedRoute({ children, requireOnboarding = true }: Protected
   const [lastError, setLastError] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  // Just redirect to login if not authenticated - no auto signin
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       // Redirect happens automatically by the component return
     }
   }, [isLoading, isAuthenticated]);
 
-  // Add authentication stabilization to prevent race conditions
   useEffect(() => {
     if (isAuthenticated && user !== undefined) {
       console.log("[ProtectedRoute] Auth state stabilized", { user: user?.displayName || user?.username || "User" });
-      // Add small delay to ensure authentication context is fully established
       const timer = setTimeout(() => {
         setAuthStable(true);
         setIsSigningIn(false);
@@ -42,7 +39,6 @@ export function ProtectedRoute({ children, requireOnboarding = true }: Protected
     }
   }, [isAuthenticated, user]);
 
-  // Check if user needs onboarding and show modal
   useEffect(() => {
     if (requireOnboarding && user && authStable) {
       const needsOnboarding = !user.username || !user.onboardingCompleted;
@@ -52,7 +48,6 @@ export function ProtectedRoute({ children, requireOnboarding = true }: Protected
     }
   }, [requireOnboarding, user, authStable]);
 
-  // Show loading state while checking auth, signing in, or stabilizing
   if (isLoading || isSigningIn || (isAuthenticated && !authStable)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -73,19 +68,16 @@ export function ProtectedRoute({ children, requireOnboarding = true }: Protected
     );
   }
 
-  // If not authenticated, redirect to login
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Handlers for onboarding wizard
   const handleOnboardingComplete = () => {
     console.log("[ProtectedRoute] Onboarding completed");
     setShowOnboarding(false);
   };
 
   const handleOnboardingClose = () => {
-    // Don't allow closing without completing if onboarding is required
     if (!user?.onboardingCompleted && requireOnboarding) {
       console.log("[ProtectedRoute] Cannot close onboarding - not completed");
       return;

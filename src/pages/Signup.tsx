@@ -12,8 +12,6 @@ const Signup = () => {
       : "/signup";
 
   useEffect(() => {
-    // Redirect to login page since we use the same OTP flow for both login and signup
-    // Preserve the 'from' location if it exists
     navigate("/login", { replace: true, state: location.state });
   }, [navigate, location.state]);
 
