@@ -29,24 +29,29 @@ const Login = () => {
       ? `${window.location.origin}/login`
       : "/login";
 
-  // Auto-navigate when authentication succeeds (only after form submission)
+  const locationState = location.state as
+    | { from?: { pathname: string }; guestHostPrompt?: boolean }
+    | null;
+  const showGuestHostPrompt =
+    Boolean(locationState?.guestHostPrompt) || user?.isAnonymous === true;
+  const isHostAuthenticated = isAuthenticated && user != null && !user.isAnonymous;
+
+  // Auto-navigate when host email authentication succeeds
   useEffect(() => {
-    if (isAuthenticated && isSubmitting) {
-      // Redirect to the page they were trying to access, or dashboard as fallback
-      const from = (location.state as { from?: { pathname: string } })?.from?.pathname || "/app/dashboard";
-      console.log("Authentication successful, navigating to:", from);
+    if (isHostAuthenticated && isSubmitting) {
+      const from = locationState?.from?.pathname || "/app/dashboard";
       navigate(from, { replace: true });
     }
-  }, [isAuthenticated, isSubmitting, navigate, location]);
+  }, [isHostAuthenticated, isSubmitting, navigate, locationState]);
 
   // Stop loading when auth state updates after OTP verification
   useEffect(() => {
-    if (step === "code" && isAuthenticated) {
+    if (step === "code" && isHostAuthenticated) {
       setLoading(false);
     } else if (step === "code" && error) {
       setLoading(false);
     }
-  }, [step, isAuthenticated, error]);
+  }, [step, isHostAuthenticated, error]);
 
   const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,8 +106,8 @@ const Login = () => {
     visible: reduceMotion ? {} : { opacity: 1, y: 0, scale: 1 },
   };
 
-  // Show sign out option if already authenticated
-  if (isAuthenticated && !isSubmitting) {
+  // Show sign out option if already authenticated as a host account
+  if (isHostAuthenticated && !isSubmitting) {
     return (
       <>
         <Helmet>
@@ -235,6 +240,14 @@ const Login = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
+                  {showGuestHostPrompt && step === "email" && (
+                    <div
+                      role="status"
+                      className="mb-4 rounded-md border border-primary/25 bg-primary/10 px-3 py-2.5 text-xs text-foreground"
+                    >
+                      Sign in with your email to host rooms and access your dashboard.
+                    </div>
+                  )}
                   {step === "email" ? (
                     <form onSubmit={handleSendCode} className="space-y-4">
                       <div className="relative">

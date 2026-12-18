@@ -9,24 +9,22 @@ export function useAuth() {
   
   const isAuthenticated = !!token;
   const isLoading = token === undefined || (isAuthenticated && user === undefined);
-  
-  // Only log auth state changes when debugging is needed
-  // console.log("[useAuth] State:", {
-  //   hasToken: !!token,
-  //   isAuthenticated,
-  //   isLoading,
-  //   hasUser: !!user,
-  //   userName: user?.displayName || user?.username,
-  //   onboardingCompleted: user?.onboardingCompleted
-  // });
-  
+  const isGuest = user?.isAnonymous === true;
+  const needsOnboarding = Boolean(
+    user &&
+      (isGuest
+        ? !user.onboardingCompleted || !user.displayName
+        : !user.username || !user.onboardingCompleted)
+  );
+
   return {
     user,
     signIn,
     signOut,
     isAuthenticated,
+    isGuest,
     isLoading,
     isNewUser: user?.isNewUser === true,
-    needsOnboarding: user && (!user.username || !user.onboardingCompleted),
+    needsOnboarding,
   };
 }

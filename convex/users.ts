@@ -176,6 +176,49 @@ export const completeOnboarding = mutation({
   },
 });
 
+// Set up a guest profile with a nickname (no email or username required)
+export const setupGuestProfile = mutation({
+  args: {
+    displayName: v.string(),
+  },
+  returns: v.object({
+    displayName: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    try {
+      const { userId, user } = await getAuthenticatedUser(ctx);
+
+      if (user.isAnonymous === false) {
+        throw new Error("Only guest accounts can use guest profile setup");
+      }
+
+      const trimmedDisplayName = args.displayName.trim();
+      if (trimmedDisplayName.length < 2 || trimmedDisplayName.length > 24) {
+        throw new Error("Nickname must be between 2 and 24 characters");
+      }
+
+      await ctx.db.patch(userId, {
+        displayName: trimmedDisplayName,
+        onboardingCompleted: true,
+        isAnonymous: true,
+        isNewUser: false,
+        lastActiveAt: Date.now(),
+      });
+
+      return { displayName: trimmedDisplayName };
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage === "AUTHENTICATION_REQUIRED") {
+        throw new Error("Authentication required. Please refresh the page and try again.");
+      }
+      if (errorMessage === "USER_NOT_FOUND") {
+        throw new Error("User account not found. Please refresh the page and try again.");
+      }
+      throw error;
+    }
+  },
+});
+
 // Check if username is available
 export const checkUsernameAvailable = query({
   args: {

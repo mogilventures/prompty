@@ -45,8 +45,9 @@ const Room = () => {
   const [copied, setCopied] = useState(false);
   const reduceMotion = useReducedMotion();
   
-  // Only show username dialog if user is authenticated but doesn't have username
-  const showUsernameDialog = !userLoading && isAuthenticated && user && !user.username;
+  // Only show username dialog for non-guest accounts missing a username
+  const showUsernameDialog =
+    !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
 
   // Page metadata
   useEffect(() => {
@@ -72,10 +73,10 @@ const Room = () => {
   };
   
   const handleShareLink = async () => {
-    if (roomState?.room?._id) {
-      const url = `${window.location.origin}/room/${roomState.room._id}`;
+    if (roomState?.room?.code) {
+      const url = `${window.location.origin}/join/${roomState.room.code}`;
       await navigator.clipboard.writeText(url);
-      toast.success("Room link copied!");
+      toast.success("Invite link copied!");
     }
   };
 
@@ -139,12 +140,12 @@ const Room = () => {
           <Card className="max-w-md mx-auto p-6">
             <h1 className="font-display text-2xl mb-4">Room not found</h1>
             <p className="text-muted-foreground mb-6">This room doesn't exist or has been deleted.</p>
-            <Button 
-              onClick={() => navigate("/app/dashboard")} 
-              variant="outline" 
+            <Button
+              onClick={() => navigate(user?.isAnonymous ? "/" : "/app/dashboard")}
+              variant="outline"
               className="w-full"
             >
-              ← Back to Dashboard
+              {user?.isAnonymous ? "← Back to Home" : "← Back to Dashboard"}
             </Button>
           </Card>
         </div>

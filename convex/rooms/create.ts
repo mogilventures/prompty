@@ -32,6 +32,10 @@ export const createRoom = mutation({
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
 
+    if (user.isAnonymous) {
+      throw new Error("Please sign in with email to host a room.");
+    }
+
     if (!user.onboardingCompleted) {
       throw new Error("Please complete onboarding first");
     }

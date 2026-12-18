@@ -61,8 +61,8 @@ export const CreateRoomButton = () => {
   }, [pendingRoomCreation, isAuthenticated, isLoading, user, createAndNavigateToRoom]);
 
   const handleCreateRoom = useCallback(async () => {
-    if (!isAuthenticated) {
-      navigate("/login");
+    if (!isAuthenticated || user?.isAnonymous) {
+      navigate("/login", { state: { guestHostPrompt: true } });
       return;
     }
 

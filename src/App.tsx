@@ -16,6 +16,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 const Index = createLazyRoute(() => import("./pages/Index"), "homepage");
 const NotFound = createLazyRoute(() => import("./pages/NotFound"), "404 page");
 const Room = createLazyRoute(() => import("./pages/Room"), "room lobby");
+const JoinRoom = createLazyRoute(() => import("./pages/JoinRoom"), "join room");
 const Login = createLazyRoute(() => import("./pages/Login"), "login");
 const Signup = createLazyRoute(() => import("./pages/Signup"), "signup");
 const GameClient = createLazyRoute(() => import("./pages/GameClient"), "game");
@@ -30,7 +31,8 @@ const TestLogin = import.meta.env.DEV ? createLazyRoute(() => import("./dev/Test
 const queryClient = new QueryClient();
 
 function AppRoutes() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const isHostAuthenticated = isAuthenticated && user != null && !user.isAnonymous;
 
   if (isLoading) {
     return (
@@ -43,19 +45,21 @@ function AppRoutes() {
   return (
     <Routes>
       {/* Public routes */}
-      <Route 
-        path="/" 
-        element={isAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Index />} 
+      <Route
+        path="/"
+        element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Index />}
       />
-      <Route 
-        path="/login" 
-        element={isAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Login />} 
+      <Route path="/join" element={<JoinRoom />} />
+      <Route path="/join/:code" element={<JoinRoom />} />
+      <Route
+        path="/login"
+        element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Login />}
       />
-      <Route 
-        path="/signup" 
-        element={isAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Signup />} 
+      <Route
+        path="/signup"
+        element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Signup />}
       />
-      
+
       {/* Dev-only routes (only available in development) */}
       {import.meta.env.DEV && ImageGridDemo && (
         <Route path="/dev/image-grid-demo" element={<ImageGridDemo />} />
@@ -69,47 +73,49 @@ function AppRoutes() {
 
       {/* Legal pages */}
       <Route path="/terms" element={<TermsOfService />} />
-      
+
       {/* Protected routes */}
-      <Route 
-        path="/app/dashboard" 
+      <Route
+        path="/app/dashboard"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowGuest={false}>
             <Dashboard />
           </ProtectedRoute>
-        } 
+        }
       />
-      <Route 
-        path="/room/:roomId" 
+      <Route
+        path="/room/:roomId"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowGuest={true}>
             <Room />
           </ProtectedRoute>
-        } 
+        }
       />
       <Route
         path="/play/:roomId"
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowGuest={true}>
             <GameClient />
           </ProtectedRoute>
         }
       />
 
-      {/* Debug route - remove in production */}
-      <Route
-        path="/debug/onboarding"
-        element={
-          <ProtectedRoute requireOnboarding={true}>
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="text-center">
-                <h1 className="text-2xl font-bold mb-4">Debug Onboarding Test</h1>
-                <p className="text-muted-foreground">This should trigger onboarding for users without completed profiles</p>
+      {/* Debug route (dev-only) */}
+      {import.meta.env.DEV && (
+        <Route
+          path="/debug/onboarding"
+          element={
+            <ProtectedRoute requireOnboarding={true}>
+              <div className="min-h-screen flex items-center justify-center">
+                <div className="text-center">
+                  <h1 className="text-2xl font-bold mb-4">Debug Onboarding Test</h1>
+                  <p className="text-muted-foreground">This should trigger onboarding for users without completed profiles</p>
+                </div>
               </div>
-            </div>
-          </ProtectedRoute>
-        }
-      />
+            </ProtectedRoute>
+          }
+        />
+      )}
 
       {/* Catch-all */}
       <Route path="*" element={<NotFound />} />
