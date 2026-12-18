@@ -37,6 +37,7 @@ import type * as lib_authProviders from "../lib/authProviders.js";
 import type * as lib_constants from "../lib/constants.js";
 import type * as lib_gameLogic from "../lib/gameLogic.js";
 import type * as lib_logger from "../lib/logger.js";
+import type * as lib_promptPacks from "../lib/promptPacks.js";
 import type * as rooms_create from "../rooms/create.js";
 import type * as rooms_helpers from "../rooms/helpers.js";
 import type * as rooms_index from "../rooms/index.js";
@@ -79,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   "lib/constants": typeof lib_constants;
   "lib/gameLogic": typeof lib_gameLogic;
   "lib/logger": typeof lib_logger;
+  "lib/promptPacks": typeof lib_promptPacks;
   "rooms/create": typeof rooms_create;
   "rooms/helpers": typeof rooms_helpers;
   "rooms/index": typeof rooms_index;

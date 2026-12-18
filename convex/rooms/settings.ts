@@ -4,6 +4,7 @@
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { assertValidPromptPackCategories } from "../lib/promptPacks";
 
 /**
  * Update room settings (host only)
@@ -16,6 +17,7 @@ export const updateRoomSettings = mutation({
       roundsPerGame: v.optional(v.float64()),
       timePerRound: v.optional(v.float64()),
       isPrivate: v.optional(v.boolean()),
+      categories: v.optional(v.array(v.string())),
     }),
   },
   returns: v.null(),
@@ -61,6 +63,10 @@ export const updateRoomSettings = mutation({
 
     if (args.settings.isPrivate !== undefined) {
       newSettings.isPrivate = args.settings.isPrivate;
+    }
+
+    if (args.settings.categories !== undefined) {
+      newSettings.categories = assertValidPromptPackCategories(args.settings.categories);
     }
 
     await ctx.db.patch(args.roomId, { settings: newSettings });

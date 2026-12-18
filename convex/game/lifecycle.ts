@@ -6,6 +6,7 @@ import { mutation, internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { GAME_CONFIG } from "../lib/constants";
+import { filterCardsByCategories } from "../lib/promptPacks";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { gameLog } from "../lib/logger";
 
@@ -104,18 +105,23 @@ export const initializeGame = internalMutation({
     // Ensure question cards exist before proceeding
     await ctx.runMutation(internal.game.ensureQuestionCards, {});
 
-    // Get random question card (now guaranteed to exist)
-    const questionCards = await ctx.db
+    // Get active question cards filtered by room prompt pack settings
+    const allActiveCards = await ctx.db
       .query("questionCards")
       .withIndex("by_active", (q) => q.eq("isActive", true))
       .collect();
 
     // This should never happen now, but keep as safety check
-    if (questionCards.length === 0) {
+    if (allActiveCards.length === 0) {
       throw new Error("Failed to seed question cards");
     }
 
-    const randomCard = questionCards[Math.floor(Math.random() * questionCards.length)];
+    const eligibleCards = filterCardsByCategories(
+      allActiveCards,
+      room.settings.categories
+    );
+    const randomCard =
+      eligibleCards[Math.floor(Math.random() * eligibleCards.length)];
 
     // Create first round
     const roundId = await ctx.db.insert("rounds", {
