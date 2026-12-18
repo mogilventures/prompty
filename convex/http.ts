@@ -2,8 +2,15 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
 import { internal } from "./_generated/api";
+import { createLogger } from "./lib/logger";
+import { readPolarEnv, resolvePolarProductIdMap } from "./lib/polarCheckout";
+import {
+  parsePolarWebhookEvent,
+  verifyPolarWebhookSignature,
+} from "./lib/polarWebhook";
 
 const http = httpRouter();
+const polarWebhookLog = createLogger("billing:webhook");
 
 // Add authentication routes
 auth.addHttpRoutes(http);
@@ -216,6 +223,78 @@ http.route({
         { status: 500, headers: { "Content-Type": "application/json" } }
       );
     }
+  }),
+});
+
+// =============================================================================
+// Polar.sh Billing Webhooks
+// =============================================================================
+
+/**
+ * POST /webhooks/polar
+ * Verify Standard Webhooks HMAC-SHA256 signature and apply Polar billing events idempotently.
+ */
+http.route({
+  path: "/webhooks/polar",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const webhookSecret = process.env.POLAR_WEBHOOK_SECRET?.trim();
+    if (!webhookSecret) {
+      polarWebhookLog.warn("polar_webhook_unconfigured");
+      return new Response(
+        JSON.stringify({ error: "Polar webhook secret is not configured." }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    const rawBody = await req.text();
+    const verification = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: req.headers,
+      secret: webhookSecret,
+    });
+
+    if (!verification.ok) {
+      polarWebhookLog.warn("polar_webhook_signature_rejected", {
+        reason: verification.reason,
+      });
+      return new Response(
+        JSON.stringify({ error: verification.message }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    const parsed = parsePolarWebhookEvent(
+      rawBody,
+      resolvePolarProductIdMap(readPolarEnv(process.env)),
+    );
+    if (!parsed.ok) {
+      polarWebhookLog.warn("polar_webhook_payload_invalid", {
+        webhookId: verification.webhookId,
+        reason: parsed.reason,
+      });
+      return new Response(
+        JSON.stringify({ error: parsed.message }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    const result = await ctx.runMutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: verification.webhookId,
+        event: parsed.event,
+      },
+    );
+
+    return new Response(
+      JSON.stringify({
+        received: true,
+        duplicate: result.duplicate,
+        status: result.status,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
   }),
 });
 
