@@ -61,6 +61,10 @@ export const updateUsername = mutation({
   handler: async (ctx, args) => {
     try {
       const { userId, user } = await getAuthenticatedUser(ctx);
+
+      if (user.isAnonymous === true) {
+        throw new Error("Guest accounts cannot set a host username. Please sign in with email.");
+      }
       
       // Validate username format
       if (args.username.length < 3 || args.username.length > 20) {
@@ -116,6 +120,10 @@ export const completeOnboarding = mutation({
   handler: async (ctx, args) => {
     try {
       const { userId, user } = await getAuthenticatedUser(ctx);
+
+      if (user.isAnonymous === true) {
+        throw new Error("Guest accounts cannot complete host onboarding. Please sign in with email.");
+      }
       
       // Validate username format
       if (args.username.length < 3 || args.username.length > 20) {
@@ -188,7 +196,9 @@ export const setupGuestProfile = mutation({
     try {
       const { userId, user } = await getAuthenticatedUser(ctx);
 
-      if (user.isAnonymous === false) {
+      // Fail closed: legacy email accounts may have isAnonymous undefined, so
+      // require an explicit anonymous account without an email address.
+      if (user.isAnonymous !== true || Boolean(user.email)) {
         throw new Error("Only guest accounts can use guest profile setup");
       }
 
