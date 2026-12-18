@@ -11,10 +11,6 @@ interface State {
   error?: Error;
 }
 
-/**
- * Error boundary component to catch and display React errors gracefully.
- * Wrap components or routes that may throw errors with this boundary.
- */
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false };
 
@@ -23,7 +19,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Log error for debugging - in production, send to error tracking service
     console.error("[ErrorBoundary] Caught error:", error);
     console.error("[ErrorBoundary] Component stack:", errorInfo.componentStack);
   }
@@ -83,9 +78,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-/**
- * Specialized error fallback for game-related errors
- */
 export function GameErrorFallback({ onRetry }: { onRetry?: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center p-8 text-center">

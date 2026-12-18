@@ -29,17 +29,14 @@ const Login = () => {
       ? `${window.location.origin}/login`
       : "/login";
 
-  // Auto-navigate when authentication succeeds (only after form submission)
   useEffect(() => {
     if (isAuthenticated && isSubmitting) {
-      // Redirect to the page they were trying to access, or dashboard as fallback
       const from = (location.state as { from?: { pathname: string } })?.from?.pathname || "/app/dashboard";
       console.log("Authentication successful, navigating to:", from);
       navigate(from, { replace: true });
     }
   }, [isAuthenticated, isSubmitting, navigate, location]);
 
-  // Stop loading when auth state updates after OTP verification
   useEffect(() => {
     if (step === "code" && isAuthenticated) {
       setLoading(false);
@@ -80,8 +77,6 @@ const Login = () => {
       console.log("Attempting to verify code with email:", email, "and code:", code);
       await signIn("resend-otp", formData);
       console.log("Sign in successful, waiting for auth state to update...");
-
-      // The useEffect will handle navigation when isAuthenticated becomes true
     } catch (err) {
       console.error("Sign in error:", err);
       setError("Invalid or expired code. Please try again.");
@@ -101,7 +96,6 @@ const Login = () => {
     visible: reduceMotion ? {} : { opacity: 1, y: 0, scale: 1 },
   };
 
-  // Show sign out option if already authenticated
   if (isAuthenticated && !isSubmitting) {
     return (
       <>

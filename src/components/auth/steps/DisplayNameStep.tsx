@@ -34,7 +34,6 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
     }
   };
 
-  // Auto-focus on mount
   useEffect(() => {
     const timer = setTimeout(() => {
       const input = document.querySelector('[data-display-name-input]') as HTMLInputElement;

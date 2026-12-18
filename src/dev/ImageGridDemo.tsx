@@ -10,7 +10,6 @@ const ImageGridDemo: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
 
-  // Initialize with mock images
   useEffect(() => {
     const initialImages = generateMockImages(50);
     setImages(initialImages);
@@ -18,7 +17,6 @@ const ImageGridDemo: React.FC = () => {
 
   const handleImageClick = (image: ImageItem) => {
     console.log("Image clicked:", image);
-    // Could open lightbox, navigate to detail page, etc.
   };
 
   const handleImagesReorder = (reorderedImages: ImageItem[]) => {
@@ -30,13 +28,11 @@ const ImageGridDemo: React.FC = () => {
     
     setLoading(true);
     
-    // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 1000));
     
     const newImages = generateMockImages(20);
     setImages(prev => [...prev, ...newImages]);
     
-    // Simulate reaching end of results
     if (images.length >= 100) {
       setHasMore(false);
     }

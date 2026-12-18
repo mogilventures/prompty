@@ -4,7 +4,6 @@ import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 
-// Generate AI images using Google Gemini and OpenAI
 export const generateAIImages = internalAction({
   args: {
     roundId: v.id("rounds"),
@@ -20,7 +19,6 @@ export const generateAIImages = internalAction({
     console.log(`[generateAIImages] Round ID: ${args.roundId}`);
     console.log(`[generateAIImages] Model: ${args.model || 'default'}`);
     
-    // First, verify we have prompts to generate from
     const prompts = await ctx.runQuery(internal.game.getPromptsForRound, {
       roundId: args.roundId,
     });
@@ -30,7 +28,6 @@ export const generateAIImages = internalAction({
     if (prompts.length === 0) {
       console.error(`[generateAIImages] ERROR: No prompts found for round ${args.roundId}. Cannot generate images.`);
 
-      // Mark generation as failed
       await ctx.runMutation(internal.game.markGenerationFailed, {
         roundId: args.roundId,
         error: "No prompts found for round. Cannot generate images.",
@@ -39,19 +36,14 @@ export const generateAIImages = internalAction({
       return null;
     }
     
-    // Log each prompt
     prompts.forEach((prompt: { text: string; playerId: string }, index: number) => {
       console.log(`[generateAIImages] Prompt ${index + 1}: "${prompt.text}" (Player: ${prompt.playerId})`);
     });
     
-    // Get the user's preferred model or use default
     let selectedModel = args.model || "google/gemini-3-pro-image-preview";
     
-    // If no specific model requested, check user settings
     if (!args.model) {
       try {
-        // For now, we'll use the default. In the future, we could look up user preferences
-        // based on the round's host or some other logic
         selectedModel = "google/gemini-3-pro-image-preview";
       } catch (error) {
         console.warn(`[generateAIImages] Could not determine user preference, using default: ${error}`);
@@ -61,7 +53,6 @@ export const generateAIImages = internalAction({
     console.log(`[generateAIImages] Using model: ${selectedModel}`);
     
     try {
-      // Delegate to the main generation orchestrator
       await ctx.runAction(internal.generate.generate.generateDecoratedImages, {
         roundId: args.roundId,
         model: selectedModel,
@@ -69,7 +60,6 @@ export const generateAIImages = internalAction({
       
       console.log(`[generateAIImages] Successfully completed generation for round ${args.roundId}`);
       
-      // Mark generation as completed
       await ctx.runMutation(internal.game.markGenerationComplete, {
         roundId: args.roundId,
       });
@@ -77,7 +67,6 @@ export const generateAIImages = internalAction({
     } catch (error) {
       console.error(`[generateAIImages] Error in generation for round ${args.roundId}:`, error);
       
-      // Mark generation as failed
       await ctx.runMutation(internal.game.markGenerationFailed, {
         roundId: args.roundId,
         error: error instanceof Error ? error.message : "Unknown error",
@@ -88,7 +77,6 @@ export const generateAIImages = internalAction({
   },
 });
 
-// Test image generation with a specific model
 type TestImageResult = {
   success: boolean;
   imageUrl?: string;
@@ -137,7 +125,6 @@ export const testImageGeneration = internalAction({
   },
 });
 
-// Get the status of available AI models
 type ModelStatusResult = {
   models: Array<{
     id: string;

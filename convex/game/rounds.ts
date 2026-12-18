@@ -1,7 +1,3 @@
-/**
- * Game Rounds Module
- * Handles round progression and management.
- */
 import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -10,9 +6,6 @@ import { gameLog } from "../lib/logger";
 
 const log = gameLog.rounds;
 
-/**
- * Start next round
- */
 export const startNextRound = internalMutation({
   args: {
     roomId: v.id("rooms"),
@@ -24,7 +17,6 @@ export const startNextRound = internalMutation({
 
     const nextRoundNumber = room.currentRound + 1;
 
-    // Get a different question card
     const previousRounds = await ctx.db
       .query("rounds")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
@@ -49,7 +41,6 @@ export const startNextRound = internalMutation({
               .collect()
           )[0];
 
-    // Fallback seeding if we somehow run out of cards
     if (!questionCard) {
       log.warn("no_question_cards_available", { roomId: args.roomId });
       await ctx.runMutation(internal.game.ensureQuestionCards, {});
@@ -66,7 +57,6 @@ export const startNextRound = internalMutation({
       questionCard = fallbackCards[Math.floor(Math.random() * fallbackCards.length)];
     }
 
-    // Create new round
     const roundId = await ctx.db.insert("rounds", {
       roomId: args.roomId,
       roundNumber: nextRoundNumber,
@@ -76,19 +66,16 @@ export const startNextRound = internalMutation({
       phaseEndTime: Date.now() + GAME_CONFIG.PROMPT_PHASE_DURATION,
     });
 
-    // Update room
     await ctx.db.patch(args.roomId, {
       currentRound: nextRoundNumber,
     });
 
-    // Schedule phase transition and store job ID for potential cancellation
     const scheduledJobId = await ctx.scheduler.runAt(
       Date.now() + GAME_CONFIG.PROMPT_PHASE_DURATION,
       internal.game.transitionPhase,
       { roundId }
     );
 
-    // Store the scheduled job ID in the round for early progression
     await ctx.db.patch(roundId, {
       scheduledTransitionId: scheduledJobId,
     });

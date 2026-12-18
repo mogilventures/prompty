@@ -25,7 +25,6 @@ export const useKonamiCode = (onComplete?: () => void) => {
     setSequence(prev => {
       const newSequence = [...prev, event.code];
       
-      // Check if current sequence matches the beginning of Konami code
       const isValidSequence = KONAMI_CODE.slice(0, newSequence.length)
         .every((key, index) => key === newSequence[index]);
       
@@ -33,7 +32,6 @@ export const useKonamiCode = (onComplete?: () => void) => {
         return [];
       }
       
-      // Check if sequence is complete
       if (newSequence.length === KONAMI_CODE.length) {
         setIsActivated(true);
         onComplete?.();

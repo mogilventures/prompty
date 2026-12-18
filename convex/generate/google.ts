@@ -4,11 +4,6 @@ import { type ActionCtx } from "../_generated/server";
 import { GoogleGenAI } from "@google/genai";
 import { resizeAndConvertToWebp, createBaseImageFromPrompt } from "./lib";
 
-/**
- * Generate decorated image using Google's Gemini 2.5 Flash Image model
- *
- * NOTE: This function creates a base image from the prompt and then enhances it with Gemini
- */
 export async function generateWithGoogle(
   ctx: { storage: { store: (blob: Blob) => Promise<Id<"_storage">>; getUrl: (id: Id<"_storage">) => Promise<string | null> } },
   prompt: string,
@@ -28,19 +23,15 @@ export async function generateWithGoogle(
   const ai = new GoogleGenAI({ apiKey });
 
   try {
-    // Create a base image from the prompt (since Gemini needs an input image)
     const baseImageBuffer = await createBaseImageFromPrompt(`${questionText} ${prompt}`, 512, 512);
     
-    // Convert to base64 for inlineData
     const base64Image = baseImageBuffer.toString("base64");
     const mimeType = "image/png";
 
-    // Create the enhancement prompt for Gemini
     const enhancementPrompt = `Create a high-quality image that accurately depicts: "${questionText} ${prompt}".
     Stay faithful to this exact description and concept. Use photorealistic digital art style with high detail and vibrant colors,
     but prioritize accuracy to the prompt over artistic interpretation.`;
 
-    // Follow the official SDK example: text + inlineData parts
     const contents = [
       { text: enhancementPrompt },
       {
@@ -56,7 +47,6 @@ export async function generateWithGoogle(
       contents,
     });
 
-    // Log usage metadata if available and an estimated cost based on public pricing
     const usage = genResponse.usageMetadata;
     if (usage) {
       const { promptTokenCount, candidatesTokenCount, totalTokenCount } = usage;
@@ -80,7 +70,6 @@ export async function generateWithGoogle(
 
     const candidates = genResponse.candidates ?? [];
 
-    // Check for content blocking
     if (candidates.length === 0) {
       const blockReason = genResponse.promptFeedback?.blockReason;
       const safetyRatings = genResponse.promptFeedback?.safetyRatings;
@@ -88,13 +77,11 @@ export async function generateWithGoogle(
       throw new Error(`Content blocked: ${blockReason || 'safety filter'}`);
     }
 
-    // Check for finish reason issues
     const finishReason = candidates[0].finishReason;
     if (finishReason && finishReason !== 'STOP') {
       console.error(`[generateWithGoogle] Unexpected finish reason: ${finishReason}`);
     }
 
-    // Find image data
     let b64Out: string | null = null;
     const parts = candidates[0].content?.parts ?? [];
     console.log(`[generateWithGoogle] Response has ${parts.length} parts`);
@@ -109,7 +96,6 @@ export async function generateWithGoogle(
     }
 
     if (!b64Out) {
-      // Log the actual response structure for debugging
       console.error(`[generateWithGoogle] No image data found. Response structure:`,
         JSON.stringify({
           candidatesCount: candidates.length,
@@ -121,7 +107,6 @@ export async function generateWithGoogle(
       throw new Error("Gemini response did not include image data");
     }
 
-    // Convert to webp and store in Convex storage
     const outBytes = Buffer.from(b64Out, "base64");
     let webpBuffer: Buffer;
     try {
@@ -140,7 +125,6 @@ export async function generateWithGoogle(
   } catch (error) {
     console.error(`[generateWithGoogle] Error generating image:`, error);
 
-    // If Gemini fails, fall back to just storing the base image
     console.log(`[generateWithGoogle] Falling back to base image due to error`);
 
     const baseImageBuffer = await createBaseImageFromPrompt(`${questionText} ${prompt}`, 512, 512);
@@ -161,9 +145,6 @@ export async function generateWithGoogle(
   }
 }
 
-/**
- * Generate images with rate limiting to respect API limits
- */
 export async function generateImagesWithGoogleRateLimit(
   ctx: ActionCtx,
   prompts: Array<{ id: string; text: string }>,
@@ -177,7 +158,6 @@ export async function generateImagesWithGoogleRateLimit(
   
   console.log(`[generateImagesWithGoogleRateLimit] Processing ${prompts.length} prompts`);
   
-  // Process in batches to respect rate limits
   for (let i = 0; i < prompts.length; i += RATE_LIMIT.maxConcurrent) {
     const batch = prompts.slice(i, i + RATE_LIMIT.maxConcurrent);
     
@@ -203,7 +183,6 @@ export async function generateImagesWithGoogleRateLimit(
     
     await Promise.all(batchPromises);
     
-    // Add delay between batches if not the last batch
     if (i + RATE_LIMIT.maxConcurrent < prompts.length) {
       console.log(`[generateImagesWithGoogleRateLimit] Waiting before next batch...`);
       await new Promise(resolve => setTimeout(resolve, RATE_LIMIT.delayBetweenBatches));

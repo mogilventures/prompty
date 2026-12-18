@@ -8,29 +8,24 @@ interface UsePhaseStateOptions {
 }
 
 interface UsePhaseStateReturn {
-  // Selection state
   selectedImage: string | null;
   setSelectedImage: (id: string | null) => void;
   lightboxImage: number | null;
   setLightboxImage: (index: number | null) => void;
 
-  // Confirmation dialog state
   showConfirmation: boolean;
   setShowConfirmation: (show: boolean) => void;
   pendingAction: string | null;
   setPendingAction: (action: string | null) => void;
 
-  // Progress calculations
   progress: number;
   isTimeWarning: boolean;
   isTimeCritical: boolean;
 
-  // Computed values
   currentQuestion: string;
   sortedPlayers: GameState['players'];
   winningImage: GameImage | undefined;
 
-  // Lightbox navigation
   openLightbox: (index: number) => void;
   closeLightbox: () => void;
   nextImage: () => void;
@@ -42,15 +37,12 @@ export function usePhaseState({
   timeRemaining,
   gameState
 }: UsePhaseStateOptions): UsePhaseStateReturn {
-  // Selection state
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<number | null>(null);
 
-  // Confirmation dialog state
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
 
-  // Progress calculations
   const progress = useMemo(() => {
     return ((totalTime - timeRemaining) / totalTime) * 100;
   }, [totalTime, timeRemaining]);
@@ -58,7 +50,6 @@ export function usePhaseState({
   const isTimeWarning = timeRemaining <= GAME_CONFIG.TIME_WARNING_THRESHOLD;
   const isTimeCritical = timeRemaining <= 5;
 
-  // Computed values
   const currentQuestion = gameState.round?.question || "Waiting...";
 
   const sortedPlayers = useMemo(() => {
@@ -69,7 +60,6 @@ export function usePhaseState({
     return gameState.images.find(img => img.isWinner);
   }, [gameState.images]);
 
-  // Lightbox navigation
   const openLightbox = useCallback((index: number) => {
     setLightboxImage(index);
   }, []);
