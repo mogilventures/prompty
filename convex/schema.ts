@@ -215,6 +215,7 @@ export default defineSchema({
     estimatedCostUsd: v.number(),
     cacheHit: v.boolean(),
     status: v.union(
+      v.literal("reserved"),
       v.literal("succeeded"),
       v.literal("failed"),
       v.literal("quota_blocked")

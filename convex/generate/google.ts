@@ -38,11 +38,10 @@ export async function generateWithGoogle(
   prompt: string,
   questionText: string,
 ): Promise<ProviderGenerationOutput> {
-  const apiKey = (
-    process.env.GEMINI_API_KEY ??
-    process.env.GOOGLE_GENAI_API_KEY ??
-    ""
-  ).trim();
+  const apiKey =
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.GOOGLE_GENAI_API_KEY?.trim() ||
+    "";
   if (!apiKey) {
     throw new Error(
       "GEMINI_API_KEY or GOOGLE_GENAI_API_KEY is not set. Please configure your Convex environment variables.",

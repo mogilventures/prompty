@@ -6,6 +6,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { IMAGE_CACHE_TTL_MS } from "../generate/providers";
+import { evaluateGenerationQuota } from "../lib/quota";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.generation;
@@ -492,7 +493,10 @@ export const getQuotaUsageAndEntitlement = internalQuery({
 
     let globalUsedToday = 0;
     for (const entry of dayEntries) {
-      if (entry.status === "succeeded" && !entry.cacheHit) {
+      if (
+        (entry.status === "succeeded" || entry.status === "reserved") &&
+        !entry.cacheHit
+      ) {
         globalUsedToday++;
       }
     }
@@ -506,7 +510,10 @@ export const getQuotaUsageAndEntitlement = internalQuery({
 
     let hostUsedToday = 0;
     for (const entry of hostEntries) {
-      if (entry.status === "succeeded" && !entry.cacheHit) {
+      if (
+        (entry.status === "succeeded" || entry.status === "reserved") &&
+        !entry.cacheHit
+      ) {
         hostUsedToday++;
       }
     }
@@ -585,6 +592,214 @@ export const recordGenerationLedger = internalMutation({
     }
 
     return ledgerId;
+  },
+});
+
+/**
+ * Atomically check quota limits, reserve ledger slots, and deduct prepaid credits
+ * in a single Convex transaction so concurrent rounds cannot overshoot caps or
+ * double-spend credits.
+ */
+export const reserveGenerationSlots = internalMutation({
+  args: {
+    dayKey: v.string(),
+    hostUserId: v.id("users"),
+    roomId: v.id("rooms"),
+    roundId: v.id("rounds"),
+    provider: v.string(),
+    model: v.string(),
+    promptIds: v.array(v.id("prompts")),
+    dailyGlobalImageLimit: v.number(),
+    dailyHostImageLimit: v.number(),
+    now: v.optional(v.number()),
+  },
+  returns: v.array(
+    v.object({
+      promptId: v.id("prompts"),
+      allowed: v.boolean(),
+      ledgerId: v.id("generationLedger"),
+      usesCredit: v.boolean(),
+      error: v.optional(v.string()),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+
+    const dayEntries = await ctx.db
+      .query("generationLedger")
+      .withIndex("by_day", (q) => q.eq("dayKey", args.dayKey))
+      .collect();
+
+    let runningGlobalUsed = 0;
+    for (const entry of dayEntries) {
+      if (
+        (entry.status === "succeeded" || entry.status === "reserved") &&
+        !entry.cacheHit
+      ) {
+        runningGlobalUsed++;
+      }
+    }
+
+    const hostEntries = await ctx.db
+      .query("generationLedger")
+      .withIndex("by_host_and_day", (q) =>
+        q.eq("hostUserId", args.hostUserId).eq("dayKey", args.dayKey)
+      )
+      .collect();
+
+    let runningHostUsed = 0;
+    for (const entry of hostEntries) {
+      if (
+        (entry.status === "succeeded" || entry.status === "reserved") &&
+        !entry.cacheHit
+      ) {
+        runningHostUsed++;
+      }
+    }
+
+    const entitlementDoc = await ctx.db
+      .query("hostEntitlements")
+      .withIndex("by_user", (q) => q.eq("userId", args.hostUserId))
+      .unique();
+
+    const runningEntitlement = entitlementDoc
+      ? {
+          plan: entitlementDoc.plan,
+          dailyImageLimit: entitlementDoc.dailyImageLimit,
+          creditBalance: entitlementDoc.creditBalance,
+          expiresAt: entitlementDoc.expiresAt,
+        }
+      : null;
+
+    let creditsToDeduct = 0;
+    const reservations: Array<{
+      promptId: typeof args.promptIds[number];
+      allowed: boolean;
+      ledgerId: Awaited<ReturnType<typeof ctx.db.insert<"generationLedger">>>;
+      usesCredit: boolean;
+      error?: string;
+    }> = [];
+
+    for (const promptId of args.promptIds) {
+      const decision = evaluateGenerationQuota({
+        globalUsedToday: runningGlobalUsed,
+        hostUsedToday: runningHostUsed,
+        entitlement: runningEntitlement,
+        config: {
+          dailyGlobalImageLimit: args.dailyGlobalImageLimit,
+          dailyHostImageLimit: args.dailyHostImageLimit,
+        },
+        now,
+        cacheHit: false,
+      });
+
+      if (!decision.allowed) {
+        const ledgerId = await ctx.db.insert("generationLedger", {
+          dayKey: args.dayKey,
+          hostUserId: args.hostUserId,
+          roomId: args.roomId,
+          roundId: args.roundId,
+          provider: "quota",
+          model: args.model,
+          estimatedCostUsd: 0,
+          cacheHit: false,
+          status: "quota_blocked",
+          createdAt: now,
+        });
+        reservations.push({
+          promptId,
+          allowed: false,
+          ledgerId,
+          usesCredit: false,
+          error: decision.message,
+        });
+        continue;
+      }
+
+      const ledgerId = await ctx.db.insert("generationLedger", {
+        dayKey: args.dayKey,
+        hostUserId: args.hostUserId,
+        roomId: args.roomId,
+        roundId: args.roundId,
+        provider: args.provider,
+        model: args.model,
+        estimatedCostUsd: 0,
+        cacheHit: false,
+        status: "reserved",
+        createdAt: now,
+      });
+
+      runningGlobalUsed++;
+      runningHostUsed++;
+      if (decision.usesCredit && runningEntitlement) {
+        runningEntitlement.creditBalance = Math.max(
+          0,
+          runningEntitlement.creditBalance - 1
+        );
+        creditsToDeduct++;
+      }
+
+      reservations.push({
+        promptId,
+        allowed: true,
+        ledgerId,
+        usesCredit: decision.usesCredit,
+      });
+    }
+
+    if (creditsToDeduct > 0 && entitlementDoc) {
+      await ctx.db.patch(entitlementDoc._id, {
+        creditBalance: Math.max(0, entitlementDoc.creditBalance - creditsToDeduct),
+        updatedAt: now,
+      });
+    }
+
+    return reservations;
+  },
+});
+
+/**
+ * Finalize a previously reserved generation slot as succeeded or failed.
+ * Refunds the reserved credit if generation failed.
+ */
+export const finalizeGenerationReservation = internalMutation({
+  args: {
+    ledgerId: v.id("generationLedger"),
+    status: v.union(v.literal("succeeded"), v.literal("failed")),
+    provider: v.string(),
+    model: v.string(),
+    estimatedCostUsd: v.number(),
+    refundCredit: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const entry = await ctx.db.get(args.ledgerId);
+    if (!entry || entry.status !== "reserved") {
+      return null;
+    }
+
+    await ctx.db.patch(args.ledgerId, {
+      status: args.status,
+      provider: args.provider,
+      model: args.model,
+      estimatedCostUsd: args.estimatedCostUsd,
+    });
+
+    if (args.status === "failed" && args.refundCredit) {
+      const entitlement = await ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", entry.hostUserId))
+        .unique();
+
+      if (entitlement) {
+        await ctx.db.patch(entitlement._id, {
+          creditBalance: entitlement.creditBalance + 1,
+          updatedAt: Date.now(),
+        });
+      }
+    }
+
+    return null;
   },
 });
 

@@ -77,7 +77,13 @@ export function parseFalFluxResponse(payload: unknown): ParsedFalFluxResponse {
   }
 
   const imageUrl = firstImage.url.trim();
-  if (!/^https?:\/\//i.test(imageUrl)) {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(imageUrl);
+  } catch {
+    throw new Error("Fal.ai returned an invalid image URL");
+  }
+  if (parsedUrl.protocol !== "https:") {
     throw new Error("Fal.ai returned an invalid image URL");
   }
 
@@ -123,6 +129,7 @@ export async function generateWithFal(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(45_000),
   });
 
   if (!response.ok) {
@@ -147,7 +154,9 @@ export async function generateWithFal(
 
   const parsed = parseFalFluxResponse(payload);
 
-  const imageResponse = await fetchFn(parsed.imageUrl);
+  const imageResponse = await fetchFn(parsed.imageUrl, {
+    signal: AbortSignal.timeout(45_000),
+  });
   if (!imageResponse.ok) {
     throw new Error(
       `Failed to download image from Fal.ai (${imageResponse.status} ${imageResponse.statusText})`,
