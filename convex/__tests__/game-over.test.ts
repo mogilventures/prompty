@@ -439,6 +439,97 @@ describe("Game Over, Play Again, timePerRound, and Real Stats", () => {
       ]);
       expect(hostSummary!.roundHighlights[1].winners).toEqual([]);
     });
+
+    it("excludes earlier game rounds from getGameSummary after a playAgain rematch", async () => {
+      const t = convexTest(schema);
+      const { roomId, userIds, playerIds } = await t.mutation(
+        internal.__tests__.fixtures.createTestRoom,
+        { playerCount: 2 }
+      );
+
+      await t.run(async (ctx) => {
+        const card1 = await ctx.db.insert("questionCards", {
+          text: "Game 1 old prompt",
+          category: "funny",
+          isActive: true,
+        });
+        const card2 = await ctx.db.insert("questionCards", {
+          text: "Game 2 fresh prompt",
+          category: "creative",
+          isActive: true,
+        });
+
+        // Old Game 1 round (finished earlier)
+        const game1Start = Date.now() - 600_000;
+        const oldRound = await ctx.db.insert("rounds", {
+          roomId,
+          roundNumber: 1,
+          questionCardId: card1,
+          status: "complete",
+          startedAt: game1Start + 1_000,
+          endedAt: game1Start + 60_000,
+        });
+        const oldPrompt = await ctx.db.insert("prompts", {
+          roundId: oldRound,
+          playerId: playerIds[0],
+          text: "Old game winner",
+          submittedAt: game1Start + 5_000,
+        });
+        await ctx.db.insert("generatedImages", {
+          promptId: oldPrompt,
+          imageUrl: "https://cdn.example.com/game1-old.webp",
+          generatedAt: game1Start + 10_000,
+        });
+
+        // New Game 2 (rematch) started more recently
+        const game2Start = Date.now() - 120_000;
+        const game2End = Date.now() - 10_000;
+        await ctx.db.patch(roomId, {
+          status: "finished",
+          currentRound: 1,
+          startedAt: game2Start,
+          finishedAt: game2End,
+        });
+        const newRound = await ctx.db.insert("rounds", {
+          roomId,
+          roundNumber: 1,
+          questionCardId: card2,
+          status: "complete",
+          startedAt: game2Start + 1_000,
+          endedAt: game2End,
+        });
+        const newPrompt = await ctx.db.insert("prompts", {
+          roundId: newRound,
+          playerId: playerIds[1],
+          text: "Fresh rematch winner",
+          submittedAt: game2Start + 5_000,
+        });
+        const newImg = await ctx.db.insert("generatedImages", {
+          promptId: newPrompt,
+          imageUrl: "https://cdn.example.com/game2-fresh.webp",
+          generatedAt: game2Start + 10_000,
+        });
+        await ctx.db.insert("votes", {
+          roundId: newRound,
+          voterId: playerIds[0],
+          imageId: newImg,
+          submittedAt: game2Start + 20_000,
+        });
+      });
+
+      const summary = await t
+        .withIdentity({ subject: userIds[0] })
+        .query(api.game.getGameSummary, { roomId });
+
+      expect(summary).not.toBeNull();
+      expect(summary!.roundsPlayed).toBe(1);
+      expect(summary!.totalImagesGenerated).toBe(1);
+      expect(summary!.roundHighlights).toHaveLength(1);
+      expect(summary!.roundHighlights[0].question).toBe("Game 2 fresh prompt");
+      expect(summary!.roundHighlights[0].winners[0].imageUrl).toBe(
+        "https://cdn.example.com/game2-fresh.webp"
+      );
+    });
   });
 
   describe("getUserRecentGames & getPlatformStats", () => {

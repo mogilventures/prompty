@@ -11,13 +11,13 @@ import PixelDecoration from "./PixelDecoration";
 const PRODUCT_HIGHLIGHTS = [
   {
     icon: Users,
-    value: "2–8 Players",
+    value: "2–12 Players",
     label: "party rooms with friends",
   },
   {
     icon: Sparkles,
-    value: "Zero Signup",
-    label: "play instantly as a guest",
+    value: "Room Codes",
+    label: "create & share in seconds",
   },
   {
     icon: Image,
@@ -164,7 +164,7 @@ export const HeroSection = () => {
               />
               <StatBadge
                 icon={Users}
-                value={platformStats.activeRooms > 0 ? platformStats.activeRooms : "2–8"}
+                value={platformStats.activeRooms > 0 ? platformStats.activeRooms : "2–12"}
                 label={platformStats.activeRooms > 0 ? "active rooms" : "players per room"}
                 delay={0.49}
               />
