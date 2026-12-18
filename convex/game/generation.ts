@@ -5,6 +5,7 @@
 import { internalMutation, internalQuery } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import { IMAGE_CACHE_TTL_MS } from "../generate/providers";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.generation;
@@ -21,10 +22,19 @@ export const storeGeneratedImage = internalMutation({
     metadata: v.optional(
       v.object({
         model: v.string(),
-        seed: v.optional(v.number()),
-        inference_steps: v.optional(v.number()),
-        generatedAt: v.optional(v.number()),
+        provider: v.optional(v.string()),
+        cacheHit: v.optional(v.boolean()),
         timestamp: v.optional(v.number()),
+        generatedAt: v.optional(v.number()),
+        promptTokenCount: v.optional(v.number()),
+        candidatesTokenCount: v.optional(v.number()),
+        totalTokenCount: v.optional(v.number()),
+        seed: v.optional(v.number()),
+        revisedPrompt: v.optional(v.string()),
+        useImageEdit: v.optional(v.boolean()),
+        inference_steps: v.optional(v.number()),
+        estimatedCost: v.optional(v.number()),
+        costCurrency: v.optional(v.string()),
       })
     ),
   },
@@ -286,7 +296,7 @@ export const verifyAndTriggerGeneration = internalMutation({
 });
 
 /**
- * Get round data including question card
+ * Get round data including question card and host ownership for quota enforcement
  */
 export const getRoundData = internalQuery({
   args: {
@@ -296,6 +306,8 @@ export const getRoundData = internalQuery({
     v.null(),
     v.object({
       _id: v.id("rounds"),
+      roomId: v.id("rooms"),
+      hostUserId: v.id("users"),
       questionCardId: v.id("questionCards"),
       questionText: v.string(),
     })
@@ -304,14 +316,275 @@ export const getRoundData = internalQuery({
     const round = await ctx.db.get(args.roundId);
     if (!round) return null;
 
+    const room = await ctx.db.get(round.roomId);
+    if (!room) return null;
+
     const questionCard = await ctx.db.get(round.questionCardId);
     if (!questionCard) return null;
 
     return {
       _id: round._id,
+      roomId: round.roomId,
+      hostUserId: room.hostId,
       questionCardId: round.questionCardId,
       questionText: questionCard.text,
     };
+  },
+});
+
+/**
+ * Look up the first non-expired imageCache hit for candidate prompt hashes and bump usage stats.
+ */
+export const lookupAndTouchImageCache = internalMutation({
+  args: {
+    promptHashes: v.array(v.string()),
+    now: v.optional(v.number()),
+  },
+  returns: v.union(
+    v.object({
+      hit: v.literal(true),
+      imageUrl: v.string(),
+      storageId: v.id("_storage"),
+      model: v.string(),
+      promptHash: v.string(),
+    }),
+    v.object({
+      hit: v.literal(false),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+
+    for (const promptHash of args.promptHashes) {
+      const entries = await ctx.db
+        .query("imageCache")
+        .withIndex("by_hash", (q) => q.eq("promptHash", promptHash))
+        .collect();
+
+      for (const entry of entries) {
+        if (entry.expiresAt <= now) {
+          continue;
+        }
+
+        const freshUrl = await ctx.storage.getUrl(entry.storageId);
+        if (!freshUrl) {
+          continue;
+        }
+
+        await ctx.db.patch(entry._id, {
+          imageUrl: freshUrl,
+          lastUsedAt: now,
+          metadata: entry.metadata
+            ? {
+                ...entry.metadata,
+                generationCount: entry.metadata.generationCount + 1,
+              }
+            : undefined,
+        });
+
+        log.info("image_cache_hit", {
+          promptHash,
+          model: entry.model,
+        });
+
+        return {
+          hit: true as const,
+          imageUrl: freshUrl,
+          storageId: entry.storageId,
+          model: entry.model,
+          promptHash,
+        };
+      }
+    }
+
+    return { hit: false as const };
+  },
+});
+
+/**
+ * Store or refresh a generated image entry in imageCache with a 7-day default TTL.
+ */
+export const storeImageCache = internalMutation({
+  args: {
+    promptHash: v.string(),
+    imageUrl: v.string(),
+    storageId: v.id("_storage"),
+    model: v.string(),
+    originalPrompt: v.string(),
+    questionText: v.string(),
+    ttlMs: v.optional(v.number()),
+    now: v.optional(v.number()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const now = args.now ?? Date.now();
+    const expiresAt = now + (args.ttlMs ?? IMAGE_CACHE_TTL_MS);
+
+    const existing = await ctx.db
+      .query("imageCache")
+      .withIndex("by_hash", (q) => q.eq("promptHash", args.promptHash))
+      .first();
+
+    if (existing) {
+      await ctx.db.patch(existing._id, {
+        imageUrl: args.imageUrl,
+        storageId: args.storageId,
+        model: args.model,
+        expiresAt,
+        lastUsedAt: now,
+        metadata: {
+          originalPrompt: args.originalPrompt,
+          questionText: args.questionText,
+          generationCount: (existing.metadata?.generationCount ?? 0) + 1,
+        },
+      });
+    } else {
+      await ctx.db.insert("imageCache", {
+        promptHash: args.promptHash,
+        imageUrl: args.imageUrl,
+        storageId: args.storageId,
+        model: args.model,
+        metadata: {
+          originalPrompt: args.originalPrompt,
+          questionText: args.questionText,
+          generationCount: 1,
+        },
+        createdAt: now,
+        expiresAt,
+        lastUsedAt: now,
+      });
+    }
+
+    return null;
+  },
+});
+
+/**
+ * Query daily non-cached succeeded generation counts (global + host) and host entitlement.
+ */
+export const getQuotaUsageAndEntitlement = internalQuery({
+  args: {
+    hostUserId: v.id("users"),
+    dayKey: v.string(),
+  },
+  returns: v.object({
+    globalUsedToday: v.number(),
+    hostUsedToday: v.number(),
+    entitlement: v.union(
+      v.null(),
+      v.object({
+        plan: v.union(
+          v.literal("free"),
+          v.literal("host_pass"),
+          v.literal("credits")
+        ),
+        dailyImageLimit: v.number(),
+        creditBalance: v.number(),
+        expiresAt: v.optional(v.number()),
+      })
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const dayEntries = await ctx.db
+      .query("generationLedger")
+      .withIndex("by_day", (q) => q.eq("dayKey", args.dayKey))
+      .collect();
+
+    let globalUsedToday = 0;
+    for (const entry of dayEntries) {
+      if (entry.status === "succeeded" && !entry.cacheHit) {
+        globalUsedToday++;
+      }
+    }
+
+    const hostEntries = await ctx.db
+      .query("generationLedger")
+      .withIndex("by_host_and_day", (q) =>
+        q.eq("hostUserId", args.hostUserId).eq("dayKey", args.dayKey)
+      )
+      .collect();
+
+    let hostUsedToday = 0;
+    for (const entry of hostEntries) {
+      if (entry.status === "succeeded" && !entry.cacheHit) {
+        hostUsedToday++;
+      }
+    }
+
+    const entitlementDoc = await ctx.db
+      .query("hostEntitlements")
+      .withIndex("by_user", (q) => q.eq("userId", args.hostUserId))
+      .unique();
+
+    const entitlement = entitlementDoc
+      ? {
+          plan: entitlementDoc.plan,
+          dailyImageLimit: entitlementDoc.dailyImageLimit,
+          creditBalance: entitlementDoc.creditBalance,
+          expiresAt: entitlementDoc.expiresAt,
+        }
+      : null;
+
+    return {
+      globalUsedToday,
+      hostUsedToday,
+      entitlement,
+    };
+  },
+});
+
+/**
+ * Record a generation event in generationLedger and optionally deduct 1 prepaid credit.
+ */
+export const recordGenerationLedger = internalMutation({
+  args: {
+    dayKey: v.string(),
+    hostUserId: v.id("users"),
+    roomId: v.id("rooms"),
+    roundId: v.id("rounds"),
+    provider: v.string(),
+    model: v.string(),
+    estimatedCostUsd: v.number(),
+    cacheHit: v.boolean(),
+    status: v.union(
+      v.literal("succeeded"),
+      v.literal("failed"),
+      v.literal("quota_blocked")
+    ),
+    consumeCredit: v.optional(v.boolean()),
+    createdAt: v.optional(v.number()),
+  },
+  returns: v.id("generationLedger"),
+  handler: async (ctx, args) => {
+    const now = args.createdAt ?? Date.now();
+    const ledgerId = await ctx.db.insert("generationLedger", {
+      dayKey: args.dayKey,
+      hostUserId: args.hostUserId,
+      roomId: args.roomId,
+      roundId: args.roundId,
+      provider: args.provider,
+      model: args.model,
+      estimatedCostUsd: args.estimatedCostUsd,
+      cacheHit: args.cacheHit,
+      status: args.status,
+      createdAt: now,
+    });
+
+    if (args.consumeCredit && args.status === "succeeded" && !args.cacheHit) {
+      const entitlement = await ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", args.hostUserId))
+        .unique();
+
+      if (entitlement && entitlement.creditBalance > 0) {
+        await ctx.db.patch(entitlement._id, {
+          creditBalance: entitlement.creditBalance - 1,
+          updatedAt: now,
+        });
+      }
+    }
+
+    return ledgerId;
   },
 });
 

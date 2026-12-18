@@ -43,6 +43,10 @@ export {
   verifyAndTriggerGeneration,
   getRoundData,
   getPromptsForRound,
+  lookupAndTouchImageCache,
+  storeImageCache,
+  getQuotaUsageAndEntitlement,
+  recordGenerationLedger,
 } from "./game/generation";
 
 // Scoring - Score calculation
