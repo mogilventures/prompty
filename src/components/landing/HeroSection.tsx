@@ -1,19 +1,39 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { Gamepad2, Image, Users } from "lucide-react";
+import { useQuery } from "convex/react";
+import { Gamepad2, Image, Sparkles, Users } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
 import CreateRoomButton from "./CreateRoomButton";
 import JoinRoomForm from "./JoinRoomForm";
 import TypewriterText from "@/components/animation/TypewriterText";
 import StatBadge from "./StatBadge";
 import PixelDecoration from "./PixelDecoration";
 
-const mockStats = {
-  gamesPlayed: 1234,
-  imagesGenerated: 5678,
-  playersOnline: 89,
-};
+const PRODUCT_HIGHLIGHTS = [
+  {
+    icon: Users,
+    value: "2–8 Players",
+    label: "party rooms with friends",
+  },
+  {
+    icon: Sparkles,
+    value: "Zero Signup",
+    label: "play instantly as a guest",
+  },
+  {
+    icon: Image,
+    value: "Instant AI Art",
+    label: "prompt, generate & vote",
+  },
+] as const;
 
 export const HeroSection = () => {
   const reduceMotion = useReducedMotion();
+  const platformStats = useQuery(api.rooms.state.getPlatformStats);
+
+  const hasMeaningfulStats = Boolean(
+    platformStats &&
+      (platformStats.gamesPlayed >= 10 || platformStats.imagesGenerated >= 25)
+  );
 
   return (
     <header className="relative flex min-h-[92vh] items-center justify-center overflow-hidden">
@@ -126,26 +146,40 @@ export const HeroSection = () => {
           See how it works ↓
         </motion.a>
 
-        {/* Stats grid */}
+        {/* Live stats (when meaningful) or honest product highlights */}
         <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-2xl mx-auto">
-          <StatBadge
-            icon={Gamepad2}
-            value={mockStats.gamesPlayed}
-            label="games played today"
-            delay={1.6}
-          />
-          <StatBadge
-            icon={Image}
-            value={mockStats.imagesGenerated}
-            label="images generated"
-            delay={1.75}
-          />
-          <StatBadge
-            icon={Users}
-            value={mockStats.playersOnline}
-            label="players online"
-            delay={1.9}
-          />
+          {hasMeaningfulStats && platformStats ? (
+            <>
+              <StatBadge
+                icon={Gamepad2}
+                value={platformStats.gamesPlayed}
+                label="games completed"
+                delay={0.35}
+              />
+              <StatBadge
+                icon={Image}
+                value={platformStats.imagesGenerated}
+                label="AI images created"
+                delay={0.42}
+              />
+              <StatBadge
+                icon={Users}
+                value={platformStats.activeRooms > 0 ? platformStats.activeRooms : "2–8"}
+                label={platformStats.activeRooms > 0 ? "active rooms" : "players per room"}
+                delay={0.49}
+              />
+            </>
+          ) : (
+            PRODUCT_HIGHLIGHTS.map((item, index) => (
+              <StatBadge
+                key={item.value}
+                icon={item.icon}
+                value={item.value}
+                label={item.label}
+                delay={0.35 + index * 0.07}
+              />
+            ))
+          )}
         </div>
       </div>
     </header>

@@ -47,12 +47,14 @@ export const submitPrompt = mutation({
     }
     const currentRoundNumber = room.currentRound;
 
+    // Use the latest round for this number so rematches in the same room stay collision-free
     const round = await ctx.db
       .query("rounds")
       .withIndex("by_room_and_number", (q) =>
         q.eq("roomId", args.roomId).eq("roundNumber", currentRoundNumber)
       )
-      .unique();
+      .order("desc")
+      .first();
 
     if (!round || round.status !== "prompt") {
       throw new Error("Not in prompt phase");

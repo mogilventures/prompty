@@ -11,12 +11,20 @@ import { gameLog } from "../lib/logger";
 const log = gameLog.phases;
 
 /**
+ * Clamp room timePerRound (seconds) into [30, 300] and return duration in ms.
+ * Falls back to 60s when timePerRound is unset or 0.
+ */
+export function getPromptPhaseDurationMs(timePerRound?: number): number {
+  return Math.min(300, Math.max(30, timePerRound || 60)) * 1000;
+}
+
+/**
  * Helper function to get expected phase duration
  */
-export function getPhaseDuration(status: string): number {
+export function getPhaseDuration(status: string, promptDurationMs?: number): number {
   switch (status) {
     case "prompt":
-      return GAME_CONFIG.PROMPT_PHASE_DURATION;
+      return promptDurationMs ?? GAME_CONFIG.PROMPT_PHASE_DURATION;
     case "generating":
       return GAME_CONFIG.GENERATION_PHASE_DURATION;
     case "voting":
@@ -50,7 +58,12 @@ export const transitionPhase = internalMutation({
     // Prevent race condition: don't transition if the phase JUST started
     const MINIMUM_PHASE_DURATION_MS = 1000; // 1 second minimum
     if (round.phaseEndTime && round.status !== "generating" && round.status !== "complete") {
-      const phaseDuration = getPhaseDuration(round.status);
+      let promptDurationMs: number | undefined;
+      if (round.status === "prompt") {
+        const roomForTiming = await ctx.db.get(round.roomId);
+        promptDurationMs = getPromptPhaseDurationMs(roomForTiming?.settings.timePerRound);
+      }
+      const phaseDuration = getPhaseDuration(round.status, promptDurationMs);
       const phaseStartTime = round.phaseEndTime - phaseDuration;
       const timeInPhase = Date.now() - phaseStartTime;
 

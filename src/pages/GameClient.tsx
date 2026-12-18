@@ -13,7 +13,8 @@ import {
   GeneratingPhase,
   VotingPhase,
   ResultsPhase,
-  WaitingPhase
+  WaitingPhase,
+  GameOverPhase,
 } from "@/utils/gamePhases";
 
 // Lazy load heavy game components
@@ -27,14 +28,14 @@ export default function GameClient() {
   
   const {
     gameState,
+    gameSummary,
+    isFinished,
     currentPhase,
     timeRemaining,
-    hasSubmittedPrompt,
-    hasVoted,
-    showProgressTimer,
     generationProgress,
     handleSubmitPrompt,
     handleSubmitVote,
+    handlePlayAgain,
     isLoading
   } = useGame(roomId);
   
@@ -57,7 +58,7 @@ export default function GameClient() {
     }
   }, [currentPhase]);
   
-  if (isLoading || !gameState) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <LoadingSpinner size="lg" />
@@ -81,11 +82,16 @@ export default function GameClient() {
   }
   
   const handleLeave = () => {
-    navigate(`/room/${roomId}`);
+    navigate(isFinished ? "/app/dashboard" : `/room/${roomId}`);
   };
 
-  const title = `Game - Round ${gameState.room.currentRound}/${gameState.room.totalRounds}`;
-  const description = `Playing round ${gameState.room.currentRound} of ${gameState.room.totalRounds}`;
+  const roomCode = gameState.room.code || roomId?.slice(-6).toUpperCase() || "";
+  const title = isFinished
+    ? `Game Over — Room ${roomCode}`
+    : `Game - Round ${gameState.room.currentRound || 1}/${gameState.room.totalRounds}`;
+  const description = isFinished
+    ? `Final results and winning images for room ${roomCode}`
+    : `Playing round ${gameState.room.currentRound || 1} of ${gameState.room.totalRounds}`;
   const canonical = `${window.location.origin}/play/${roomId}`;
   
   return (
@@ -102,8 +108,8 @@ export default function GameClient() {
           {/* Top bar */}
           <Suspense fallback={<div className="h-16 bg-muted animate-pulse" />}>
             <GameTopBar
-              roomCode={roomId?.slice(-6).toUpperCase() || ""}
-              currentRound={gameState.room.currentRound || 1}
+              roomCode={roomCode}
+              currentRound={gameState.room.currentRound || gameState.room.totalRounds || 1}
               totalRounds={gameState.room.totalRounds || 5}
               onLeave={handleLeave}
             />
@@ -111,40 +117,51 @@ export default function GameClient() {
           
           {/* Main game area - optimized phase rendering */}
           <main className="container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section className="lg:col-span-8 space-y-4">
-              {/* Dynamically loaded phase component */}
-              <PhaseComponent
-                roomId={roomId!}
-                gameState={gameState}
-                timeRemaining={timeRemaining}
-                handleSubmitPrompt={handleSubmitPrompt}
-                handleSubmitVote={handleSubmitVote}
-                onPhaseComplete={() => {
-                  // Phase completion handler
-                  console.log(`Phase ${currentPhase} completed`);
-                }}
-              />
-            </section>
-            
-            {/* Sidebar with lazy loading */}
-            <aside className="lg:col-span-4">
-              <Suspense fallback={<div className="h-32 bg-muted animate-pulse rounded" />}>
-                <PlayerSidebar
-                  players={gameState.players}
-                  currentPhase={currentPhase}
-                  timeRemaining={timeRemaining}
-                  generationProgress={generationProgress}
+            {isFinished ? (
+              <section className="lg:col-span-12">
+                <GameOverPhase
+                  roomId={roomId!}
+                  summary={gameSummary}
+                  onPlayAgain={handlePlayAgain}
                 />
-              </Suspense>
-            </aside>
-            
-            {/* Navigation */}
-            <div className="lg:col-span-12 flex justify-center pt-2">
-              <Button variant="outline" onClick={handleLeave}>
-                <DynamicIcon name="ArrowLeft" className="h-4 w-4 mr-2" />
-                Back to Room
-              </Button>
-            </div>
+              </section>
+            ) : (
+              <>
+                <section className="lg:col-span-8 space-y-4">
+                  {/* Dynamically loaded phase component */}
+                  <PhaseComponent
+                    roomId={roomId!}
+                    gameState={gameState}
+                    timeRemaining={timeRemaining}
+                    handleSubmitPrompt={handleSubmitPrompt}
+                    handleSubmitVote={handleSubmitVote}
+                    onPhaseComplete={() => {
+                      console.log(`Phase ${currentPhase} completed`);
+                    }}
+                  />
+                </section>
+                
+                {/* Sidebar with lazy loading */}
+                <aside className="lg:col-span-4">
+                  <Suspense fallback={<div className="h-32 bg-muted animate-pulse rounded" />}>
+                    <PlayerSidebar
+                      players={gameState.players}
+                      currentPhase={currentPhase}
+                      timeRemaining={timeRemaining}
+                      generationProgress={generationProgress}
+                    />
+                  </Suspense>
+                </aside>
+                
+                {/* Navigation */}
+                <div className="lg:col-span-12 flex justify-center pt-2">
+                  <Button variant="outline" onClick={handleLeave}>
+                    <DynamicIcon name="ArrowLeft" className="h-4 w-4 mr-2" />
+                    Back to Room
+                  </Button>
+                </div>
+              </>
+            )}
           </main>
         </GameLayout>
       </Suspense>

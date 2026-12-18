@@ -135,3 +135,122 @@ export const getPublicRooms = query({
     return roomsWithInfo;
   },
 });
+
+/**
+ * Get the authenticated user's last 10 finished games with placement and score.
+ */
+export const getUserRecentGames = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      roomId: v.id("rooms"),
+      roomName: v.string(),
+      roomCode: v.string(),
+      finishedAt: v.float64(),
+      playerCount: v.float64(),
+      placement: v.float64(),
+      score: v.float64(),
+    })
+  ),
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return [];
+
+    const playerEntries = await ctx.db
+      .query("players")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .order("desc")
+      .take(50);
+
+    const activeEntries = playerEntries.filter((p) => p.status !== "kicked");
+
+    const entriesWithRooms = await Promise.all(
+      activeEntries.map(async (player) => {
+        const room = await ctx.db.get(player.roomId);
+        return { player, room };
+      })
+    );
+
+    const finishedEntries = entriesWithRooms
+      .filter(
+        (entry): entry is { player: (typeof activeEntries)[number]; room: NonNullable<typeof entry.room> } =>
+          entry.room !== null && entry.room.status === "finished"
+      )
+      .sort(
+        (a, b) =>
+          (b.room.finishedAt ?? b.room._creationTime) -
+          (a.room.finishedAt ?? a.room._creationTime)
+      )
+      .slice(0, 10);
+
+    const recentGames = await Promise.all(
+      finishedEntries.map(async ({ player, room }) => {
+        const roomPlayers = await ctx.db
+          .query("players")
+          .withIndex("by_room", (q) => q.eq("roomId", room._id))
+          .collect();
+
+        const activeRoomPlayers = roomPlayers.filter((p) => p.status !== "kicked");
+        const higherScoreCount = activeRoomPlayers.filter(
+          (p) => p.score > player.score
+        ).length;
+
+        return {
+          roomId: room._id,
+          roomName: room.name,
+          roomCode: room.code,
+          finishedAt: room.finishedAt ?? room._creationTime,
+          playerCount: activeRoomPlayers.length,
+          placement: higherScoreCount + 1,
+          score: player.score,
+        };
+      })
+    );
+
+    return recentGames;
+  },
+});
+
+/**
+ * Lightweight, bounded platform stats for the public landing page.
+ */
+export const getPlatformStats = query({
+  args: {},
+  returns: v.object({
+    gamesPlayed: v.float64(),
+    activeRooms: v.float64(),
+    imagesGenerated: v.float64(),
+  }),
+  handler: async (ctx) => {
+    const [finishedRooms, playingRooms, waitingRooms, recentImages] =
+      await Promise.all([
+        ctx.db
+          .query("rooms")
+          .withIndex("by_status", (q) => q.eq("status", "finished"))
+          .take(1000),
+        ctx.db
+          .query("rooms")
+          .withIndex("by_status", (q) => q.eq("status", "playing"))
+          .take(200),
+        ctx.db
+          .query("rooms")
+          .withIndex("by_status", (q) => q.eq("status", "waiting"))
+          .take(200),
+        ctx.db
+          .query("generatedImages")
+          .withIndex("by_generation_time")
+          .order("desc")
+          .take(1000),
+      ]);
+
+    const validImageCount = recentImages.filter(
+      (img) => !img.error && img.imageUrl.length > 0
+    ).length;
+
+    return {
+      gamesPlayed: finishedRooms.length,
+      activeRooms: playingRooms.length + waitingRooms.length,
+      imagesGenerated: validImageCount,
+    };
+  },
+});

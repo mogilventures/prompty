@@ -1,509 +1,651 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  Trophy, Crown, Medal, Star, Sparkles, Download, Share2, 
-  RotateCcw, Plus, Users, Clock, ImageIcon, ThumbsUp, 
-  Copy, Check, Smile, Zap, Brain, Skull 
+import React, { useMemo, useState } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import {
+  Trophy,
+  Crown,
+  Medal,
+  Download,
+  RotateCcw,
+  Users,
+  Clock,
+  ImageIcon,
+  Copy,
+  Check,
+  Share2,
+  Home,
+  Loader2,
+  Sparkles,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
-import { Slider } from "@/components/ui/8bit/slider";
-import { Label } from "@/components/ui/8bit/label";
-import ImageGallery, { ImageData } from "@/components/game/ImageGallery";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 
-interface Player {
-  id: string;
-  name: string;
+export interface GameSummaryPlayer {
+  _id: string;
+  userId: string;
+  displayName: string;
   score: number;
+  isHost: boolean;
+  rank: number;
 }
 
-interface GameOverPhaseProps {
-  players: Player[];
+export interface RoundWinnerImage {
+  imageId: string;
+  imageUrl: string;
+  promptText: string;
+  authorName: string;
+  voteCount: number;
+  roundNumber: number;
 }
 
-// Mock data for demonstration
-const MOCK_WINNING_IMAGES = [
-  { url: "https://picsum.photos/300/300?random=10", prompt: "A cat wearing a space helmet", winner: "Alice" },
-  { url: "https://picsum.photos/300/300?random=11", prompt: "A robot painting a masterpiece", winner: "Bob" },
-  { url: "https://picsum.photos/300/300?random=12", prompt: "A dinosaur at a coffee shop", winner: "Charlie" },
-  { url: "https://picsum.photos/300/300?random=13", prompt: "A wizard's magical garden", winner: "Diana" },
-];
+export interface RoundHighlight {
+  roundNumber: number;
+  question: string;
+  winners: RoundWinnerImage[];
+}
 
-const SUPERLATIVES = [
-  { title: "Most Creative", icon: Brain, player: "Alice", description: "For thinking outside the box!" },
-  { title: "Funniest", icon: Smile, player: "Bob", description: "Had us rolling on the floor!" },
-  { title: "Most Cursed", icon: Skull, player: "Charlie", description: "Disturbing yet fascinating..." },
-  { title: "Lightning Fast", icon: Zap, player: "Diana", description: "Speediest submissions!" },
-];
+export interface GameSummaryData {
+  roomId: string;
+  roomName: string;
+  roomCode: string;
+  status: string;
+  isHost: boolean;
+  startedAt?: number;
+  finishedAt?: number;
+  totalRounds: number;
+  roundsPlayed: number;
+  players: GameSummaryPlayer[];
+  roundHighlights: RoundHighlight[];
+  totalImagesGenerated: number;
+}
 
-const FIREWORKS_COLORS = ["#FFD700", "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#FD79A8"];
+export interface GameOverPhaseProps {
+  roomId: string;
+  summary: GameSummaryData | null | undefined;
+  onPlayAgain: () => Promise<boolean>;
+}
 
-// Fireworks component
-const Fireworks: React.FC = () => {
-  const explosions = Array.from({ length: 8 }, (_, i) => ({
-    id: i,
-    x: 20 + Math.random() * 60,
-    y: 20 + Math.random() * 40,
-    delay: Math.random() * 2,
-    color: FIREWORKS_COLORS[Math.floor(Math.random() * FIREWORKS_COLORS.length)],
-  }));
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+
+function formatMatchDuration(startedAt?: number, finishedAt?: number): string {
+  if (!startedAt || !finishedAt || finishedAt < startedAt) {
+    return "—";
+  }
+  const totalSeconds = Math.max(1, Math.round((finishedAt - startedAt) / 1000));
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`;
+  }
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
+}
+
+function formatOrdinal(rank: number): string {
+  if (rank === 1) return "1st";
+  if (rank === 2) return "2nd";
+  if (rank === 3) return "3rd";
+  return `${rank}th`;
+}
+
+function buildShareableRecap(summary: GameSummaryData, origin: string): string {
+  const winners = summary.players.filter((p) => p.rank === 1 && p.score > 0);
+  const winnerLine =
+    winners.length === 1
+      ? `Champion: ${winners[0].displayName} (${winners[0].score} pts)`
+      : winners.length > 1
+        ? `Co-Champions: ${winners.map((w) => w.displayName).join(" & ")} (${winners[0].score} pts)`
+        : "Match complete!";
+
+  const standings = summary.players
+    .slice(0, 5)
+    .map((p) => `${formatOrdinal(p.rank)} ${p.displayName} — ${p.score} pts`)
+    .join("\n");
+
+  const highlightLines = summary.roundHighlights
+    .flatMap((round) =>
+      round.winners.map(
+        (w) => `R${round.roundNumber}: "${w.promptText}" by ${w.authorName} (${w.voteCount} ${w.voteCount === 1 ? "vote" : "votes"})`
+      )
+    )
+    .slice(0, 5);
+
+  const lines = [
+    `AI Image Party — ${summary.roomName}`,
+    winnerLine,
+    "",
+    standings,
+  ];
+
+  if (highlightLines.length > 0) {
+    lines.push("", "Winning Prompts:", ...highlightLines);
+  }
+
+  lines.push(
+    "",
+    `Join for a rematch (Code: ${summary.roomCode}): ${origin}/room/${summary.roomId}`
+  );
+
+  return lines.join("\n");
+}
+
+function CopyStatusIcon({ copied, reduceMotion }: { copied: boolean; reduceMotion: boolean }) {
+  if (reduceMotion) {
+    return copied ? (
+      <Check className="h-4 w-4 text-success" aria-hidden="true" />
+    ) : (
+      <Copy className="h-4 w-4" aria-hidden="true" />
+    );
+  }
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-10">
-      {explosions.map((explosion) => (
-        <div
-          key={explosion.id}
-          className="absolute"
-          style={{ left: `${explosion.x}%`, top: `${explosion.y}%` }}
+    <AnimatePresence mode="wait" initial={false}>
+      {copied ? (
+        <motion.span
+          key="check"
+          initial={{ opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+          exit={{ opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+          transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+          className="inline-flex"
         >
-          {Array.from({ length: 12 }, (_, j) => (
-            <motion.div
-              key={j}
-              className="absolute w-1 h-1 rounded-full"
-              style={{ backgroundColor: explosion.color }}
-              animate={{
-                x: [0, Math.cos((j * 30) * Math.PI / 180) * 50],
-                y: [0, Math.sin((j * 30) * Math.PI / 180) * 50],
-                opacity: [1, 0],
-                scale: [1, 0],
-              }}
-              transition={{
-                duration: 1.5,
-                delay: explosion.delay,
-                ease: "easeOut",
-              }}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
+          <Check className="h-4 w-4 text-success" aria-hidden="true" />
+        </motion.span>
+      ) : (
+        <motion.span
+          key="copy"
+          initial={{ opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+          exit={{ opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+          transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+          className="inline-flex"
+        >
+          <Copy className="h-4 w-4" aria-hidden="true" />
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
-};
+}
 
-const GameOverPhase: React.FC<GameOverPhaseProps> = ({ players }) => {
-  const [showFireworks, setShowFireworks] = useState(true);
-  const [copiedRoomCode, setCopiedRoomCode] = useState(false);
-  const [gameRating, setGameRating] = useState(5);
-  const [funRating, setFunRating] = useState(5);
+const GameOverPhase: React.FC<GameOverPhaseProps> = ({
+  summary,
+  onPlayAgain,
+}) => {
+  const navigate = useNavigate();
+  const reduceMotion = useReducedMotion() ?? false;
+  const [copiedRecap, setCopiedRecap] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [isRestarting, setIsRestarting] = useState(false);
+  const [downloadingImageId, setDownloadingImageId] = useState<string | null>(null);
 
-  const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
-  const champion = sortedPlayers[0];
-  const podiumPlayers = sortedPlayers.slice(0, 3);
+  const allWinningImages = useMemo(() => {
+    if (!summary) return [];
+    return summary.roundHighlights.flatMap((round) =>
+      round.winners.map((winner) => ({
+        ...winner,
+        question: round.question,
+      }))
+    );
+  }, [summary]);
 
-  // Mock game statistics
-  const gameStats = {
-    totalImages: players.length * 3, // 3 rounds
-    avgGenerationTime: "6.2s",
-    totalPlayTime: "18m 42s",
-    mostPopularPrompt: "A cat wearing a space helmet",
-    roomCode: "ABCDEF",
+  if (summary === undefined) {
+    return (
+      <div className="space-y-6 max-w-4xl mx-auto" data-testid="game-over-loading">
+        <Card className="p-8 space-y-4">
+          <Skeleton className="h-10 w-64 mx-auto" />
+          <Skeleton className="h-6 w-48 mx-auto" />
+          <div className="grid grid-cols-3 gap-4 pt-4">
+            <Skeleton className="h-32" />
+            <Skeleton className="h-40" />
+            <Skeleton className="h-28" />
+          </div>
+        </Card>
+        <Card className="p-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Skeleton className="aspect-square" />
+            <Skeleton className="aspect-square" />
+            <Skeleton className="aspect-square" />
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (summary === null) {
+    return (
+      <Card className="max-w-md mx-auto p-8 text-center space-y-4">
+        <h2 className="font-display text-2xl">Match Not Found</h2>
+        <p className="text-sm text-muted-foreground">
+          This game summary is no longer available.
+        </p>
+        <Button onClick={() => navigate("/app/dashboard")} className="w-full">
+          <Home className="h-4 w-4 mr-2" />
+          Back to Dashboard
+        </Button>
+      </Card>
+    );
+  }
+
+  const topWinners = summary.players.filter((p) => p.rank === 1 && p.score > 0);
+  const podiumPlayers = summary.players.slice(0, 3);
+  const matchDuration = formatMatchDuration(summary.startedAt, summary.finishedAt);
+
+  const headline =
+    topWinners.length === 1
+      ? `${topWinners[0].displayName} Wins!`
+      : topWinners.length > 1
+        ? `Tie: ${topWinners.map((w) => w.displayName).join(" & ")}`
+        : "Match Complete!";
+
+  const subheadline =
+    topWinners.length === 1
+      ? `Finished on top with ${topWinners[0].score} pts`
+      : topWinners.length > 1
+        ? `Tied for 1st place with ${topWinners[0].score} pts each`
+        : "Thanks for playing — ready for a rematch?";
+
+  const enterProps = (delay = 0) =>
+    reduceMotion
+      ? {}
+      : {
+          initial: { opacity: 0, y: 12, scale: 0.98 },
+          animate: { opacity: 1, y: 0, scale: 1 },
+          transition: { duration: 0.28, delay, ease: EASE_OUT },
+        };
+
+  const handleCopyRecap = async () => {
+    const recap = buildShareableRecap(summary, window.location.origin);
+    try {
+      await navigator.clipboard.writeText(recap);
+      setCopiedRecap(true);
+      toast.success("Match recap copied to clipboard!");
+      setTimeout(() => setCopiedRecap(false), 2000);
+    } catch {
+      toast.error("Could not copy recap to clipboard");
+    }
   };
-
-  // Stop fireworks after 5 seconds
-  useEffect(() => {
-    const timer = setTimeout(() => setShowFireworks(false), 5000);
-    return () => clearTimeout(timer);
-  }, []);
 
   const handleCopyRoomCode = async () => {
     try {
-      await navigator.clipboard.writeText(gameStats.roomCode);
-      setCopiedRoomCode(true);
-      setTimeout(() => setCopiedRoomCode(false), 2000);
-    } catch (error) {
-      console.error('Failed to copy room code:', error);
+      await navigator.clipboard.writeText(summary.roomCode);
+      setCopiedCode(true);
+      toast.success("Room code copied!");
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      toast.error("Could not copy room code");
     }
   };
 
-  const handleSaveResults = () => {
-    const results = {
-      champion: champion.name,
-      finalScores: sortedPlayers.map(p => ({ name: p.name, score: p.score })),
-      gameStats,
-      timestamp: new Date().toISOString(),
-    };
-
-    const blob = new Blob([JSON.stringify(results, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `game-results-${Date.now()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    URL.revokeObjectURL(url);
-    document.body.removeChild(a);
-  };
-
-  const handleShare = () => {
-    const text = `🎮 Just finished an epic AI image game! ${champion.name} was crowned champion with ${champion.score} points! Want to play? Join room: ${gameStats.roomCode}`;
-    
-    if (navigator.share) {
-      navigator.share({ text });
-    } else {
-      navigator.clipboard.writeText(text);
+  const handlePlayAgainClick = async () => {
+    if (isRestarting) return;
+    setIsRestarting(true);
+    const ok = await onPlayAgain();
+    if (!ok) {
+      setIsRestarting(false);
     }
   };
+
+  const handleDownloadImage = async (winner: RoundWinnerImage) => {
+    setDownloadingImageId(winner.imageId);
+    try {
+      const response = await fetch(winner.imageUrl);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const blob = await response.blob();
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `prompty-${summary.roomCode.toLowerCase()}-round-${winner.roundNumber}.webp`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(objectUrl);
+      toast.success(`Downloaded Round ${winner.roundNumber} winner`);
+    } catch {
+      window.open(winner.imageUrl, "_blank", "noopener,noreferrer");
+      toast.info("Opened image in a new tab to save");
+    } finally {
+      setDownloadingImageId(null);
+    }
+  };
+
+  // Visual podium ordering on wider screens: 2nd (left) | 1st (center) | 3rd (right)
+  const podiumSlots = [
+    podiumPlayers[1]
+      ? {
+          player: podiumPlayers[1],
+          orderClass: "order-2 sm:order-1",
+          heightClass: "sm:min-h-[116px]",
+          accentClass: "border-border bg-secondary/70",
+          icon: Medal,
+        }
+      : null,
+    podiumPlayers[0]
+      ? {
+          player: podiumPlayers[0],
+          orderClass: "order-1 sm:order-2",
+          heightClass: "sm:min-h-[144px]",
+          accentClass: "border-primary bg-primary/10",
+          icon: Trophy,
+        }
+      : null,
+    podiumPlayers[2]
+      ? {
+          player: podiumPlayers[2],
+          orderClass: "order-3",
+          heightClass: "sm:min-h-[96px]",
+          accentClass: "border-border bg-muted/50",
+          icon: Medal,
+        }
+      : null,
+  ].filter((slot): slot is NonNullable<typeof slot> => slot !== null);
 
   return (
-    <div className="space-y-8 relative">
-      {/* Fireworks */}
-      <AnimatePresence>
-        {showFireworks && <Fireworks />}
-      </AnimatePresence>
+    <div className="space-y-6 max-w-5xl mx-auto" data-testid="game-over-phase">
+      {/* Champion Header & Primary Actions */}
+      <motion.div {...enterProps(0)}>
+        <Card className="p-6 md:p-8 text-center bg-gradient-to-b from-primary/10 via-background to-background border-primary/60">
+          <div className="inline-flex items-center gap-2 px-3 py-1 mb-4 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-primary">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            Game Over • {summary.roomName}
+          </div>
 
-      {/* Game Over Header */}
-      <div className="text-center space-y-6">
-        <motion.h1
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="text-4xl md:text-6xl font-display tracking-wide text-primary"
-        >
-          GAME OVER!
-        </motion.h1>
+          <h1 className="text-3xl md:text-5xl font-display tracking-wide flex items-center justify-center gap-3 flex-wrap">
+            {topWinners.length > 0 && (
+              <Crown className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0" aria-hidden="true" />
+            )}
+            <span>{headline}</span>
+          </h1>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          className="space-y-2"
-        >
-          <h2 className="text-2xl md:text-3xl font-display flex items-center justify-center gap-3">
-            <Crown className="w-8 h-8 text-primary" />
-            {champion.name} is the Champion!
-            <Crown className="w-8 h-8 text-primary" />
-          </h2>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1 }}
-            className="text-lg text-muted-foreground"
-          >
-            With {champion.score} points of pure creativity!
-          </motion.p>
-        </motion.div>
-      </div>
+          <p className="mt-2 text-base md:text-lg text-muted-foreground">
+            {subheadline}
+          </p>
 
-      {/* Podium */}
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.8 }}
-      >
-        <Card className="p-8 bg-gradient-to-br from-primary/10 to-primary/5">
-          <h3 className="text-xl font-display text-center mb-6">🏆 Final Podium 🏆</h3>
-          <div className="flex justify-center items-end gap-4 max-w-2xl mx-auto">
-            {/* Silver (2nd place) */}
-            {podiumPlayers[1] && (
-              <motion.div
-                initial={{ opacity: 0, y: 50 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 1.2 }}
-                className="text-center"
+          {/* Action bar */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {summary.isHost ? (
+              <Button
+                variant="neon"
+                size="lg"
+                onClick={handlePlayAgainClick}
+                disabled={isRestarting}
+                className="min-w-[170px] active:scale-[0.96]"
+                data-testid="play-again-button"
               >
-                <div className="w-20 h-20 mx-auto mb-2 bg-slate-400 rounded-full flex items-center justify-center border-4 border-slate-300">
-                  <Medal className="w-10 h-10 text-white" />
-                </div>
-                <div className="bg-slate-400 h-24 w-32 flex flex-col justify-center items-center text-white rounded-t-lg">
-                  <span className="font-bold text-sm">{podiumPlayers[1].name}</span>
-                  <span className="text-xs">{podiumPlayers[1].score} pts</span>
-                  <span className="text-xs font-mono">2nd</span>
-                </div>
-              </motion.div>
+                {isRestarting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                )}
+                {isRestarting ? "Resetting Room..." : "Play Again"}
+              </Button>
+            ) : (
+              <div
+                className="inline-flex items-center gap-2 px-4 py-2.5 border-2 border-border bg-secondary/50 text-sm text-muted-foreground"
+                role="status"
+              >
+                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+                <span>Waiting for host to start a rematch</span>
+              </div>
             )}
 
-            {/* Gold (1st place) */}
-            <motion.div
-              initial={{ opacity: 0, y: 50 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 1.0 }}
-              className="text-center"
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={handleCopyRecap}
+              className="active:scale-[0.96]"
+              data-testid="copy-recap-button"
             >
-              <div className="w-24 h-24 mx-auto mb-2 bg-primary rounded-full flex items-center justify-center border-4 border-yellow-300 shadow-lg">
-                <Trophy className="w-12 h-12 text-primary-foreground" />
-              </div>
-              <div className="bg-primary h-32 w-36 flex flex-col justify-center items-center text-primary-foreground rounded-t-lg">
-                <span className="font-bold">{podiumPlayers[0].name}</span>
-                <span className="text-sm">{podiumPlayers[0].score} pts</span>
-                <span className="text-sm font-mono">1st</span>
-              </div>
-            </motion.div>
+              <Share2 className="h-4 w-4" aria-hidden="true" />
+              {copiedRecap ? "Recap Copied!" : "Copy Shareable Recap"}
+            </Button>
 
-            {/* Bronze (3rd place) */}
-            {podiumPlayers[2] && (
-              <motion.div
-                initial={{ opacity: 0, y: 50 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 1.4 }}
-                className="text-center"
-              >
-                <div className="w-20 h-20 mx-auto mb-2 bg-amber-600 rounded-full flex items-center justify-center border-4 border-amber-500">
-                  <Medal className="w-10 h-10 text-white" />
-                </div>
-                <div className="bg-amber-600 h-20 w-32 flex flex-col justify-center items-center text-white rounded-t-lg">
-                  <span className="font-bold text-sm">{podiumPlayers[2].name}</span>
-                  <span className="text-xs">{podiumPlayers[2].score} pts</span>
-                  <span className="text-xs font-mono">3rd</span>
-                </div>
-              </motion.div>
-            )}
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => navigate("/app/dashboard")}
+              className="active:scale-[0.96]"
+            >
+              <Home className="h-4 w-4" aria-hidden="true" />
+              Dashboard
+            </Button>
+          </div>
+
+          {/* Room code chip */}
+          <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+            <span>Room Code:</span>
+            <button
+              type="button"
+              onClick={handleCopyRoomCode}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`Copy room code ${summary.roomCode}`}
+            >
+              <span>{summary.roomCode}</span>
+              <CopyStatusIcon copied={copiedCode} reduceMotion={reduceMotion} />
+            </button>
           </div>
         </Card>
       </motion.div>
 
-      {/* Full Scoreboard */}
-      <motion.div
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ delay: 1.6 }}
-      >
-        <Card className="p-6">
-          <h3 className="text-lg font-display mb-4 text-center">Final Scoreboard</h3>
-          <div className="space-y-2">
-            {sortedPlayers.map((player, index) => (
-              <motion.div
-                key={player.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 1.8 + index * 0.1 }}
-                className={`flex items-center justify-between p-4 rounded-none border-2 ${
-                  index === 0 ? 'border-primary bg-primary/5' : 'border-border bg-muted/30'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
-                    index === 0 ? 'bg-primary text-primary-foreground' : 'bg-foreground text-background'
-                  }`}>
-                    #{index + 1}
-                  </span>
-                  <span className="font-medium text-lg">{player.name}</span>
-                  {index === 0 && <Crown className="w-5 h-5 text-primary" />}
-                </div>
-                <span className="font-bold text-xl">{player.score} pts</span>
-              </motion.div>
-            ))}
-          </div>
-        </Card>
-      </motion.div>
+      {/* Podium & Full Standings */}
+      {summary.players.length > 0 && (
+        <motion.div {...enterProps(0.06)} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Podium */}
+          <Card className="p-6 lg:col-span-7 flex flex-col justify-between">
+            <h2 className="text-lg font-display mb-5 text-center flex items-center justify-center gap-2">
+              <Trophy className="h-5 w-5 text-primary" aria-hidden="true" />
+              Final Podium
+            </h2>
 
-      {/* Best Images Gallery */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 2.0 }}
-      >
-        <Card className="p-6">
-          <h3 className="text-lg font-display mb-4 text-center flex items-center justify-center gap-2">
-            <ImageIcon className="w-5 h-5" />
-            Best Images Gallery
-            <ImageIcon className="w-5 h-5" />
-          </h3>
-          <ImageGallery
-            images={MOCK_WINNING_IMAGES.map((image, index) => ({
-              id: `winner-${index}`,
-              url: image.url,
-              player: image.winner,
-              prompt: image.prompt,
-              timestamp: new Date(),
-              isFavorite: true,
-              metadata: {
-                width: 300,
-                height: 300,
-              },
-            } as ImageData))}
-            className="mt-4"
-            enableComparison={true}
-            autoLayout={true}
-          />
-        </Card>
-      </motion.div>
-
-      {/* Superlatives */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 2.4 }}
-      >
-        <Card className="p-6">
-          <h3 className="text-lg font-display mb-4 text-center flex items-center justify-center gap-2">
-            <Sparkles className="w-5 h-5" />
-            Special Awards
-            <Sparkles className="w-5 h-5" />
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SUPERLATIVES.map((award, index) => {
-              const IconComponent = award.icon;
-              return (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, x: index % 2 === 0 ? -20 : 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 2.6 + index * 0.1 }}
-                  className="bg-muted/50 p-4 rounded-none border border-border"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              {podiumSlots.map(({ player, orderClass, heightClass, accentClass, icon: Icon }) => (
+                <div
+                  key={player._id}
+                  className={`flex flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
                 >
-                  <div className="flex items-center gap-3">
-                    <IconComponent className="w-8 h-8 text-primary" />
-                    <div>
-                      <h4 className="font-bold">{award.title}</h4>
-                      <p className="text-sm text-primary">{award.player}</p>
-                      <p className="text-xs text-muted-foreground">{award.description}</p>
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div
+                      className={`h-10 w-10 rounded-full flex items-center justify-center border-2 ${
+                        player.rank === 1
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-foreground border-border"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
                     </div>
+                    <span className="font-mono text-xs font-semibold uppercase text-muted-foreground tabular-nums">
+                      {formatOrdinal(player.rank)}
+                    </span>
                   </div>
-                </motion.div>
-              );
-            })}
-          </div>
-        </Card>
-      </motion.div>
 
-      {/* Game Statistics */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 2.8 }}
-      >
+                  <div className="mt-3 w-full">
+                    <p className="font-semibold truncate" title={player.displayName}>
+                      {player.displayName}
+                    </p>
+                    <p className="text-lg font-display font-bold text-primary tabular-nums">
+                      {player.score} pts
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          {/* Standings */}
+          <Card className="p-6 lg:col-span-5">
+            <h2 className="text-lg font-display mb-4 flex items-center gap-2">
+              <Users className="h-5 w-5 text-primary" aria-hidden="true" />
+              Final Scoreboard
+            </h2>
+            <ul className="space-y-2" data-testid="final-scoreboard">
+              {summary.players.map((player) => (
+                <li
+                  key={player._id}
+                  className={`flex items-center justify-between px-3.5 py-2.5 border-2 ${
+                    player.rank === 1 && player.score > 0
+                      ? "border-primary bg-primary/10"
+                      : "border-border bg-muted/30"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-7 h-7 shrink-0 flex items-center justify-center text-xs font-mono font-bold tabular-nums ${
+                        player.rank === 1 && player.score > 0
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-foreground text-background"
+                      }`}
+                    >
+                      #{player.rank}
+                    </span>
+                    <span className="font-medium truncate">{player.displayName}</span>
+                    {player.isHost && (
+                      <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                        Host
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="font-bold font-mono tabular-nums shrink-0 ml-2">
+                    {player.score} pts
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </motion.div>
+      )}
+
+      {/* Real Match Statistics */}
+      <motion.div {...enterProps(0.12)}>
         <Card className="p-6">
-          <h3 className="text-lg font-display mb-4 text-center">Game Statistics</h3>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
-            <div className="space-y-1">
-              <ImageIcon className="w-6 h-6 mx-auto text-primary" />
-              <p className="text-2xl font-bold">{gameStats.totalImages}</p>
+          <h2 className="text-lg font-display mb-4 text-center">Match Stats</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+            <div className="p-3 border border-border bg-muted/30 space-y-1">
+              <Trophy className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <p className="text-2xl font-display font-bold tabular-nums">
+                {summary.roundsPlayed}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {summary.roundsPlayed === 1 ? "Round Played" : "Rounds Played"}
+              </p>
+            </div>
+            <div className="p-3 border border-border bg-muted/30 space-y-1">
+              <ImageIcon className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <p className="text-2xl font-display font-bold tabular-nums">
+                {summary.totalImagesGenerated}
+              </p>
               <p className="text-xs text-muted-foreground">Images Created</p>
             </div>
-            <div className="space-y-1">
-              <Clock className="w-6 h-6 mx-auto text-primary" />
-              <p className="text-2xl font-bold">{gameStats.avgGenerationTime}</p>
-              <p className="text-xs text-muted-foreground">Avg Generation</p>
-            </div>
-            <div className="space-y-1">
-              <Users className="w-6 h-6 mx-auto text-primary" />
-              <p className="text-2xl font-bold">{players.length}</p>
+            <div className="p-3 border border-border bg-muted/30 space-y-1">
+              <Users className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <p className="text-2xl font-display font-bold tabular-nums">
+                {summary.players.length}
+              </p>
               <p className="text-xs text-muted-foreground">Players</p>
             </div>
-            <div className="space-y-1">
-              <Trophy className="w-6 h-6 mx-auto text-primary" />
-              <p className="text-2xl font-bold">3</p>
-              <p className="text-xs text-muted-foreground">Rounds Played</p>
-            </div>
-            <div className="space-y-1">
-              <Sparkles className="w-6 h-6 mx-auto text-primary" />
-              <p className="text-2xl font-bold">{gameStats.totalPlayTime}</p>
-              <p className="text-xs text-muted-foreground">Total Time</p>
+            <div className="p-3 border border-border bg-muted/30 space-y-1">
+              <Clock className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <p className="text-2xl font-display font-bold tabular-nums">
+                {matchDuration}
+              </p>
+              <p className="text-xs text-muted-foreground">Match Duration</p>
             </div>
           </div>
         </Card>
       </motion.div>
 
-      {/* Player Feedback */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 3.0 }}
-      >
+      {/* Round Winning Images Gallery */}
+      <motion.div {...enterProps(0.18)}>
         <Card className="p-6">
-          <h3 className="text-lg font-display mb-4 text-center">Rate Your Experience</h3>
-          <div className="space-y-6 max-w-md mx-auto">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium">How fun was this game?</Label>
-              <Slider
-                value={[funRating]}
-                onValueChange={(value) => setFunRating(value[0])}
-                max={10}
-                min={1}
-                step={1}
-                className="w-full"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Not fun</span>
-                <span className="font-medium">{funRating}/10</span>
-                <span>Amazing!</span>
-              </div>
-            </div>
-            
-            <div className="space-y-2">
-              <Label className="text-sm font-medium">Would you recommend this game?</Label>
-              <Slider
-                value={[gameRating]}
-                onValueChange={(value) => setGameRating(value[0])}
-                max={10}
-                min={1}
-                step={1}
-                className="w-full"
-              />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Never</span>
-                <span className="font-medium">{gameRating}/10</span>
-                <span>Absolutely!</span>
-              </div>
-            </div>
+          <div className="flex items-center justify-between gap-2 mb-5">
+            <h2 className="text-lg font-display flex items-center gap-2">
+              <ImageIcon className="h-5 w-5 text-primary" aria-hidden="true" />
+              Winning Images Gallery
+            </h2>
+            {allWinningImages.length > 0 && (
+              <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                {allWinningImages.length}{" "}
+                {allWinningImages.length === 1 ? "highlight" : "highlights"}
+              </span>
+            )}
           </div>
+
+          {allWinningImages.length === 0 ? (
+            <div className="py-10 text-center border border-dashed border-border">
+              <ImageIcon
+                className="h-8 w-8 mx-auto mb-2 text-muted-foreground/60"
+                aria-hidden="true"
+              />
+              <p className="text-sm text-muted-foreground">
+                No winning images were recorded for this match.
+              </p>
+            </div>
+          ) : (
+            <div
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
+              data-testid="winning-images-gallery"
+            >
+              {allWinningImages.map((winner) => {
+                const isDownloading = downloadingImageId === winner.imageId;
+                return (
+                  <article
+                    key={`${winner.roundNumber}-${winner.imageId}`}
+                    className="flex flex-col border-2 border-border bg-card overflow-hidden"
+                  >
+                    <div className="relative aspect-square bg-muted overflow-hidden">
+                      <img
+                        src={winner.imageUrl}
+                        alt={`Round ${winner.roundNumber} winning image: ${winner.promptText}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                      />
+                      <div className="absolute top-2 left-2 px-2 py-0.5 bg-background/90 border border-foreground text-xs font-mono font-semibold tabular-nums">
+                        Round {winner.roundNumber}
+                      </div>
+                      <div className="absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-mono font-bold tabular-nums">
+                        {winner.voteCount} {winner.voteCount === 1 ? "vote" : "votes"}
+                      </div>
+                    </div>
+
+                    <div className="p-4 flex flex-col flex-1 justify-between gap-3">
+                      <div className="space-y-1.5">
+                        <p className="text-xs text-muted-foreground line-clamp-2">
+                          {winner.question}
+                        </p>
+                        <p className="text-sm font-medium leading-snug">
+                          “{winner.promptText}”
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                        <span className="text-xs font-medium text-primary truncate">
+                          by {winner.authorName}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownloadImage(winner)}
+                          disabled={isDownloading}
+                          aria-label={`Download Round ${winner.roundNumber} winning image`}
+                          className="h-8 px-2.5 text-xs active:scale-[0.96]"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </Card>
-      </motion.div>
-
-      {/* Action Buttons */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 3.2 }}
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
-      >
-        <Button
-          onClick={() => window.location.reload()}
-          className="flex items-center gap-2 h-12"
-        >
-          <RotateCcw className="w-4 h-4" />
-          Play Again
-        </Button>
-        
-        <Button
-          onClick={() => window.location.href = '/'}
-          variant="outline"
-          className="flex items-center gap-2 h-12"
-        >
-          <Plus className="w-4 h-4" />
-          New Room
-        </Button>
-        
-        <Button
-          onClick={handleSaveResults}
-          variant="outline"
-          className="flex items-center gap-2 h-12"
-        >
-          <Download className="w-4 h-4" />
-          Save Results
-        </Button>
-        
-        <Button
-          onClick={handleShare}
-          variant="outline"
-          className="flex items-center gap-2 h-12"
-        >
-          <Share2 className="w-4 h-4" />
-          Share Game
-        </Button>
-      </motion.div>
-
-      {/* Share Room Code */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 3.4 }}
-        className="text-center space-y-2"
-      >
-        <p className="text-sm text-muted-foreground">Want a rematch? Share this room code:</p>
-        <div className="flex items-center justify-center gap-2">
-          <code className="bg-muted px-4 py-2 rounded-none border border-border font-mono text-lg">
-            {gameStats.roomCode}
-          </code>
-          <Button
-            onClick={handleCopyRoomCode}
-            variant="ghost"
-            size="sm"
-            className="flex items-center gap-1"
-          >
-            {copiedRoomCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copiedRoomCode ? 'Copied!' : 'Copy'}
-          </Button>
-        </div>
       </motion.div>
     </div>
   );

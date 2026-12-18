@@ -15,12 +15,13 @@
  * - state: Game state queries
  */
 
-// Lifecycle - Game start, initialization, end
+// Lifecycle - Game start, initialization, end, rematch
 export {
   startGame,
   ensureQuestionCards,
   initializeGame,
   endGame,
+  playAgain,
 } from "./game/lifecycle";
 
 // Phases - Phase transitions
@@ -52,4 +53,4 @@ export { calculateScores } from "./game/scoring";
 export { startNextRound } from "./game/rounds";
 
 // State - Game state queries
-export { getGameState } from "./game/state";
+export { getGameState, getGameSummary } from "./game/state";

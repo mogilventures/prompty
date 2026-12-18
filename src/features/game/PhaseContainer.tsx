@@ -3,7 +3,7 @@ import PromptPhase from "./phases/PromptPhase";
 import GeneratingPhase from "./phases/GeneratingPhase";
 import VotingPhase from "./phases/VotingPhase";
 import ResultsPhase from "./phases/ResultsPhase";
-import GameOverPhase from "./phases/GameOverPhase";
+import GameOverPhase, { GameSummaryData } from "./phases/GameOverPhase";
 import { Id } from "../../../convex/_generated/dataModel";
 
 export type GamePhase = "prompt" | "generating" | "voting" | "results" | "finished";
@@ -36,6 +36,9 @@ interface PhaseContainerProps {
   myVote?: Id<"generatedImages">;
   hasSubmittedPrompt: boolean;
   hasVoted: boolean;
+  roomId?: string;
+  gameSummary?: GameSummaryData | null;
+  onPlayAgain?: () => Promise<boolean>;
   onSubmitPrompt: (prompt: string) => void;
   onVote: (imageId: Id<"generatedImages">) => void;
 }
@@ -50,6 +53,9 @@ const PhaseContainer: React.FC<PhaseContainerProps> = ({
   myVote,
   hasSubmittedPrompt,
   hasVoted,
+  roomId = "",
+  gameSummary,
+  onPlayAgain,
   onSubmitPrompt,
   onVote,
 }) => {
@@ -98,7 +104,13 @@ const PhaseContainer: React.FC<PhaseContainerProps> = ({
       );
     
     case "finished":
-      return <GameOverPhase players={players} />;
+      return (
+        <GameOverPhase
+          roomId={roomId}
+          summary={gameSummary}
+          onPlayAgain={onPlayAgain ?? (async () => false)}
+        />
+      );
     
     default:
       return (
