@@ -292,6 +292,15 @@ export async function createPolarCheckoutWithFetch(
         error: "Invalid checkout return URL.",
       };
     }
+    if (config.siteUrl) {
+      const allowedOrigin = new URL(config.siteUrl).origin;
+      if (new URL(validated).origin !== allowedOrigin) {
+        return {
+          ok: false,
+          error: "Checkout return URL must match the application origin.",
+        };
+      }
+    }
     resolvedSuccessUrl = validated;
   } else if (config.siteUrl) {
     const defaultUrl = validateHttpUrl(

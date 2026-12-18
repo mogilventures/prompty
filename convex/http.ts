@@ -258,9 +258,10 @@ http.route({
       polarWebhookLog.warn("polar_webhook_signature_rejected", {
         reason: verification.reason,
       });
+      const status = verification.reason === "invalid_secret" ? 500 : 401;
       return new Response(
         JSON.stringify({ error: verification.message }),
-        { status: 401, headers: { "Content-Type": "application/json" } },
+        { status, headers: { "Content-Type": "application/json" } },
       );
     }
 
@@ -283,6 +284,7 @@ http.route({
       internal.billingMutations.applyPolarWebhookEvent,
       {
         webhookId: verification.webhookId,
+        webhookTimestampMs: verification.webhookTimestamp * 1000,
         event: parsed.event,
       },
     );

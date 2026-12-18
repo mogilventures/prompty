@@ -70,6 +70,7 @@ export type ParsedPolarWebhookEvent =
       readonly productId?: string;
       readonly polarCustomerId?: string;
       readonly expiresAt?: number;
+      readonly eventTimestampMs?: number;
     }
   | {
       readonly kind: "subscription.updated";
@@ -81,6 +82,7 @@ export type ParsedPolarWebhookEvent =
       readonly productId?: string;
       readonly polarCustomerId?: string;
       readonly expiresAt?: number;
+      readonly eventTimestampMs?: number;
     }
   | {
       readonly kind: "subscription.canceled";
@@ -90,6 +92,7 @@ export type ParsedPolarWebhookEvent =
       readonly userId?: string;
       readonly polarCustomerId?: string;
       readonly expiresAt?: number;
+      readonly eventTimestampMs?: number;
     }
   | {
       readonly kind: "subscription.revoked";
@@ -99,6 +102,7 @@ export type ParsedPolarWebhookEvent =
       readonly userId?: string;
       readonly polarCustomerId?: string;
       readonly expiresAt?: number;
+      readonly eventTimestampMs?: number;
     }
   | {
       readonly kind: "ignored";
@@ -323,11 +327,7 @@ function resolveProductKind(
   productId: string | undefined,
   productIdMap?: PolarProductIdMap,
 ): PolarProductKind | undefined {
-  const fromMetadata = parseProductKindValue(metadata?.productKind);
-  if (fromMetadata) {
-    return fromMetadata;
-  }
-
+  // Prefer authoritative configured product ID over checkout metadata when present.
   if (productId && productIdMap) {
     if (
       productIdMap.hostPassProductId &&
@@ -349,7 +349,7 @@ function resolveProductKind(
     }
   }
 
-  return undefined;
+  return parseProductKindValue(metadata?.productKind);
 }
 
 function parseTimestampMs(value: unknown): number | undefined {
@@ -503,6 +503,10 @@ export function parsePolarWebhookEvent(
         readOptionalNonEmptyString(data, "status") ??
         (eventType === "subscription.active" ? "active" : "unknown");
       const expiresAt = parseTimestampMs(data.current_period_end);
+      const eventTimestampMs =
+        parseTimestampMs(data.modified_at) ??
+        parseTimestampMs(data.updated_at) ??
+        parseTimestampMs(data.created_at);
 
       const base = {
         polarSubscriptionId,
@@ -512,6 +516,7 @@ export function parsePolarWebhookEvent(
         productId,
         polarCustomerId,
         expiresAt,
+        eventTimestampMs,
       };
 
       return {
@@ -545,6 +550,10 @@ export function parsePolarWebhookEvent(
         readOptionalNonEmptyString(data, "status") ??
         (eventType === "subscription.canceled" ? "canceled" : "revoked");
       const expiresAt = parseTimestampMs(data.current_period_end);
+      const eventTimestampMs =
+        parseTimestampMs(data.modified_at) ??
+        parseTimestampMs(data.updated_at) ??
+        parseTimestampMs(data.created_at);
 
       const base = {
         polarSubscriptionId,
@@ -552,6 +561,7 @@ export function parsePolarWebhookEvent(
         userId,
         polarCustomerId,
         expiresAt,
+        eventTimestampMs,
       };
 
       return {

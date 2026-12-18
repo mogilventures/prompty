@@ -516,7 +516,7 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
     expect(entitlement?.polarSubscriptionId).toBe("sub_host_1");
   });
 
-  it("downgrades canceled/revoked Host Pass to credits when creditBalance > 0 and free when 0", async () => {
+  it("keeps Host Pass active on subscription.canceled until expiresAt, downgrades on matching subscription.revoked, and ignores mismatched/stale subscription events", async () => {
     const t = convexTest(schema);
     const { hostWithCredits, hostWithoutCredits } = await t.run(async (ctx) => {
       const u1 = await ctx.db.insert("users", {
@@ -535,6 +535,7 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         polarCustomerId: "cus_u1",
         polarSubscriptionId: "sub_u1",
         expiresAt: NOW_MS + 86_400_000,
+        lastSubscriptionEventAt: NOW_MS,
         updatedAt: NOW_MS,
       });
       await ctx.db.insert("hostEntitlements", {
@@ -545,35 +546,100 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         polarCustomerId: "cus_u2",
         polarSubscriptionId: "sub_u2",
         expiresAt: NOW_MS + 86_400_000,
+        lastSubscriptionEventAt: NOW_MS,
         updatedAt: NOW_MS,
       });
       return { hostWithCredits: u1, hostWithoutCredits: u2 };
     });
 
-    // Cancel without userId in metadata -> resolved via polarSubscriptionId
+    // 1. subscription.canceled means cancel-at-period-end: Host Pass stays active and expiresAt refreshes
+    const updatedExpiry = NOW_MS + 172_800_000;
     await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
       webhookId: "wh_cancel_u1",
+      webhookTimestampMs: NOW_MS + 10_000,
       event: {
         kind: "subscription.canceled",
         eventType: "subscription.canceled",
         polarSubscriptionId: "sub_u1",
         status: "canceled",
+        expiresAt: updatedExpiry,
       },
       now: NOW_MS + 10_000,
     });
 
-    // Revoke without userId or matching subscription -> resolved via polarCustomerId
+    const ent1AfterCancel = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", hostWithCredits))
+        .unique(),
+    );
+    expect(ent1AfterCancel?.plan).toBe("host_pass");
+    expect(ent1AfterCancel?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
+    expect(ent1AfterCancel?.expiresAt).toBe(updatedExpiry);
+
+    // 2. Late revoke for a DIFFERENT (old) subscription ID must NOT downgrade active sub_u2
+    const mismatchedRevoke = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_revoke_old_sub_u2",
+        webhookTimestampMs: NOW_MS + 15_000,
+        event: {
+          kind: "subscription.revoked",
+          eventType: "subscription.revoked",
+          polarSubscriptionId: "sub_u2_old",
+          status: "revoked",
+          polarCustomerId: "cus_u2",
+        },
+        now: NOW_MS + 15_000,
+      },
+    );
+    expect(mismatchedRevoke.status).toBe("ignored");
+
+    // 3. Matching subscription.revoked downgrades u1 -> credits (45) and u2 -> free (0)
     await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
-      webhookId: "wh_revoke_u2",
+      webhookId: "wh_revoke_u1",
+      webhookTimestampMs: NOW_MS + 20_000,
       event: {
         kind: "subscription.revoked",
         eventType: "subscription.revoked",
-        polarSubscriptionId: "sub_u2_other",
+        polarSubscriptionId: "sub_u1",
+        status: "revoked",
+      },
+      now: NOW_MS + 20_000,
+    });
+
+    await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+      webhookId: "wh_revoke_u2",
+      webhookTimestampMs: NOW_MS + 20_000,
+      event: {
+        kind: "subscription.revoked",
+        eventType: "subscription.revoked",
+        polarSubscriptionId: "sub_u2",
         status: "revoked",
         polarCustomerId: "cus_u2",
       },
-      now: NOW_MS + 10_000,
+      now: NOW_MS + 20_000,
     });
+
+    // 4. Stale retried subscription.updated(active) with older timestamp must NOT resurrect revoked u2
+    const staleResurrect = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_stale_active_u2",
+        webhookTimestampMs: NOW_MS + 5_000,
+        event: {
+          kind: "subscription.updated",
+          eventType: "subscription.updated",
+          polarSubscriptionId: "sub_u2",
+          status: "active",
+          polarCustomerId: "cus_u2",
+          expiresAt: NOW_MS + 86_400_000,
+          eventTimestampMs: NOW_MS + 5_000,
+        },
+        now: NOW_MS + 25_000,
+      },
+    );
+    expect(staleResurrect.status).toBe("ignored");
 
     const [ent1, ent2] = await t.run(async (ctx) => [
       await ctx.db

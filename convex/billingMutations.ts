@@ -54,6 +54,7 @@ const polarWebhookEventValidator = v.union(
     productId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    eventTimestampMs: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("subscription.updated"),
@@ -65,6 +66,7 @@ const polarWebhookEventValidator = v.union(
     productId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    eventTimestampMs: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("subscription.canceled"),
@@ -74,6 +76,7 @@ const polarWebhookEventValidator = v.union(
     userId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    eventTimestampMs: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("subscription.revoked"),
@@ -83,6 +86,7 @@ const polarWebhookEventValidator = v.union(
     userId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    eventTimestampMs: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("ignored"),
@@ -165,6 +169,7 @@ async function upsertEntitlement(
     polarCustomerId?: string;
     polarSubscriptionId?: string;
     expiresAt?: number;
+    lastSubscriptionEventAt?: number;
     updatedAt: number;
   },
 ): Promise<void> {
@@ -176,6 +181,8 @@ async function upsertEntitlement(
       polarCustomerId: next.polarCustomerId,
       polarSubscriptionId: next.polarSubscriptionId,
       expiresAt: next.expiresAt,
+      lastSubscriptionEventAt:
+        next.lastSubscriptionEventAt ?? existing.lastSubscriptionEventAt,
       updatedAt: next.updatedAt,
     });
   } else {
@@ -192,6 +199,7 @@ async function applyDowngrade(
   params: {
     polarCustomerId?: string;
     polarSubscriptionId?: string;
+    lastSubscriptionEventAt: number;
     now: number;
   },
 ): Promise<void> {
@@ -212,6 +220,7 @@ async function applyDowngrade(
     polarSubscriptionId:
       params.polarSubscriptionId ?? target.entitlement?.polarSubscriptionId,
     expiresAt: undefined,
+    lastSubscriptionEventAt: params.lastSubscriptionEventAt,
     updatedAt: params.now,
   });
 }
@@ -222,6 +231,7 @@ async function applyDowngrade(
 export const applyPolarWebhookEvent = internalMutation({
   args: {
     webhookId: v.string(),
+    webhookTimestampMs: v.optional(v.number()),
     event: polarWebhookEventValidator,
     now: v.optional(v.number()),
   },
@@ -265,10 +275,7 @@ export const applyPolarWebhookEvent = internalMutation({
     const target = await resolveTargetUserAndEntitlement(ctx, {
       userId: args.event.userId,
       polarCustomerId: args.event.polarCustomerId,
-      polarSubscriptionId:
-        args.event.kind === "order.paid"
-          ? args.event.polarSubscriptionId
-          : args.event.polarSubscriptionId,
+      polarSubscriptionId: args.event.polarSubscriptionId,
     });
 
     if (!target) {
@@ -319,13 +326,36 @@ export const applyPolarWebhookEvent = internalMutation({
 
       case "subscription.active":
       case "subscription.updated": {
+        const existing = target.entitlement;
+        const effectiveEventAt =
+          args.event.eventTimestampMs ?? args.webhookTimestampMs ?? now;
+
+        // Guard against out-of-order/retried stale subscription events.
+        if (
+          existing?.lastSubscriptionEventAt !== undefined &&
+          effectiveEventAt < existing.lastSubscriptionEventAt
+        ) {
+          log.info("subscription_event_stale_ignored", {
+            webhookId: args.webhookId,
+            eventType: args.event.eventType,
+          });
+          return await recordEvent("ignored");
+        }
+
         const normalizedStatus = args.event.status.trim().toLowerCase();
         if (
           args.event.kind === "subscription.active" ||
           normalizedStatus === "active" ||
           normalizedStatus === "trialing"
         ) {
-          const existing = target.entitlement;
+          // Only grant Host Pass for Host Pass subscriptions (or unspecified productKind when unmapped).
+          if (
+            args.event.productKind !== undefined &&
+            args.event.productKind !== "host_pass"
+          ) {
+            return await recordEvent("ignored");
+          }
+
           await upsertEntitlement(ctx, existing, {
             userId: target.userId,
             plan: "host_pass",
@@ -335,6 +365,7 @@ export const applyPolarWebhookEvent = internalMutation({
               args.event.polarCustomerId ?? existing?.polarCustomerId,
             polarSubscriptionId: args.event.polarSubscriptionId,
             expiresAt: args.event.expiresAt ?? existing?.expiresAt,
+            lastSubscriptionEventAt: effectiveEventAt,
             updatedAt: now,
           });
 
@@ -346,13 +377,26 @@ export const applyPolarWebhookEvent = internalMutation({
           return await recordEvent("processed");
         }
 
+        // Only immediate terminal statuses revoke access right away; `canceled` means cancel-at-period-end.
         if (
-          normalizedStatus === "canceled" ||
-          normalizedStatus === "revoked"
+          normalizedStatus === "revoked" ||
+          normalizedStatus === "unpaid"
         ) {
+          if (
+            existing?.polarSubscriptionId &&
+            existing.polarSubscriptionId !== args.event.polarSubscriptionId
+          ) {
+            log.info("subscription_downgrade_mismatched_id_ignored", {
+              webhookId: args.webhookId,
+              eventType: args.event.eventType,
+            });
+            return await recordEvent("ignored");
+          }
+
           await applyDowngrade(ctx, target, {
             polarCustomerId: args.event.polarCustomerId,
             polarSubscriptionId: args.event.polarSubscriptionId,
+            lastSubscriptionEventAt: effectiveEventAt,
             now,
           });
           log.info("host_pass_downgraded", {
@@ -363,14 +407,103 @@ export const applyPolarWebhookEvent = internalMutation({
           return await recordEvent("processed");
         }
 
+        if (normalizedStatus === "canceled") {
+          if (
+            existing &&
+            (!existing.polarSubscriptionId ||
+              existing.polarSubscriptionId === args.event.polarSubscriptionId)
+          ) {
+            await upsertEntitlement(ctx, existing, {
+              userId: target.userId,
+              plan: existing.plan,
+              dailyImageLimit: existing.dailyImageLimit,
+              creditBalance: Math.max(0, existing.creditBalance),
+              polarCustomerId:
+                args.event.polarCustomerId ?? existing.polarCustomerId,
+              polarSubscriptionId:
+                existing.polarSubscriptionId ?? args.event.polarSubscriptionId,
+              expiresAt: args.event.expiresAt ?? existing.expiresAt,
+              lastSubscriptionEventAt: effectiveEventAt,
+              updatedAt: now,
+            });
+            return await recordEvent("processed");
+          }
+        }
+
         return await recordEvent("ignored");
       }
 
-      case "subscription.canceled":
+      case "subscription.canceled": {
+        // In Polar, subscription.canceled means cancel-at-period-end: preserve active access
+        // until expiresAt and only refresh current_period_end for the matching subscription.
+        const existing = target.entitlement;
+        const effectiveEventAt =
+          args.event.eventTimestampMs ?? args.webhookTimestampMs ?? now;
+
+        if (
+          existing?.lastSubscriptionEventAt !== undefined &&
+          effectiveEventAt < existing.lastSubscriptionEventAt
+        ) {
+          return await recordEvent("ignored");
+        }
+
+        if (
+          !existing ||
+          (existing.polarSubscriptionId &&
+            existing.polarSubscriptionId !== args.event.polarSubscriptionId)
+        ) {
+          return await recordEvent("ignored");
+        }
+
+        await upsertEntitlement(ctx, existing, {
+          userId: target.userId,
+          plan: existing.plan,
+          dailyImageLimit: existing.dailyImageLimit,
+          creditBalance: Math.max(0, existing.creditBalance),
+          polarCustomerId:
+            args.event.polarCustomerId ?? existing.polarCustomerId,
+          polarSubscriptionId:
+            existing.polarSubscriptionId ?? args.event.polarSubscriptionId,
+          expiresAt: args.event.expiresAt ?? existing.expiresAt,
+          lastSubscriptionEventAt: effectiveEventAt,
+          updatedAt: now,
+        });
+
+        log.info("host_pass_cancel_scheduled", {
+          webhookId: args.webhookId,
+          eventType: args.event.eventType,
+        });
+        return await recordEvent("processed");
+      }
+
       case "subscription.revoked": {
+        const existing = target.entitlement;
+        const effectiveEventAt =
+          args.event.eventTimestampMs ?? args.webhookTimestampMs ?? now;
+
+        if (
+          existing?.lastSubscriptionEventAt !== undefined &&
+          effectiveEventAt < existing.lastSubscriptionEventAt
+        ) {
+          return await recordEvent("ignored");
+        }
+
+        // Ignore late revoke events for an older superseded subscription.
+        if (
+          existing?.polarSubscriptionId &&
+          existing.polarSubscriptionId !== args.event.polarSubscriptionId
+        ) {
+          log.info("subscription_revoke_mismatched_id_ignored", {
+            webhookId: args.webhookId,
+            eventType: args.event.eventType,
+          });
+          return await recordEvent("ignored");
+        }
+
         await applyDowngrade(ctx, target, {
           polarCustomerId: args.event.polarCustomerId,
           polarSubscriptionId: args.event.polarSubscriptionId,
+          lastSubscriptionEventAt: effectiveEventAt,
           now,
         });
         log.info("host_pass_downgraded", {
@@ -433,7 +566,10 @@ export const getMyEntitlement = query({
 
     let dailyImagesUsed = 0;
     for (const entry of hostEntries) {
-      if (entry.status === "succeeded" && !entry.cacheHit) {
+      if (
+        (entry.status === "succeeded" || entry.status === "reserved") &&
+        !entry.cacheHit
+      ) {
         dailyImagesUsed++;
       }
     }

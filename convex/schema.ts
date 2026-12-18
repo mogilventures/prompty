@@ -238,6 +238,7 @@ export default defineSchema({
     polarCustomerId: v.optional(v.string()),
     polarSubscriptionId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    lastSubscriptionEventAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
