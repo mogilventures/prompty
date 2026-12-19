@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Header from "@/components/layout/Header";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/8bit/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { Input } from "@/components/ui/8bit/input";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
@@ -13,8 +14,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Link, useNavigate } from "react-router-dom";
-import { DoorOpen, Grid3X3, LogOut, Plus, Gamepad2, Trophy, ImageIcon, Percent, LucideIcon } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  DoorOpen,
+  Grid3X3,
+  LogOut,
+  Plus,
+  Gamepad2,
+  Trophy,
+  Sparkles,
+  Percent,
+  Users,
+  Loader2,
+  LucideIcon,
+} from "lucide-react";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useCreateRoom, useJoinRoom } from "@/hooks/useRoom";
@@ -22,20 +37,7 @@ import { toast } from "sonner";
 import { motion, useReducedMotion } from "framer-motion";
 import CountUp from "@/components/animation/CountUp";
 
-const mockStats = {
-  gamesPlayed: 42,
-  gamesWon: 12,
-  imagesCreated: 168,
-  winRate: 28.6,
-};
-
-const mockRecentGames = [
-  { id: "1", date: "2024-01-15", players: 5, placement: 1 },
-  { id: "2", date: "2024-01-14", players: 4, placement: 3 },
-  { id: "3", date: "2024-01-13", players: 6, placement: 2 },
-  { id: "4", date: "2024-01-12", players: 3, placement: 1 },
-  { id: "5", date: "2024-01-11", players: 7, placement: 4 },
-];
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 const formatPlacement = (n: number) => {
   if (n === 1) return "1st";
@@ -63,10 +65,10 @@ const quickActions = [
     number: "03",
     icon: Grid3X3,
     title: "Public Rooms",
-    description: "Find a game to join",
+    description: "Find an open lobby",
     action: "browse",
   },
-];
+] as const;
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -75,8 +77,20 @@ const Dashboard = () => {
   const { handleCreateRoom } = useCreateRoom();
   const { handleJoinRoom: joinRoom } = useJoinRoom();
   const [showJoin, setShowJoin] = useState(false);
+  const [showPublicRooms, setShowPublicRooms] = useState(false);
+  const [joiningCode, setJoiningCode] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState("");
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotion() ?? false;
+
+  const recentGames = useQuery(
+    api.rooms.state.getUserRecentGames,
+    user ? {} : "skip"
+  );
+
+  const publicRooms = useQuery(
+    api.rooms.state.getPublicRooms,
+    showPublicRooms ? {} : "skip"
+  );
 
   const canonical = useMemo(
     () => `${window.location.origin}/app/dashboard`,
@@ -105,9 +119,24 @@ const Dashboard = () => {
     const result = await joinRoom(roomCode);
     if (!result.success) {
       toast.error(result.error || "Failed to join room");
-      return; // Don't close dialog on error
+      return;
     }
     setShowJoin(false);
+  };
+
+  const handleJoinPublicRoom = async (code: string) => {
+    if (joiningCode) return;
+    setJoiningCode(code);
+    try {
+      const result = await joinRoom(code);
+      if (!result.success) {
+        toast.error(result.error || "Failed to join room");
+        return;
+      }
+      setShowPublicRooms(false);
+    } finally {
+      setJoiningCode(null);
+    }
   };
 
   const handleSignOut = async () => {
@@ -117,35 +146,36 @@ const Dashboard = () => {
 
   const handleQuickAction = (action: string) => {
     if (action === "create") {
-      handleCreateRoomClick();
+      void handleCreateRoomClick();
     } else if (action === "join") {
       setShowJoin(true);
     } else if (action === "browse") {
-      toast.info("Public Rooms coming soon!");
+      setShowPublicRooms(true);
     }
   };
 
-  const stats = user ? {
-    gamesPlayed: user.gamesPlayed || 0,
-    gamesWon: user.gamesWon || 0,
-    imagesCreated: (user.gamesPlayed || 0) * 4, // estimate
-    winRate: user.gamesPlayed ? ((user.gamesWon || 0) / user.gamesPlayed * 100) : 0,
-  } : mockStats;
-  const recent = mockRecentGames; // Keep mock for now
+  const gamesPlayed = user?.gamesPlayed ?? 0;
+  const gamesWon = user?.gamesWon ?? 0;
+  const totalScore = user?.totalScore ?? 0;
+  const winRate = gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0;
+
+  const isRecentLoading = isLoading || (Boolean(user) && recentGames === undefined);
 
   const containerVariants = {
     hidden: { opacity: 0 },
     visible: {
       opacity: 1,
       transition: {
-        staggerChildren: reduceMotion ? 0 : 0.1,
+        staggerChildren: reduceMotion ? 0 : 0.05,
       },
     },
   };
 
   const itemVariants = {
-    hidden: reduceMotion ? {} : { opacity: 0, y: 20 },
-    visible: reduceMotion ? {} : { opacity: 1, y: 0 },
+    hidden: reduceMotion ? {} : { opacity: 0, y: 12 },
+    visible: reduceMotion
+      ? {}
+      : { opacity: 1, y: 0, transition: { duration: 0.25, ease: EASE_OUT } },
   };
 
   return (
@@ -154,7 +184,7 @@ const Dashboard = () => {
         <title>Dashboard — AI Image Party</title>
         <meta
           name="description"
-          content="User dashboard for AI Image Party. Quick actions, mock stats, and recent games."
+          content="User dashboard for AI Image Party. Create or join rooms, browse open public lobbies, and review your stats and recent matches."
         />
         <link rel="canonical" href={canonical} />
       </Helmet>
@@ -183,16 +213,19 @@ const Dashboard = () => {
                 <>
                   <p className="text-sm text-muted-foreground">Welcome back</p>
                   <p className="mt-1 text-2xl font-display font-semibold tracking-tight">
-                    {user?.username || user?.displayName || "User"}!
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {new Date().toLocaleString()}
+                    {user?.username || user?.displayName || "Player"}!
                   </p>
                 </>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="lg" onClick={handleSignOut} aria-label="Sign out">
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={handleSignOut}
+                aria-label="Sign out"
+                className="active:scale-[0.96]"
+              >
                 <LogOut />
                 Sign Out
               </Button>
@@ -221,8 +254,14 @@ const Dashboard = () => {
                     title={action.title}
                     description={action.description}
                     onClick={() => handleQuickAction(action.action)}
-                    delay={reduceMotion ? 0 : index * 0.1}
-                    testId={action.action === "create" ? "create-room-button" : action.action === "join" ? "join-room-button" : undefined}
+                    delay={reduceMotion ? 0 : index * 0.05}
+                    testId={
+                      action.action === "create"
+                        ? "create-room-button"
+                        : action.action === "join"
+                          ? "join-room-button"
+                          : "public-rooms-button"
+                    }
                   />
                 ))}
               </div>
@@ -243,10 +282,10 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                <StatCard icon={Gamepad2} label="Games Played" value={stats.gamesPlayed} delay={reduceMotion ? 0 : 0.2} />
-                <StatCard icon={Trophy} label="Games Won" value={stats.gamesWon} delay={reduceMotion ? 0 : 0.3} />
-                <StatCard icon={ImageIcon} label="Images Created" value={stats.imagesCreated} delay={reduceMotion ? 0 : 0.4} />
-                <StatCard icon={Percent} label="Win Rate" value={stats.winRate} suffix="%" delay={reduceMotion ? 0 : 0.5} />
+                <StatCard icon={Gamepad2} label="Games Played" value={gamesPlayed} delay={reduceMotion ? 0 : 0.08} />
+                <StatCard icon={Trophy} label="Games Won" value={gamesWon} delay={reduceMotion ? 0 : 0.13} />
+                <StatCard icon={Sparkles} label="Total Score" value={totalScore} delay={reduceMotion ? 0 : 0.18} />
+                <StatCard icon={Percent} label="Win Rate" value={winRate} suffix="%" delay={reduceMotion ? 0 : 0.23} />
               </div>
             )}
           </motion.section>
@@ -257,56 +296,81 @@ const Dashboard = () => {
               <h2 id="recent" className="text-lg font-medium">
                 Recent Games
               </h2>
-              {!isLoading && (
-                <Link to="#" className="story-link text-sm">
-                  View all
-                </Link>
+              {!isRecentLoading && recentGames && recentGames.length > 0 && (
+                <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                  Last {recentGames.length} {recentGames.length === 1 ? "match" : "matches"}
+                </span>
               )}
             </div>
 
-            {isLoading ? (
+            {isRecentLoading ? (
               <div className="space-y-3">
                 <Skeleton className="h-16" />
                 <Skeleton className="h-16" />
                 <Skeleton className="h-16" />
               </div>
-            ) : recent.length === 0 ? (
+            ) : !recentGames || recentGames.length === 0 ? (
               <Card>
-                <CardContent className="p-6">
-                  <p className="text-sm text-muted-foreground">
-                    No games yet. Create a room to get started!
-                  </p>
+                <CardContent className="p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="space-y-1">
+                    <p className="font-medium">No completed games yet</p>
+                    <p className="text-sm text-muted-foreground">
+                      Start a room with friends or join a public lobby to build your match history.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCreateRoomClick}
+                    className="shrink-0 active:scale-[0.96]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Create Room
+                  </Button>
                 </CardContent>
               </Card>
             ) : (
-              <div className="divide-y">
-                {recent.map((g) => (
-                  <article key={g.id} className="py-4">
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <h3 className="text-base font-medium">
-                          {new Date(g.date).toLocaleDateString(undefined, {
-                            year: "numeric",
-                            month: "short",
-                            day: "2-digit",
-                          })}
-                        </h3>
-                        <p className="text-sm text-muted-foreground">
-                          {g.players} players • {formatPlacement(g.placement)} place
-                        </p>
+              <Card>
+                <div className="divide-y divide-border" data-testid="recent-games-list">
+                  {recentGames.map((game) => (
+                    <article key={game.roomId} className="p-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-base font-medium truncate">
+                              {game.roomName}
+                            </h3>
+                            <Badge
+                              variant={game.placement === 1 ? "default" : "secondary"}
+                              className="font-mono text-xs tabular-nums"
+                            >
+                              {formatPlacement(game.placement)} place
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground tabular-nums">
+                            {new Date(game.finishedAt).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "2-digit",
+                            })}{" "}
+                            • {game.playerCount}{" "}
+                            {game.playerCount === 1 ? "player" : "players"} • {game.score} pts
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => navigate(`/play/${game.roomId}`)}
+                          aria-label={`View recap for ${game.roomName}`}
+                          className="shrink-0 active:scale-[0.96]"
+                        >
+                          View Recap
+                        </Button>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => toast.info("Game details coming soon!")}
-                        aria-label="View game details"
-                      >
-                        View details
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                    </article>
+                  ))}
+                </div>
+              </Card>
             )}
           </motion.section>
         </motion.div>
@@ -317,12 +381,12 @@ const Dashboard = () => {
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>Join a Room</DialogTitle>
-            <DialogDescription>Enter a 6-letter code</DialogDescription>
+            <DialogDescription>Enter a 6-character room code</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <Input
               aria-label="Room code"
-              placeholder="Enter 6-letter code"
+              placeholder="Enter 6-character code"
               value={roomCode}
               maxLength={6}
               onChange={(e) =>
@@ -330,7 +394,7 @@ const Dashboard = () => {
                   e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
                 )
               }
-              className="h-12 text-center tracking-[0.1em] uppercase"
+              className="h-12 text-center font-mono tracking-[0.15em] uppercase"
             />
             <p className="text-xs text-muted-foreground">
               Letters and numbers A-Z, 0-9. Example: ABC123
@@ -341,6 +405,92 @@ const Dashboard = () => {
               Cancel
             </Button>
             <Button onClick={handleJoinRoomClick}>Join</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Public Rooms Modal */}
+      <Dialog open={showPublicRooms} onOpenChange={setShowPublicRooms}>
+        <DialogContent className="sm:max-w-lg" data-testid="public-rooms-dialog">
+          <DialogHeader>
+            <DialogTitle>Public Rooms</DialogTitle>
+            <DialogDescription>
+              Join an open lobby waiting for players to start.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="max-h-[55vh] overflow-y-auto space-y-3 py-1">
+            {publicRooms === undefined ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            ) : publicRooms.length === 0 ? (
+              <div className="py-8 px-4 text-center border border-dashed border-border space-y-3">
+                <Users className="h-8 w-8 mx-auto text-muted-foreground/60" aria-hidden="true" />
+                <div className="space-y-1">
+                  <p className="font-medium text-sm">No open public rooms right now</p>
+                  <p className="text-xs text-muted-foreground">
+                    Spin up a public lobby and let others jump in.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setShowPublicRooms(false);
+                    void handleCreateRoomClick();
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Public Room
+                </Button>
+              </div>
+            ) : (
+              publicRooms.map((room) => {
+                const isFull = room.playerCount >= room.maxPlayers;
+                const isJoining = joiningCode === room.code;
+                return (
+                  <div
+                    key={room._id}
+                    className="flex items-center justify-between gap-3 p-3.5 border-2 border-border bg-secondary/30"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium truncate">{room.name}</p>
+                        <code className="px-1.5 py-0.5 text-[11px] font-mono bg-muted border border-border">
+                          {room.code}
+                        </code>
+                      </div>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Host: {room.hostName} • {room.playerCount}/{room.maxPlayers} players
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant={isFull ? "outline" : "default"}
+                      disabled={isFull || joiningCode !== null}
+                      onClick={() => handleJoinPublicRoom(room.code)}
+                      className="shrink-0 active:scale-[0.96]"
+                    >
+                      {isJoining ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : isFull ? (
+                        "Full"
+                      ) : (
+                        "Join"
+                      )}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPublicRooms(false)}>
+              Close
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -361,15 +511,15 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
 
   return (
     <motion.div
-      initial={reduceMotion ? undefined : { opacity: 0, y: 20, scale: 0.95 }}
-      animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: 0.5,
+        duration: 0.25,
         delay,
-        ease: [0.25, 0.46, 0.45, 0.94],
+        ease: EASE_OUT,
       }}
     >
-      <Card className="group relative overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none">
+      <Card className="group relative overflow-hidden transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
         {/* Corner pixel decorations */}
         <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
         <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
@@ -379,12 +529,12 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-8 h-8 bg-primary/10 flex items-center justify-center rounded">
-              <Icon className="h-4 w-4 text-primary transition-transform duration-200 group-hover:scale-110" />
+              <Icon className="h-4 w-4 text-primary transition-transform duration-200 ease-out group-hover:scale-110" />
             </div>
           </div>
           <CardDescription>{label}</CardDescription>
-          <CardTitle className="text-2xl font-display">
-            <CountUp end={value} delay={delay + 0.2} />
+          <CardTitle className="text-2xl font-display tabular-nums">
+            <CountUp key={value} end={value} delay={delay + 0.1} />
             {suffix}
           </CardTitle>
         </CardHeader>
@@ -403,20 +553,28 @@ interface QuickActionCardProps {
   testId?: string;
 }
 
-function QuickActionCard({ number, icon: Icon, title, description, onClick, delay = 0, testId }: QuickActionCardProps) {
+function QuickActionCard({
+  number,
+  icon: Icon,
+  title,
+  description,
+  onClick,
+  delay = 0,
+  testId,
+}: QuickActionCardProps) {
   const reduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      initial={reduceMotion ? undefined : { opacity: 0, y: 20 }}
-      animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: 0.5,
+        duration: 0.25,
         delay,
-        ease: [0.25, 0.46, 0.45, 0.94],
+        ease: EASE_OUT,
       }}
     >
-      <Card className="relative transition-all duration-200 hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none">
+      <Card className="relative transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
         {/* Step number badge */}
         <div
           className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-sm flex items-center justify-center border-2 border-background shadow-md z-20"
@@ -427,7 +585,7 @@ function QuickActionCard({ number, icon: Icon, title, description, onClick, dela
 
         <button
           onClick={onClick}
-          className="flex h-full w-full flex-col items-start p-6 pt-8 text-left"
+          className="flex h-full w-full flex-col items-start p-6 pt-8 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
           aria-label={title}
           data-testid={testId}
         >

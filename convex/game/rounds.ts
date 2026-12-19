@@ -1,9 +1,9 @@
 import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
-import { GAME_CONFIG } from "../lib/constants";
 import { filterCardsByCategories } from "../lib/promptPacks";
 import { gameLog } from "../lib/logger";
+import { getPromptPhaseDurationMs } from "./phases";
 
 const log = gameLog.rounds;
 
@@ -68,13 +68,16 @@ export const startNextRound = internalMutation({
         ];
     }
 
+    const now = Date.now();
+    const promptDurationMs = getPromptPhaseDurationMs(room.settings.timePerRound);
+    const phaseEndTime = now + promptDurationMs;
     const roundId = await ctx.db.insert("rounds", {
       roomId: args.roomId,
       roundNumber: nextRoundNumber,
       questionCardId: questionCard._id,
       status: "prompt",
-      startedAt: Date.now(),
-      phaseEndTime: Date.now() + GAME_CONFIG.PROMPT_PHASE_DURATION,
+      startedAt: now,
+      phaseEndTime,
     });
 
     await ctx.db.patch(args.roomId, {
@@ -82,7 +85,7 @@ export const startNextRound = internalMutation({
     });
 
     const scheduledJobId = await ctx.scheduler.runAt(
-      Date.now() + GAME_CONFIG.PROMPT_PHASE_DURATION,
+      phaseEndTime,
       internal.game.transitionPhase,
       { roundId }
     );

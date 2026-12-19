@@ -3,6 +3,7 @@ export {
   ensureQuestionCards,
   initializeGame,
   endGame,
+  playAgain,
 } from "./game/lifecycle";
 
 export { transitionPhase } from "./game/phases";
@@ -33,4 +34,4 @@ export { calculateScores } from "./game/scoring";
 
 export { startNextRound } from "./game/rounds";
 
-export { getGameState } from "./game/state";
+export { getGameState, getGameSummary } from "./game/state";

@@ -1,10 +1,12 @@
 import React, { lazy, ComponentType } from "react";
 import { LoadingSpinner } from "../components/ui/loading";
+import type { GameOverPhaseProps } from "../features/game/phases/GameOverPhase";
 
 interface GamePhaseProps {
   roomId: string;
   gameState: {
     room: {
+      code?: string;
       status: string;
       currentRound?: number;
       totalRounds: number;
@@ -90,3 +92,25 @@ export const WaitingPhase = createGamePhase(
   () => import("../features/game/phases/WaitingPhase"),
   "Waiting for Players"
 );
+
+const LazyGameOverPhase = lazy(
+  () => import("../features/game/phases/GameOverPhase")
+);
+
+export const GameOverPhase = (props: GameOverPhaseProps) =>
+  React.createElement(
+    React.Suspense,
+    {
+      fallback: React.createElement(
+        "div",
+        { className: "flex flex-col items-center justify-center min-h-[400px]" },
+        React.createElement(LoadingSpinner, { size: "lg" }),
+        React.createElement(
+          "p",
+          { className: "mt-4 text-sm text-muted-foreground" },
+          "Loading Game Over..."
+        )
+      ),
+    },
+    React.createElement(LazyGameOverPhase, props)
+  );
