@@ -1,37 +1,30 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { Loader2 } from "lucide-react";
 import { OnboardingWizard } from "./OnboardingWizard";
 
 interface ProtectedRouteProps {
   children: ReactNode;
   requireOnboarding?: boolean;
+  allowGuest?: boolean;
 }
 
-export function ProtectedRoute({ children, requireOnboarding = true }: ProtectedRouteProps) {
-  const { user, isLoading, isAuthenticated, needsOnboarding } = useAuth();
-  const { signIn } = useAuthActions();
+export function ProtectedRoute({
+  children,
+  requireOnboarding = true,
+  allowGuest = false,
+}: ProtectedRouteProps) {
+  const { user, isLoading, isAuthenticated } = useAuth();
   const location = useLocation();
-  const [isSigningIn, setIsSigningIn] = useState(false);
   const [authStable, setAuthStable] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const [lastError, setLastError] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      // Redirect happens automatically by the component return
-    }
-  }, [isLoading, isAuthenticated]);
-
+  // Add authentication stabilization to prevent race conditions
   useEffect(() => {
     if (isAuthenticated && user !== undefined) {
-      console.log("[ProtectedRoute] Auth state stabilized", { user: user?.displayName || user?.username || "User" });
       const timer = setTimeout(() => {
         setAuthStable(true);
-        setIsSigningIn(false);
       }, 100);
       return () => clearTimeout(timer);
     } else {
@@ -39,47 +32,54 @@ export function ProtectedRoute({ children, requireOnboarding = true }: Protected
     }
   }, [isAuthenticated, user]);
 
+  // Show full onboarding wizard only for non-guest users who haven't completed onboarding
   useEffect(() => {
     if (requireOnboarding && user && authStable) {
-      const needsOnboarding = !user.username || !user.onboardingCompleted;
-      setShowOnboarding(needsOnboarding);
+      const needsFullOnboarding = user.isAnonymous
+        ? false
+        : !user.username || !user.onboardingCompleted;
+      setShowOnboarding(needsFullOnboarding);
     } else {
       setShowOnboarding(false);
     }
   }, [requireOnboarding, user, authStable]);
 
-  if (isLoading || isSigningIn || (isAuthenticated && !authStable)) {
+  // Show loading state while checking auth or stabilizing
+  if (isLoading || (isAuthenticated && !authStable)) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center space-y-4">
           <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
           <div className="text-sm text-muted-foreground">
-            {isLoading && "Loading..."}
-            {isSigningIn && `Signing in${retryCount > 0 ? ` (attempt ${retryCount + 1})` : ""}...`}
-            {isAuthenticated && !authStable && "Setting up session..."}
+            {isLoading ? "Loading..." : "Setting up session..."}
           </div>
-          {lastError && retryCount > 0 && (
-            <div className="text-xs text-destructive">
-              Retrying after error: {lastError}
-            </div>
-          )}
         </div>
       </div>
     );
   }
 
+  // If not authenticated, redirect to login
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // Host-only routes redirect anonymous guests to email sign-in with a friendly prompt
+  if (!allowGuest && user?.isAnonymous) {
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: location, guestHostPrompt: true }}
+        replace
+      />
+    );
+  }
+
   const handleOnboardingComplete = () => {
-    console.log("[ProtectedRoute] Onboarding completed");
     setShowOnboarding(false);
   };
 
   const handleOnboardingClose = () => {
-    if (!user?.onboardingCompleted && requireOnboarding) {
-      console.log("[ProtectedRoute] Cannot close onboarding - not completed");
+    if (!user?.onboardingCompleted && requireOnboarding && !user?.isAnonymous) {
       return;
     }
     setShowOnboarding(false);

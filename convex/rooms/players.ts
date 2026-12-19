@@ -1,7 +1,13 @@
+/**
+ * Player management functionality
+ */
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
+/**
+ * Leave a room
+ */
 export const leaveRoom = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -26,6 +32,7 @@ export const leaveRoom = mutation({
 
     if (!player) throw new Error("Not in this room");
 
+    // If host is leaving and game hasn't started, transfer host or close room
     if (player.isHost && room.status === "waiting") {
       const otherPlayers = await ctx.db
         .query("players")
@@ -38,14 +45,27 @@ export const leaveRoom = mutation({
         )
         .collect();
 
-      if (otherPlayers.length > 0) {
-        await ctx.db.patch(otherPlayers[0]._id, { isHost: true });
-        await ctx.db.patch(room._id, { hostId: otherPlayers[0].userId });
+      // Only transfer host to an email-authenticated (non-anonymous) player so
+      // anonymous guests cannot escalate to host privileges.
+      let nextHostPlayer: (typeof otherPlayers)[number] | null = null;
+      for (const candidate of otherPlayers) {
+        const candidateUser = await ctx.db.get(candidate.userId);
+        if (candidateUser && candidateUser.isAnonymous !== true) {
+          nextHostPlayer = candidate;
+          break;
+        }
+      }
+
+      if (nextHostPlayer) {
+        await ctx.db.patch(nextHostPlayer._id, { isHost: true });
+        await ctx.db.patch(room._id, { hostId: nextHostPlayer.userId });
       } else {
+        // Close room if no eligible host remains
         await ctx.db.patch(room._id, { status: "finished", finishedAt: Date.now() });
       }
     }
 
+    // Remove or disconnect player
     if (room.status === "waiting") {
       await ctx.db.delete(player._id);
     } else {
@@ -56,6 +76,9 @@ export const leaveRoom = mutation({
   },
 });
 
+/**
+ * Kick a player (host only)
+ */
 export const kickPlayer = mutation({
   args: {
     roomId: v.id("rooms"),

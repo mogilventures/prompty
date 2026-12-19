@@ -2,6 +2,7 @@ import { query, mutation, internalMutation, MutationCtx } from "./_generated/ser
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
+// Get current authenticated user using Convex Auth pattern
 export const getCurrentUser = query({
   args: {},
   returns: v.union(
@@ -26,14 +27,17 @@ export const getCurrentUser = query({
     v.null()
   ),
   handler: async (ctx) => {
+    // Use getAuthUserId for consistent authentication - works for both authenticated and anonymous users
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
     
+    // Get the user from the database directly by userId
     const user = await ctx.db.get(userId);
     return user;
   },
 });
 
+// Helper function for reliable user authentication with better error handling
 const getAuthenticatedUser = async (ctx: MutationCtx) => {
   const userId = await getAuthUserId(ctx);
   if (!userId) {
@@ -48,6 +52,7 @@ const getAuthenticatedUser = async (ctx: MutationCtx) => {
   return { userId, user };
 };
 
+// Update username (onboarding step) with enhanced error handling
 export const updateUsername = mutation({
   args: {
     username: v.string(),
@@ -56,7 +61,12 @@ export const updateUsername = mutation({
   handler: async (ctx, args) => {
     try {
       const { userId, user } = await getAuthenticatedUser(ctx);
+
+      if (user.isAnonymous === true) {
+        throw new Error("Guest accounts cannot set a host username. Please sign in with email.");
+      }
       
+      // Validate username format
       if (args.username.length < 3 || args.username.length > 20) {
         throw new Error("Username must be 3-20 characters");
       }
@@ -65,6 +75,7 @@ export const updateUsername = mutation({
         throw new Error("Username can only contain letters, numbers, and underscores");
       }
       
+      // Check if username is already taken
       const existing = await ctx.db
         .query("users")
         .withIndex("by_username", (q) => q.eq("username", args.username))
@@ -74,6 +85,7 @@ export const updateUsername = mutation({
         throw new Error("Username already taken");
       }
       
+      // Update user profile
       await ctx.db.patch(userId, {
         username: args.username,
         displayName: args.username,
@@ -83,6 +95,7 @@ export const updateUsername = mutation({
       
       return null;
     } catch (error: unknown) {
+      // Convert internal errors to user-friendly messages
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       if (errorMessage === "AUTHENTICATION_REQUIRED") {
         throw new Error("Authentication required. Please refresh the page and try again.");
@@ -90,11 +103,13 @@ export const updateUsername = mutation({
       if (errorMessage === "USER_NOT_FOUND") {
         throw new Error("User account not found. Please refresh the page and try again.");
       }
+      // Re-throw other errors as-is
       throw error;
     }
   },
 });
 
+// Complete onboarding with all user details
 export const completeOnboarding = mutation({
   args: {
     username: v.string(),
@@ -105,7 +120,12 @@ export const completeOnboarding = mutation({
   handler: async (ctx, args) => {
     try {
       const { userId, user } = await getAuthenticatedUser(ctx);
+
+      if (user.isAnonymous === true) {
+        throw new Error("Guest accounts cannot complete host onboarding. Please sign in with email.");
+      }
       
+      // Validate username format
       if (args.username.length < 3 || args.username.length > 20) {
         throw new Error("Username must be 3-20 characters");
       }
@@ -114,6 +134,7 @@ export const completeOnboarding = mutation({
         throw new Error("Username can only contain letters, numbers, and underscores");
       }
       
+      // Check if username is already taken
       const existing = await ctx.db
         .query("users")
         .withIndex("by_username", (q) => q.eq("username", args.username))
@@ -123,8 +144,10 @@ export const completeOnboarding = mutation({
         throw new Error("Username already taken");
       }
       
+      // Use provided display name or fallback to username
       const displayName = args.displayName || args.username;
 
+      // Complete onboarding with all details
       const updateData: {
         username: string;
         displayName: string;
@@ -138,6 +161,7 @@ export const completeOnboarding = mutation({
         isNewUser: false,
       };
 
+      // Only include avatarId if it's provided
       if (args.avatarId) {
         updateData.avatarId = args.avatarId;
       }
@@ -145,6 +169,53 @@ export const completeOnboarding = mutation({
       await ctx.db.patch(userId, updateData);
       
       return null;
+    } catch (error: unknown) {
+      // Convert internal errors to user-friendly messages
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      if (errorMessage === "AUTHENTICATION_REQUIRED") {
+        throw new Error("Authentication required. Please refresh the page and try again.");
+      }
+      if (errorMessage === "USER_NOT_FOUND") {
+        throw new Error("User account not found. Please refresh the page and try again.");
+      }
+      // Re-throw other errors as-is
+      throw error;
+    }
+  },
+});
+
+// Set up a guest profile with a nickname (no email or username required)
+export const setupGuestProfile = mutation({
+  args: {
+    displayName: v.string(),
+  },
+  returns: v.object({
+    displayName: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    try {
+      const { userId, user } = await getAuthenticatedUser(ctx);
+
+      // Fail closed: legacy email accounts may have isAnonymous undefined, so
+      // require an explicit anonymous account without an email address.
+      if (user.isAnonymous !== true || Boolean(user.email)) {
+        throw new Error("Only guest accounts can use guest profile setup");
+      }
+
+      const trimmedDisplayName = args.displayName.trim();
+      if (trimmedDisplayName.length < 2 || trimmedDisplayName.length > 24) {
+        throw new Error("Nickname must be between 2 and 24 characters");
+      }
+
+      await ctx.db.patch(userId, {
+        displayName: trimmedDisplayName,
+        onboardingCompleted: true,
+        isAnonymous: true,
+        isNewUser: false,
+        lastActiveAt: Date.now(),
+      });
+
+      return { displayName: trimmedDisplayName };
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : "Unknown error";
       if (errorMessage === "AUTHENTICATION_REQUIRED") {
@@ -158,6 +229,7 @@ export const completeOnboarding = mutation({
   },
 });
 
+// Check if username is available
 export const checkUsernameAvailable = query({
   args: {
     username: v.string(),
@@ -173,6 +245,8 @@ export const checkUsernameAvailable = query({
   },
 });
 
+// Migration function to fix existing users with invalid avatarId
+// This function should be called once to clean up existing data
 export const migrateAvatarIds = internalMutation({
   args: {},
   returns: v.object({
@@ -184,10 +258,15 @@ export const migrateAvatarIds = internalMutation({
     const errorCount = 0;
     
     try {
+      // Get all users to check for invalid avatarId values
       const users = await ctx.db.query("users").collect();
       
       for (const user of users) {
+        // If avatarId exists but is not a valid string format for our current system
+        // This handles the case where avatarId might be in an invalid state
         if (user.avatarId !== undefined && user.avatarId !== null) {
+          // For now, we'll keep any existing string values as they are valid
+          // In the future, this could be expanded to validate against known avatar IDs
           migratedCount++;
         }
       }

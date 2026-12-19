@@ -20,12 +20,15 @@ import { Id } from "../../convex/_generated/dataModel";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 
 const Room = () => {
+  // Get roomId from URL params
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
 
+  // User authentication
   const { user, isLoading: userLoading, isAuthenticated } = useAuth();
   const updateUsername = useMutation(api.users.updateUsername);
   
+  // Use the room hook for real data
   const {
     roomState,
     isHost,
@@ -37,12 +40,16 @@ const Room = () => {
     isLoading: roomLoading,
   } = useRoom(roomId);
 
+  // State for UI
   const [showSettings, setShowSettings] = useState(false);
   const [copied, setCopied] = useState(false);
   const reduceMotion = useReducedMotion();
   
-  const showUsernameDialog = !userLoading && isAuthenticated && user && !user.username;
+  // Only show username dialog for non-guest accounts missing a username
+  const showUsernameDialog =
+    !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
 
+  // Page metadata
   useEffect(() => {
     const code = roomState?.room?.code || 'Unknown';
     document.title = `Room ${code} — AI Image Party`;
@@ -55,6 +62,7 @@ const Room = () => {
     }
   }, [roomState?.room?.code]);
 
+  // Actions
   const handleCopyCode = async () => {
     if (roomState?.room?.code) {
       await navigator.clipboard.writeText(roomState.room.code);
@@ -65,10 +73,10 @@ const Room = () => {
   };
   
   const handleShareLink = async () => {
-    if (roomState?.room?._id) {
-      const url = `${window.location.origin}/room/${roomState.room._id}`;
+    if (roomState?.room?.code) {
+      const url = `${window.location.origin}/join/${roomState.room.code}`;
       await navigator.clipboard.writeText(url);
-      toast.success("Room link copied!");
+      toast.success("Invite link copied!");
     }
   };
 
@@ -94,17 +102,20 @@ const Room = () => {
     
     try {
       await updateUsername({ username: trimmed });
+      // The user query will automatically refresh after the mutation
     } catch (error) {
       console.error("Failed to update username:", error);
     }
   };
 
   const handleUsernameDialogClose = () => {
+    // If user tries to close without setting username, redirect to dashboard
     if (user && !user.username) {
       navigate("/app/dashboard");
     }
   };
 
+  // Show loading state while authentication is being checked
   if (userLoading || roomLoading) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
@@ -116,6 +127,7 @@ const Room = () => {
     );
   }
 
+  // Show room not found if no room state
   if (!roomState) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
@@ -128,12 +140,12 @@ const Room = () => {
           <Card className="max-w-md mx-auto p-6">
             <h1 className="font-display text-2xl mb-4">Room not found</h1>
             <p className="text-muted-foreground mb-6">This room doesn't exist or has been deleted.</p>
-            <Button 
-              onClick={() => navigate("/app/dashboard")} 
-              variant="outline" 
+            <Button
+              onClick={() => navigate(user?.isAnonymous ? "/" : "/app/dashboard")}
+              variant="outline"
               className="w-full"
             >
-              ← Back to Dashboard
+              {user?.isAnonymous ? "← Back to Home" : "← Back to Dashboard"}
             </Button>
           </Card>
         </div>

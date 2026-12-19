@@ -24,12 +24,12 @@ export function useRoom(roomId: string | undefined) {
 
     try {
       await leaveRoom({ roomId: roomId as Id<"rooms"> });
-      navigate("/app/dashboard");
+      navigate(user?.isAnonymous ? "/" : "/app/dashboard");
     } catch (error) {
       console.error("Failed to leave room:", error);
       throw error;
     }
-  }, [roomId, leaveRoom, navigate]);
+  }, [roomId, leaveRoom, navigate, user?.isAnonymous]);
   
   const handleKickPlayer = useCallback(async (playerId: Id<"players">) => {
     if (!roomId) return;
