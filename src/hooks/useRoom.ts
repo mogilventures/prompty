@@ -70,14 +70,12 @@ export function useRoom(roomId: string | undefined) {
     
     try {
       await startGame({ roomId: roomId as Id<"rooms"> });
-      // Game will automatically redirect when it starts
     } catch (error) {
       console.error("Failed to start game:", error);
       throw error;
     }
   }, [roomId, startGame]);
   
-  // Auto-redirect when game starts
   useEffect(() => {
     if (roomState?.room?.status === "playing" && roomId) {
       navigate(`/play/${roomId}`);

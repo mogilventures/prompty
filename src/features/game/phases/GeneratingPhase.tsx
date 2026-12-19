@@ -64,17 +64,14 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
   const [messageIndex, setMessageIndex] = useState(0);
   const [particles, setParticles] = useState<Array<{ id: number; x: number; y: number; delay: number }>>([]);
 
-  // Use actual generation progress
   const expectedCount = gameState.round?.generationExpectedCount || players.length;
   const completedCount = gameState.round?.generationCompletedCount || 0;
   const progress = expectedCount > 0 ? (completedCount / expectedCount) * 100 : 0;
   const isComplete = completedCount >= expectedCount && expectedCount > 0;
   const isNearComplete = isComplete || timeRemaining <= 2;
 
-  // Update completed cards based on actual progress
   const [completedCards, setCompletedCards] = useState<Set<number>>(new Set());
 
-  // Initialize particles
   useEffect(() => {
     const newParticles = Array.from({ length: PARTICLES_COUNT }, (_, i) => ({
       id: i,
@@ -85,7 +82,6 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
     setParticles(newParticles);
   }, []);
 
-  // Rotate loading messages
   useEffect(() => {
     const interval = setInterval(() => {
       setMessageIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
@@ -93,7 +89,6 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
     return () => clearInterval(interval);
   }, []);
 
-  // Update cards based on actual completed count
   useEffect(() => {
     const newCompleted = new Set<number>();
     for (let i = 0; i < Math.min(completedCount, players.length); i++) {

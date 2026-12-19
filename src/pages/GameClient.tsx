@@ -7,7 +7,6 @@ import { LoadingSpinner } from "@/components/ui/loading";
 import { DynamicIcon } from "@/components/ui/dynamic-icon";
 import { useGame } from "@/hooks/useGame";
 
-// Import optimized game phase loader
 import {
   PromptPhase,
   GeneratingPhase,
@@ -16,7 +15,6 @@ import {
   WaitingPhase
 } from "@/utils/gamePhases";
 
-// Lazy load heavy game components
 const GameTopBar = lazy(() => import("@/features/game/GameTopBar"));
 const PlayerSidebar = lazy(() => import("@/features/game/PlayerSidebar"));
 const GameLayout = lazy(() => import("@/features/game/GameLayout"));
@@ -38,7 +36,6 @@ export default function GameClient() {
     isLoading
   } = useGame(roomId);
   
-  // Memoize phase component selection for performance
   const PhaseComponent = useMemo(() => {
     if (!currentPhase) return WaitingPhase;
     
@@ -120,7 +117,6 @@ export default function GameClient() {
                 handleSubmitPrompt={handleSubmitPrompt}
                 handleSubmitVote={handleSubmitVote}
                 onPhaseComplete={() => {
-                  // Phase completion handler
                   console.log(`Phase ${currentPhase} completed`);
                 }}
               />

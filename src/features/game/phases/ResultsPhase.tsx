@@ -72,9 +72,7 @@ const WINNER_MESSAGES = [
 
 const CONFETTI_COLORS = ["#FFD700", "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7"];
 
-// Optimized Confetti component with fewer particles for better performance
 const Confetti: React.FC = () => {
-  // Reduce particle count from 50 to 25 for better performance
   const particles = Array.from({ length: 25 }, (_, i) => ({
     id: i,
     color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
@@ -121,17 +119,14 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
   const [showScoreAnimations, setShowScoreAnimations] = useState(false);
   const [isExportingCard, setIsExportingCard] = useState(false);
   
-  // Find winning images (multiple winners possible due to ties)
   const maxVotes = Math.max(...images.map(img => img.voteCount), 0);
   const winningImages = images.filter(img => img.voteCount > 0 && img.voteCount === maxVotes);
   const primaryWinner = winningImages[0]; // Show the first winner in UI
   const canShareRecapCard = canNativeShareFiles();
   
-  // Create previous scores map (simulate what scores were before this round)
   const [previousScores] = useState<{ [key: string]: number }>(() => {
     const prev: { [key: string]: number } = {};
     players.forEach(player => {
-      // Simulate previous score by subtracting points if they won
       prev[player._id] = player.score;
       const wonImage = winningImages.find(img => images.find(i => i._id === img._id && i.isOwn));
       if (wonImage) {
@@ -141,7 +136,6 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
     return prev;
   });
 
-  // Stop confetti after 4 seconds and trigger score animations
   useEffect(() => {
     const confettiTimer = setTimeout(() => setShowConfetti(false), 4000);
     const scoreTimer = setTimeout(() => setShowScoreAnimations(true), 2000);

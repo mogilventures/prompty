@@ -21,7 +21,6 @@ interface GameOverPhaseProps {
   players: Player[];
 }
 
-// Mock data for demonstration
 const MOCK_WINNING_IMAGES = [
   { url: "https://picsum.photos/300/300?random=10", prompt: "A cat wearing a space helmet", winner: "Alice" },
   { url: "https://picsum.photos/300/300?random=11", prompt: "A robot painting a masterpiece", winner: "Bob" },
@@ -38,7 +37,6 @@ const SUPERLATIVES = [
 
 const FIREWORKS_COLORS = ["#FFD700", "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FFEAA7", "#FD79A8"];
 
-// Fireworks component
 const Fireworks: React.FC = () => {
   const explosions = Array.from({ length: 8 }, (_, i) => ({
     id: i,
@@ -90,7 +88,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({ players }) => {
   const champion = sortedPlayers[0];
   const podiumPlayers = sortedPlayers.slice(0, 3);
 
-  // Mock game statistics
   const gameStats = {
     totalImages: players.length * 3, // 3 rounds
     avgGenerationTime: "6.2s",
@@ -99,7 +96,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({ players }) => {
     roomCode: "ABCDEF",
   };
 
-  // Stop fireworks after 5 seconds
   useEffect(() => {
     const timer = setTimeout(() => setShowFireworks(false), 5000);
     return () => clearTimeout(timer);

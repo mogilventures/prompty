@@ -1,14 +1,8 @@
-/**
- * Room settings management
- */
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
 
-/**
- * Update room settings (host only)
- */
 export const updateRoomSettings = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -37,7 +31,6 @@ export const updateRoomSettings = mutation({
       throw new Error("Only the host can update settings");
     }
 
-    // Validate settings
     const newSettings = { ...room.settings };
 
     if (args.settings.maxPlayers !== undefined) {

@@ -49,7 +49,6 @@ export interface BasePhaseProps {
   onPhaseComplete?: () => void;
 }
 
-// Game configuration constants
 export const GAME_CONFIG = {
   PROMPT_PHASE_DURATION: 60,
   GENERATING_PHASE_DURATION: 45,
@@ -58,7 +57,6 @@ export const GAME_CONFIG = {
   TIME_WARNING_THRESHOLD: 10,
 } as const;
 
-// Winner celebration messages
 export const WINNER_MESSAGES = [
   "Absolutely unhinged! 🔥",
   "Chef's kiss! 👨‍🍳💋",
@@ -72,7 +70,6 @@ export const WINNER_MESSAGES = [
   "Mind-blowing! 🤯"
 ] as const;
 
-// Confetti color palette
 export const CONFETTI_COLORS = [
   "#FFD700",
   "#FF6B6B",

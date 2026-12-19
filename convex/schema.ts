@@ -124,13 +124,15 @@ export default defineSchema({
     .index("by_round", ["roundId"])
     .index("by_round_and_player", ["roundId", "playerId"]),
   
-  // Generated images with Google Gemini and OpenAI support
+  // Generated images with Google Gemini, Fal.ai, and OpenAI support
   generatedImages: defineTable({
     promptId: v.id("prompts"),
     imageUrl: v.string(),
     storageId: v.optional(v.id("_storage")), // Convex storage ID for the WebP image
     metadata: v.optional(v.object({
-      model: v.string(), // "google/gemini-3-pro-image-preview", "openai/dall-e-3", etc.
+      model: v.string(), // "google/gemini-2.5-flash-image", "fal/flux-schnell", "openai/dall-e-3", etc.
+      provider: v.optional(v.string()),
+      cacheHit: v.optional(v.boolean()),
       timestamp: v.optional(v.float64()),
       generatedAt: v.optional(v.float64()),
       
@@ -139,7 +141,7 @@ export default defineSchema({
       candidatesTokenCount: v.optional(v.float64()),
       totalTokenCount: v.optional(v.float64()),
       
-      // OpenAI specific fields
+      // OpenAI / Fal specific fields
       seed: v.optional(v.float64()),
       revisedPrompt: v.optional(v.string()),
       useImageEdit: v.optional(v.boolean()),
@@ -172,7 +174,9 @@ export default defineSchema({
   userSettings: defineTable({
     userId: v.id("users"),
     imageModel: v.union(
+      v.literal("google/gemini-2.5-flash-image"),
       v.literal("google/gemini-3-pro-image-preview"),
+      v.literal("fal/flux-schnell"),
       v.literal("openai/dall-e-3"),
       v.literal("openai/gpt-4o-vision-edit")
     ),
@@ -200,4 +204,53 @@ export default defineSchema({
     .index("by_expiry", ["expiresAt"])
     .index("by_model", ["model"])
     .index("by_usage", ["lastUsedAt"]),
+
+  // Per-event image generation ledger for quota enforcement and cost accounting
+  generationLedger: defineTable({
+    dayKey: v.string(), // YYYY-MM-DD UTC
+    hostUserId: v.id("users"),
+    roomId: v.id("rooms"),
+    roundId: v.id("rounds"),
+    provider: v.string(),
+    model: v.string(),
+    estimatedCostUsd: v.number(),
+    cacheHit: v.boolean(),
+    status: v.union(
+      v.literal("reserved"),
+      v.literal("succeeded"),
+      v.literal("failed"),
+      v.literal("quota_blocked")
+    ),
+    createdAt: v.number(),
+  })
+    .index("by_day", ["dayKey"])
+    .index("by_host_and_day", ["hostUserId", "dayKey"]),
+
+  // Polar.sh-ready host entitlement seam for paid plans and credit balances
+  hostEntitlements: defineTable({
+    userId: v.id("users"),
+    plan: v.union(
+      v.literal("free"),
+      v.literal("host_pass"),
+      v.literal("credits")
+    ),
+    dailyImageLimit: v.number(),
+    creditBalance: v.number(),
+    polarCustomerId: v.optional(v.string()),
+    polarSubscriptionId: v.optional(v.string()),
+    expiresAt: v.optional(v.number()),
+    lastSubscriptionEventAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_polar_customer", ["polarCustomerId"])
+    .index("by_polar_subscription", ["polarSubscriptionId"]),
+
+  // Idempotency log for verified Polar.sh webhooks
+  polarWebhookEvents: defineTable({
+    webhookId: v.string(),
+    eventType: v.string(),
+    status: v.union(v.literal("processed"), v.literal("ignored")),
+    processedAt: v.float64(),
+  }).index("by_webhook_id", ["webhookId"]),
 });

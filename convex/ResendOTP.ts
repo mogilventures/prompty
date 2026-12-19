@@ -12,7 +12,6 @@ export const ResendOTP = Email({
       },
     };
     
-    // Generate 6-digit code
     const alphabet = "0123456789";
     return generateRandomString(random, alphabet, 6);
   },

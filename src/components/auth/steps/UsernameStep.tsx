@@ -14,7 +14,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
   const [loading, setLoading] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  // Check username availability with debounced query
   const isUsernameAvailable = useQuery(
     api.users.checkUsernameAvailable,
     username.length >= 3 ? { username: username.trim() } : "skip"
@@ -45,14 +44,12 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
     setLoading(true);
     
     try {
-      // Store username data for next steps
       onNext({
         username: username.trim()
       });
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : "Failed to save username";
       
-      // If authentication error, allow retry
       if (errorMessage.includes("Authentication required")) {
         setRetryCount(prev => prev + 1);
         if (retryCount < 3) {
@@ -79,7 +76,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
     }
   };
 
-  // Auto-focus on mount
   useEffect(() => {
     const timer = setTimeout(() => {
       const input = document.querySelector('[data-username-input]') as HTMLInputElement;

@@ -1,20 +1,7 @@
-/**
- * Testing utilities for the game.
- *
- * These internal functions allow for quick testing and debugging of game scenarios
- * without needing real players or waiting for real timers.
- *
- * ONLY use these functions in development/testing - never expose them publicly.
- */
-
 import { internalMutation, internalQuery } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { Id, TableNames } from "../_generated/dataModel";
-
-// ==========================================
-// Pure helper functions for unit tests
-// ==========================================
 
 let idCounter = 0;
 
@@ -170,11 +157,6 @@ export function createGameScenario(playerCount: number): GameScenario {
   };
 }
 
-// ==========================================
-// Convex internal functions for integration tests
-// ==========================================
-
-// Test mode timing configuration (much faster than real game)
 export const TEST_MODE_CONFIG = {
   PROMPT_PHASE_DURATION: 1000, // 1 second
   GENERATION_PHASE_DURATION: 1000, // 1 second
@@ -182,10 +164,6 @@ export const TEST_MODE_CONFIG = {
   RESULTS_PHASE_DURATION: 1000, // 1 second
 } as const;
 
-/**
- * Create a test room with simulated players.
- * Returns the room ID and player IDs for use in tests.
- */
 export const createTestRoom = internalMutation({
   args: {
     playerCount: v.number(),
@@ -200,7 +178,6 @@ export const createTestRoom = internalMutation({
   handler: async (ctx, args) => {
     const playerCount = Math.min(Math.max(args.playerCount, 2), 12);
 
-    // Create test users
     const userIds: Id<"users">[] = [];
     for (let i = 0; i < playerCount; i++) {
       const userId = await ctx.db.insert("users", {
@@ -215,14 +192,12 @@ export const createTestRoom = internalMutation({
       userIds.push(userId);
     }
 
-    // Generate room code
     const roomCodeChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
     let roomCode = "";
     for (let i = 0; i < 6; i++) {
       roomCode += roomCodeChars[Math.floor(Math.random() * roomCodeChars.length)];
     }
 
-    // Create room
     const roomId = await ctx.db.insert("rooms", {
       code: roomCode,
       name: args.hostName ?? "Test Room",
@@ -238,7 +213,6 @@ export const createTestRoom = internalMutation({
       createdAt: Date.now(),
     });
 
-    // Create players
     const playerIds: Id<"players">[] = [];
     for (let i = 0; i < playerCount; i++) {
       const playerId = await ctx.db.insert("players", {
@@ -262,9 +236,6 @@ export const createTestRoom = internalMutation({
   },
 });
 
-/**
- * Simulate a player submitting a prompt.
- */
 export const simulateSubmitPrompt = internalMutation({
   args: {
     playerId: v.id("players"),
@@ -279,7 +250,6 @@ export const simulateSubmitPrompt = internalMutation({
     const round = await ctx.db.get(args.roundId);
     if (!round) throw new Error("Round not found");
 
-    // Check if player already submitted
     const existingPrompt = await ctx.db
       .query("prompts")
       .withIndex("by_round_and_player", (q) =>
@@ -288,7 +258,6 @@ export const simulateSubmitPrompt = internalMutation({
       .unique();
 
     if (existingPrompt) {
-      // Update existing prompt
       await ctx.db.patch(existingPrompt._id, {
         text: args.text,
         submittedAt: Date.now(),
@@ -296,7 +265,6 @@ export const simulateSubmitPrompt = internalMutation({
       return existingPrompt._id;
     }
 
-    // Create new prompt
     const promptId = await ctx.db.insert("prompts", {
       roundId: args.roundId,
       playerId: args.playerId,
@@ -308,10 +276,6 @@ export const simulateSubmitPrompt = internalMutation({
   },
 });
 
-/**
- * Simulate image generation without calling real AI.
- * Creates fake generated images for testing.
- */
 export const simulateImageGeneration = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -339,7 +303,6 @@ export const simulateImageGeneration = internalMutation({
       imageIds.push(imageId);
     }
 
-    // Update round generation counts
     await ctx.db.patch(args.roundId, {
       generationExpectedCount: prompts.length,
       generationCompletedCount: prompts.length,
@@ -349,9 +312,6 @@ export const simulateImageGeneration = internalMutation({
   },
 });
 
-/**
- * Simulate a player voting for an image.
- */
 export const simulateSubmitVote = internalMutation({
   args: {
     voterId: v.id("players"),
@@ -360,7 +320,6 @@ export const simulateSubmitVote = internalMutation({
   },
   returns: v.id("votes"),
   handler: async (ctx, args) => {
-    // Check if player already voted
     const existingVote = await ctx.db
       .query("votes")
       .withIndex("by_round_and_voter", (q) =>
@@ -369,7 +328,6 @@ export const simulateSubmitVote = internalMutation({
       .unique();
 
     if (existingVote) {
-      // Update existing vote
       await ctx.db.patch(existingVote._id, {
         imageId: args.imageId,
         submittedAt: Date.now(),
@@ -377,7 +335,6 @@ export const simulateSubmitVote = internalMutation({
       return existingVote._id;
     }
 
-    // Create new vote
     const voteId = await ctx.db.insert("votes", {
       roundId: args.roundId,
       voterId: args.voterId,
@@ -389,9 +346,6 @@ export const simulateSubmitVote = internalMutation({
   },
 });
 
-/**
- * Force a phase transition without waiting for timer.
- */
 export const forcePhaseTransition = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -405,9 +359,6 @@ export const forcePhaseTransition = internalMutation({
   },
 });
 
-/**
- * Get the current test room state for assertions.
- */
 export const getTestRoomState = internalQuery({
   args: {
     roomId: v.id("rooms"),
@@ -509,16 +460,12 @@ export const getTestRoomState = internalQuery({
   },
 });
 
-/**
- * Clean up test data after a test run.
- */
 export const cleanupTestRoom = internalMutation({
   args: {
     roomId: v.id("rooms"),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Delete all related data
     const players = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
@@ -530,7 +477,6 @@ export const cleanupTestRoom = internalMutation({
       .collect();
 
     for (const round of rounds) {
-      // Delete votes
       const votes = await ctx.db
         .query("votes")
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
@@ -539,7 +485,6 @@ export const cleanupTestRoom = internalMutation({
         await ctx.db.delete(vote._id);
       }
 
-      // Delete prompts and images
       const prompts = await ctx.db
         .query("prompts")
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
@@ -558,7 +503,6 @@ export const cleanupTestRoom = internalMutation({
       await ctx.db.delete(round._id);
     }
 
-    // Delete players and users
     for (const player of players) {
       const user = await ctx.db.get(player.userId);
       if (user?.username?.startsWith("testplayer")) {
@@ -567,7 +511,6 @@ export const cleanupTestRoom = internalMutation({
       await ctx.db.delete(player._id);
     }
 
-    // Delete room
     await ctx.db.delete(args.roomId);
 
     return null;
