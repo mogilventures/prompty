@@ -12,7 +12,6 @@ import { createLazyRoute } from "@/utils/lazy";
 import { Analytics } from "@vercel/analytics/react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
-// Lazy load page components for better bundle splitting
 const Index = createLazyRoute(() => import("./pages/Index"), "homepage");
 const NotFound = createLazyRoute(() => import("./pages/NotFound"), "404 page");
 const Room = createLazyRoute(() => import("./pages/Room"), "room lobby");
@@ -23,7 +22,6 @@ const GameClient = createLazyRoute(() => import("./pages/GameClient"), "game");
 const Dashboard = createLazyRoute(() => import("./pages/Dashboard"), "dashboard");
 const TermsOfService = createLazyRoute(() => import("./pages/TermsOfService"), "terms of service");
 
-// Dev-only routes (only loaded in development)
 const ImageGridDemo = import.meta.env.DEV ? createLazyRoute(() => import("./dev/ImageGridDemo"), "image grid demo") : null;
 const InteractionsStyleGuide = import.meta.env.DEV ? createLazyRoute(() => import("./dev/InteractionsStyleGuide"), "style guide") : null;
 const TestLogin = import.meta.env.DEV ? createLazyRoute(() => import("./dev/TestLogin"), "test login") : null;

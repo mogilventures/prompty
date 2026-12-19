@@ -29,7 +29,6 @@ const BottomSheet: React.FC<BottomSheetProps> = ({
   const sheetRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Auto-focus textarea when opened
   useEffect(() => {
     if (isOpen && textareaRef.current) {
       setTimeout(() => {

@@ -37,7 +37,6 @@ export interface SortOption {
   direction: "asc" | "desc";
 }
 
-// Mock data generator
 export const generateMockImages = (count: number = 60): ImageItem[] => {
   const tags = [
     "nature", "portrait", "landscape", "architecture", "abstract", 
@@ -57,7 +56,6 @@ export const generateMockImages = (count: number = 60): ImageItem[] => {
   const images: ImageItem[] = [];
 
   for (let i = 1; i <= count; i++) {
-    // Random aspect ratio based on weights
     const randomValue = Math.random() * 100;
     let currentWeight = 0;
     let selectedRatio = aspectRatios[0];
@@ -73,7 +71,6 @@ export const generateMockImages = (count: number = 60): ImageItem[] => {
     const baseWidth = 400;
     const baseHeight = Math.round(baseWidth / selectedRatio.ratio);
     
-    // Randomize size slightly
     const sizeVariation = 0.8 + Math.random() * 0.4; // 0.8 to 1.2
     const width = Math.round(baseWidth * sizeVariation);
     const height = Math.round(baseHeight * sizeVariation);
@@ -86,7 +83,6 @@ export const generateMockImages = (count: number = 60): ImageItem[] => {
     const createdAt = new Date();
     createdAt.setDate(createdAt.getDate() - createdDaysAgo);
 
-    // Generate placeholder image with size and color
     const colors = [
       "8B5CF6", "F97316", "10B981", "EF4444", "3B82F6", 
       "F59E0B", "8B5A2B", "6B7280", "EC4899", "06B6D4",

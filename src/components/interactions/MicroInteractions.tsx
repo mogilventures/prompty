@@ -2,7 +2,6 @@ import React, { useState, useEffect, ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-// Hover Effects
 export const ButtonLift: React.FC<{ children: ReactNode; className?: string }> = ({ 
   children, 
   className 
@@ -69,7 +68,6 @@ export const IconRotate: React.FC<{ children: ReactNode; className?: string }> =
   </motion.div>
 );
 
-// Click Feedback
 export const RippleEffect: React.FC<{ children: ReactNode; className?: string }> = ({ 
   children, 
   className 
@@ -164,7 +162,6 @@ export const ColorFlash: React.FC<{
   );
 };
 
-// Success States
 export const CheckmarkDraw: React.FC<{ isVisible: boolean; className?: string }> = ({ 
   isVisible, 
   className 
@@ -237,7 +234,6 @@ export const PointAddition: React.FC<{
   </div>
 );
 
-// Loading States
 export const SpinnerVariation: React.FC<{ 
   variant?: "dots" | "pulse" | "bounce";
   className?: string;
@@ -301,7 +297,6 @@ export const SpinnerVariation: React.FC<{
   );
 };
 
-// Attention Grabbers
 export const GentlePulse: React.FC<{ children: ReactNode; className?: string }> = ({ 
   children, 
   className 
@@ -365,7 +360,6 @@ export const GlowEffect: React.FC<{
   </motion.div>
 );
 
-// Transitions
 export const FadeVariations: React.FC<{ 
   children: ReactNode;
   variant?: "up" | "down" | "left" | "right" | "scale";

@@ -6,7 +6,6 @@ import { Circle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-// 8-bit variant using the project's retro display font
 export const menubarVariants = cva("", {
   variants: {
     font: {
