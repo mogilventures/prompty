@@ -17,7 +17,6 @@ export function useGame(roomId: string | undefined) {
   const submitPrompt = useMutation(api.game.submitPrompt);
   const submitVote = useMutation(api.game.submitVote);
   
-  // Handle prompt submission
   const handleSubmitPrompt = useCallback(async (prompt: string) => {
     if (!roomId) return;
     
@@ -40,7 +39,6 @@ export function useGame(roomId: string | undefined) {
     }
   }, [roomId, submitPrompt]);
   
-  // Handle vote submission
   const handleSubmitVote = useCallback(async (imageId: Id<"generatedImages">) => {
     if (!roomId) return;
     
@@ -63,7 +61,6 @@ export function useGame(roomId: string | undefined) {
     }
   }, [roomId, submitVote]);
   
-  // Timer countdown effect
   useEffect(() => {
     if (!gameState?.round?.phaseEndTime) {
       setTimeRemaining(0);
@@ -82,7 +79,6 @@ export function useGame(roomId: string | undefined) {
     return () => clearInterval(interval);
   }, [gameState?.round?.phaseEndTime]);
   
-  // Auto-redirect when game ends
   useEffect(() => {
     if (gameState?.room?.status === "finished" && roomId) {
       setTimeout(() => {
@@ -99,7 +95,6 @@ export function useGame(roomId: string | undefined) {
   const hasSubmittedPrompt = !!gameState?.myPrompt;
   const hasVoted = !!gameState?.myVote;
 
-  // Determine if we should show progress timer for generation phase
   const showProgressTimer = currentPhase === "generating" &&
     gameState?.round?.generationExpectedCount !== undefined;
 

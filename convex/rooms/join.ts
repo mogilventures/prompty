@@ -1,13 +1,7 @@
-/**
- * Room joining functionality
- */
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
-/**
- * Join a room by code
- */
 export const joinRoom = mutation({
   args: {
     code: v.string(),
@@ -20,7 +14,6 @@ export const joinRoom = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Get current user
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
 
@@ -28,7 +21,6 @@ export const joinRoom = mutation({
       throw new Error("Please complete onboarding first");
     }
 
-    // Find room by code (case-insensitive)
     const room = await ctx.db
       .query("rooms")
       .withIndex("by_code", (q) => q.eq("code", args.code.toUpperCase()))
@@ -38,7 +30,6 @@ export const joinRoom = mutation({
       throw new Error("Room not found");
     }
 
-    // Check room status
     if (room.status !== "waiting" && !room.settings.allowLateJoin) {
       throw new Error("Game already started");
     }
@@ -47,7 +38,6 @@ export const joinRoom = mutation({
       throw new Error("Game has ended");
     }
 
-    // Check if already in room
     const existingPlayer = await ctx.db
       .query("players")
       .withIndex("by_room_and_user", (q) =>
@@ -60,13 +50,11 @@ export const joinRoom = mutation({
         throw new Error("You have been kicked from this room");
       }
 
-      // Reconnect existing player
       await ctx.db.patch(existingPlayer._id, {
         status: "connected",
         lastSeenAt: Date.now(),
       });
     } else {
-      // Check room capacity
       const activePlayers = await ctx.db
         .query("players")
         .withIndex("by_room", (q) => q.eq("roomId", room._id))
@@ -77,7 +65,6 @@ export const joinRoom = mutation({
         throw new Error("Room is full");
       }
 
-      // Add as new player
       await ctx.db.insert("players", {
         roomId: room._id,
         userId: user._id,

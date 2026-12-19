@@ -43,7 +43,6 @@ export const DynamicIcon = forwardRef<SVGSVGElement, DynamicIconProps>(
       loadIcon();
     }, [name, Fallback]);
     
-    // Show loader while loading
     if (isLoading && showLoader) {
       return (
         <Loader2 
@@ -54,7 +53,6 @@ export const DynamicIcon = forwardRef<SVGSVGElement, DynamicIconProps>(
       );
     }
     
-    // Show placeholder if no icon could be loaded
     if (!IconComponent) {
       return (
         <div 
@@ -72,7 +70,6 @@ export const DynamicIcon = forwardRef<SVGSVGElement, DynamicIconProps>(
 
 DynamicIcon.displayName = "DynamicIcon";
 
-// Specific optimized icons for common use cases
 export const DynamicCopy = (props: Omit<DynamicIconProps, 'name'>) => (
   <DynamicIcon name="Copy" {...props} />
 );

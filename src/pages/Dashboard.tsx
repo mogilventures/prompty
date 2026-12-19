@@ -78,13 +78,11 @@ const Dashboard = () => {
   const [roomCode, setRoomCode] = useState("");
   const reduceMotion = useReducedMotion();
 
-  // SEO
   const canonical = useMemo(
     () => `${window.location.origin}/app/dashboard`,
     []
   );
 
-  // Actions - room creation handled by useCreateRoom hook
   const handleCreateRoomClick = async () => {
     const result = await handleCreateRoom("New Game Room", {
       maxPlayers: 8,
@@ -127,7 +125,6 @@ const Dashboard = () => {
     }
   };
 
-  // Use real user data or fallback to mock for stats
   const stats = user ? {
     gamesPlayed: user.gamesPlayed || 0,
     gamesWon: user.gamesWon || 0,

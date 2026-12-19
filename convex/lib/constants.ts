@@ -1,4 +1,3 @@
-// Game configuration constants
 export const GAME_CONFIG = {
   DEFAULT_MAX_PLAYERS: 8,
   DEFAULT_ROUNDS_PER_GAME: 5,
@@ -11,6 +10,5 @@ export const GAME_CONFIG = {
   POINTS_PER_VOTE: 10,
 } as const;
 
-// Room code configuration
 export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";

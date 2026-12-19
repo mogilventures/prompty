@@ -10,7 +10,6 @@ interface GameTimerProps {
   variant?: "default" | "warning" | "danger";
 }
 
-// Optimized timer without heavy animations initially
 export function GameTimer({ 
   endTime, 
   totalDuration, 
@@ -25,7 +24,6 @@ export function GameTimer({
     setMounted(true);
   }, []);
   
-  // Calculate time remaining efficiently
   const { seconds, percentage, shouldWarn } = useMemo(() => {
     if (!endTime || !mounted) return { seconds: 0, percentage: 0, shouldWarn: false };
     
@@ -80,7 +78,6 @@ export function GameTimer({
   );
 }
 
-// Lazy load enhanced timer with animations when needed
 export async function createEnhancedGameTimer() {
   const [{ motion }, { GameTimer: BaseTimer }] = await Promise.all([
     import("framer-motion"),

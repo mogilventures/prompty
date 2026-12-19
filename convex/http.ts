@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
 import { internal } from "./_generated/api";
+import { isE2ERequestAllowed } from "./lib/e2eHttpGuard";
 import { createLogger } from "./lib/logger";
 import { readPolarEnv, resolvePolarProductIdMap } from "./lib/polarCheckout";
 import {
@@ -25,31 +26,10 @@ http.route({
 });
 
 // =============================================================================
-// E2E Testing Endpoints (development only)
+// E2E Testing Endpoints (opt-in only via ENABLE_E2E_ENDPOINTS="true")
 // =============================================================================
-
-/**
- * Helper to check if request is from E2E test or localhost (for security).
- * In production, these endpoints will return 404.
- */
-function isE2ERequest(req: Request): boolean {
-  const origin = req.headers.get("origin") || "";
-  const host = req.headers.get("host") || "";
-  const e2eToken = req.headers.get("x-e2e-test") || "";
-
-  // Allow requests with E2E test marker header
-  if (e2eToken === "true") {
-    return true;
-  }
-
-  // Also allow localhost requests (for local development)
-  return (
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    host.includes("localhost") ||
-    host.includes("127.0.0.1")
-  );
-}
+// Production does not set ENABLE_E2E_ENDPOINTS, so all /e2e/* routes fail
+// closed with 404 regardless of client-supplied headers (see convex/lib/e2eHttpGuard.ts).
 
 /**
  * POST /e2e/mock-images
@@ -59,8 +39,7 @@ http.route({
   path: "/e2e/mock-images",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
-    // Guard against production use
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 
@@ -114,8 +93,7 @@ http.route({
   path: "/e2e/room-state",
   method: "GET",
   handler: httpAction(async (ctx, req) => {
-    // Guard against production use
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 
@@ -168,8 +146,7 @@ http.route({
   path: "/e2e/force-transition",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
-    // Guard against production use
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 

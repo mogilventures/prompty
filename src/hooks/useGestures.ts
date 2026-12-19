@@ -96,19 +96,16 @@ export const useGestures = (
         time: now,
       };
 
-      // Start long press timer
       longPressTimerRef.current = setTimeout(() => {
         setGestureState(prev => ({ ...prev, isLongPress: true }));
         onLongPress?.();
       }, longPressThreshold);
 
-      // Check for double tap
       if (gestureState.lastTap && now - gestureState.lastTap < doubleTapThreshold) {
         setGestureState(prev => ({ ...prev, isDoubleTap: true }));
         onDoubleTap?.();
       }
     } else if (e.touches.length === 2) {
-      // Pinch gesture start
       initialDistanceRef.current = getTouchDistance(e.touches[0], e.touches[1]);
       setGestureState(prev => ({ ...prev, isPinching: true }));
     }
@@ -121,7 +118,6 @@ export const useGestures = (
     }
 
     if (e.touches.length === 2 && gestureState.isPinching) {
-      // Handle pinch gesture
       const currentDistance = getTouchDistance(e.touches[0], e.touches[1]);
       const scale = currentDistance / initialDistanceRef.current;
       
@@ -143,9 +139,7 @@ export const useGestures = (
       const deltaY = touch.clientY - touchStartRef.current.y;
       const deltaTime = Date.now() - touchStartRef.current.time;
 
-      // Only consider quick swipes (not slow drags)
       if (deltaTime < 300) {
-        // Horizontal swipes
         if (Math.abs(deltaX) > swipeThreshold && Math.abs(deltaX) > Math.abs(deltaY)) {
           if (deltaX > 0) {
             setGestureState(prev => ({ ...prev, isSwipeRight: true }));
@@ -156,7 +150,6 @@ export const useGestures = (
           }
         }
         
-        // Vertical swipes
         else if (Math.abs(deltaY) > swipeThreshold && Math.abs(deltaY) > Math.abs(deltaX)) {
           if (deltaY > 0) {
             setGestureState(prev => ({ ...prev, isSwipeDown: true }));
@@ -177,7 +170,6 @@ export const useGestures = (
       isPinching: e.touches.length >= 2,
     }));
 
-    // Reset gesture states after a delay
     setTimeout(resetGestureState, 100);
   }, [swipeThreshold, onSwipeLeft, onSwipeRight, onSwipeUp, onSwipeDown, resetGestureState]);
 

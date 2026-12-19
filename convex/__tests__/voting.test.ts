@@ -33,7 +33,6 @@ describe("calculateVotingEligibility", () => {
     const roomId = generateId("rooms");
     const roundId = generateId("rounds");
 
-    // Single player who submitted a prompt
     const player = createPlayer({ roomId });
     const prompt = createPrompt(player._id, roundId);
 
@@ -55,11 +54,9 @@ describe("calculateVotingEligibility", () => {
 
     const eligibility = calculateVotingEligibility([player1, player2], [prompt]);
 
-    // Player1 is ineligible (only own image)
     const player1Eligibility = eligibility.find(e => e.playerId === player1._id);
     expect(player1Eligibility?.isEligible).toBe(false);
 
-    // Player2 is eligible (can vote on player1's image)
     const player2Eligibility = eligibility.find(e => e.playerId === player2._id);
     expect(player2Eligibility?.isEligible).toBe(true);
   });
@@ -95,15 +92,9 @@ describe("calculateVotingEligibility", () => {
     const player1 = createPlayer({ roomId });
     const player2 = createPlayer({ roomId });
 
-    // No prompts - everyone should be ineligible (nothing to vote on)
     const eligibility = calculateVotingEligibility([player1, player2], []);
 
-    // When no prompts exist, players didn't submit but also can't vote
-    // (no images exist) - they're technically "eligible" by the logic
-    // since they didn't submit and there's nothing to block them
     expect(eligibility).toHaveLength(2);
-    // With no prompts, hasOtherPlayersImages is false for everyone
-    // and playerSubmittedPrompt is false, so they're eligible
     expect(eligibility.every(e => e.isEligible)).toBe(true);
   });
 });
@@ -118,7 +109,6 @@ describe("haveAllEligiblePlayersVoted", () => {
 
     const eligibility = calculateVotingEligibility(players, prompts);
 
-    // Each player votes for someone else's image
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[1]._id, images[2]._id, roundId),
@@ -134,7 +124,6 @@ describe("haveAllEligiblePlayersVoted", () => {
 
     const eligibility = calculateVotingEligibility(players, prompts);
 
-    // Only one player votes
     const votes = [createVote(players[0]._id, images[1]._id, roundId)];
 
     const result = haveAllEligiblePlayersVoted(eligibility, votes);
@@ -145,7 +134,6 @@ describe("haveAllEligiblePlayersVoted", () => {
     const roomId = generateId("rooms");
     const roundId = generateId("rounds");
 
-    // Single player with only their own image
     const player = createPlayer({ roomId });
     const prompt = createPrompt(player._id, roundId);
 
@@ -171,7 +159,6 @@ describe("haveAllEligiblePlayersVoted", () => {
 
     const eligibility = calculateVotingEligibility([player1, player2, player3], prompts);
 
-    // Only connected players vote
     const votes = [
       createVote(player1._id, images[1]._id, roundId),
       createVote(player2._id, images[0]._id, roundId),
@@ -190,7 +177,6 @@ describe("validateVote", () => {
   it("returns valid for voting on another player's image", () => {
     const { players, prompts, images } = createGameScenario(2);
 
-    // Player 0 votes for player 1's image
     const result = validateVote(
       players[0]._id,
       images[1]._id,
@@ -205,7 +191,6 @@ describe("validateVote", () => {
   it("returns invalid when voting for own image", () => {
     const { players, prompts, images } = createGameScenario(2);
 
-    // Player 0 tries to vote for their own image
     const result = validateVote(
       players[0]._id,
       images[0]._id,
@@ -235,7 +220,6 @@ describe("validateVote", () => {
   it("returns invalid when prompt for image does not exist", () => {
     const { players, prompts } = createGameScenario(2);
 
-    // Create an orphan image with no matching prompt
     const orphanPromptId = generateId("prompts");
     const orphanImage = createGeneratedImage(orphanPromptId);
 
@@ -272,7 +256,6 @@ describe("shouldTriggerEarlyVotingTransition", () => {
   it("returns false when not all eligible players have voted", () => {
     const { players, prompts, images, roundId } = createGameScenario(3);
 
-    // Only 2 of 3 players vote
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[1]._id, images[2]._id, roundId),
@@ -286,7 +269,6 @@ describe("shouldTriggerEarlyVotingTransition", () => {
     const { players, prompts, images, roundId } = createGameScenario(3);
     players[2].status = "disconnected";
 
-    // Only 2 connected players vote
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[1]._id, images[2]._id, roundId),
