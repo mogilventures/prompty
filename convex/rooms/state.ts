@@ -20,6 +20,7 @@ export const getRoomState = query({
           timePerRound: v.float64(),
           isPrivate: v.boolean(),
           allowLateJoin: v.boolean(),
+          categories: v.optional(v.array(v.string())),
         }),
         currentRound: v.optional(v.float64()),
       }),

@@ -44,6 +44,7 @@ import type * as lib_gameLogic from "../lib/gameLogic.js";
 import type * as lib_logger from "../lib/logger.js";
 import type * as lib_polarCheckout from "../lib/polarCheckout.js";
 import type * as lib_polarWebhook from "../lib/polarWebhook.js";
+import type * as lib_promptPacks from "../lib/promptPacks.js";
 import type * as lib_quota from "../lib/quota.js";
 import type * as rooms_create from "../rooms/create.js";
 import type * as rooms_helpers from "../rooms/helpers.js";
@@ -94,6 +95,7 @@ declare const fullApi: ApiFromModules<{
   "lib/logger": typeof lib_logger;
   "lib/polarCheckout": typeof lib_polarCheckout;
   "lib/polarWebhook": typeof lib_polarWebhook;
+  "lib/promptPacks": typeof lib_promptPacks;
   "lib/quota": typeof lib_quota;
   "rooms/create": typeof rooms_create;
   "rooms/helpers": typeof rooms_helpers;

@@ -1,3 +1,5 @@
+import type { PromptPackCategory } from "../../../../convex/lib/promptPacks";
+
 export interface RoomSettings {
   timer: number;
   rounds: number;
@@ -7,6 +9,7 @@ export interface RoomSettings {
   profanityFilter: boolean;
   votingTime: number;
   regenerationLimit: number;
+  categories: PromptPackCategory[];
 }
 
 export interface Preset {
@@ -23,7 +26,8 @@ export const defaultSettings: RoomSettings = {
   contentFilter: true,
   profanityFilter: true,
   votingTime: 20,
-  regenerationLimit: 2
+  regenerationLimit: 2,
+  categories: [],
 };
 
 export const presets: Preset[] = [
@@ -38,7 +42,8 @@ export const presets: Preset[] = [
       contentFilter: true,
       profanityFilter: true,
       votingTime: 15,
-      regenerationLimit: 1
+      regenerationLimit: 1,
+      categories: [],
     }
   },
   {
@@ -52,7 +57,8 @@ export const presets: Preset[] = [
       contentFilter: true,
       profanityFilter: true,
       votingTime: 20,
-      regenerationLimit: 2
+      regenerationLimit: 2,
+      categories: [],
     }
   },
   {
@@ -66,7 +72,8 @@ export const presets: Preset[] = [
       contentFilter: false,
       profanityFilter: false,
       votingTime: 30,
-      regenerationLimit: 3
+      regenerationLimit: 3,
+      categories: [],
     }
   }
 ];

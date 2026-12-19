@@ -1,17 +1,20 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles, ArrowUp, ArrowDown, Minus } from "lucide-react";
+import { Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles, ArrowUp, ArrowDown, ImageDown, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
-import ImageGallery, { ImageData } from "@/components/game/ImageGallery";
 import { 
   GentlePulse, 
   PointAddition, 
   GlowEffect,
   CardShadow 
 } from "@/components/interactions/MicroInteractions";
-
-import { Id } from "../../../../convex/_generated/dataModel";
+import {
+  canNativeShareFiles,
+  downloadWinnerCard,
+  shareWinnerCard,
+} from "@/lib/recapCard";
 
 interface ResultsPhaseProps {
   roomId: string;
@@ -42,6 +45,7 @@ interface ResultsPhaseProps {
       voteCount: number;
       isWinner: boolean;
       isOwn: boolean;
+      authorName?: string;
     }>;
     myPrompt?: string;
     myVote?: string;
@@ -113,10 +117,12 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
   const [showConfetti, setShowConfetti] = useState(true);
   const [winnerMessage] = useState(WINNER_MESSAGES[Math.floor(Math.random() * WINNER_MESSAGES.length)]);
   const [showScoreAnimations, setShowScoreAnimations] = useState(false);
+  const [isExportingCard, setIsExportingCard] = useState(false);
   
   const maxVotes = Math.max(...images.map(img => img.voteCount), 0);
   const winningImages = images.filter(img => img.voteCount > 0 && img.voteCount === maxVotes);
   const primaryWinner = winningImages[0]; // Show the first winner in UI
+  const canShareRecapCard = canNativeShareFiles();
   
   const [previousScores] = useState<{ [key: string]: number }>(() => {
     const prev: { [key: string]: number } = {};
@@ -178,6 +184,50 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
   };
 
   const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
+
+  const buildWinnerCardInput = () => {
+    if (!primaryWinner) return null;
+    const winnerName =
+      winningImages.length > 1
+        ? `${winningImages.length}-Way Tie`
+        : primaryWinner.authorName ?? "Round Winner";
+
+    return {
+      roundNumber: gameState.room.currentRound ?? 1,
+      question: currentQuestion,
+      promptText: primaryWinner.promptText,
+      winnerName,
+      voteCount: primaryWinner.voteCount,
+      imageUrl: primaryWinner.imageUrl,
+      isTie: winningImages.length > 1,
+      tiedCount: winningImages.length,
+    };
+  };
+
+  const handleSaveOrShareWinnerCard = async (mode: "share" | "download") => {
+    const input = buildWinnerCardInput();
+    if (!input || isExportingCard) return;
+
+    setIsExportingCard(true);
+    try {
+      if (mode === "share") {
+        const result = await shareWinnerCard(input);
+        if (result === "shared") {
+          toast.success("Winner card shared!");
+        } else if (result === "downloaded") {
+          toast.success("1080×1080 Winner Card saved!");
+        }
+      } else {
+        await downloadWinnerCard(input);
+        toast.success("1080×1080 Winner Card saved!");
+      }
+    } catch (error) {
+      console.error("Failed to create winner card:", error);
+      toast.error("Could not generate Winner Card");
+    } finally {
+      setIsExportingCard(false);
+    }
+  };
 
   return (
     <div className="space-y-8 relative" data-testid="results-phase">
@@ -262,6 +312,7 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
                         <img
                           src={primaryWinner.imageUrl}
                           alt="Winning submission"
+                          crossOrigin="anonymous"
                           className="w-full h-full object-cover"
                         />
                         
@@ -306,13 +357,49 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
 
                 <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
                   <Button
+                    onClick={() =>
+                      handleSaveOrShareWinnerCard(canShareRecapCard ? "share" : "download")
+                    }
+                    variant="default"
+                    size="sm"
+                    disabled={isExportingCard}
+                    className="flex items-center gap-2 border-primary bg-primary text-primary-foreground"
+                    data-testid="save-share-winner-card"
+                  >
+                    {isExportingCard ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : canShareRecapCard ? (
+                      <Share2 className="w-4 h-4" />
+                    ) : (
+                      <ImageDown className="w-4 h-4" />
+                    )}
+                    {isExportingCard
+                      ? "Rendering Card..."
+                      : canShareRecapCard
+                        ? "Share Winner Card"
+                        : "Save Winner Card"}
+                  </Button>
+                  {canShareRecapCard && (
+                    <Button
+                      onClick={() => handleSaveOrShareWinnerCard("download")}
+                      variant="outline"
+                      size="sm"
+                      disabled={isExportingCard}
+                      className="flex items-center gap-2"
+                      data-testid="download-winner-card"
+                    >
+                      <ImageDown className="w-4 h-4" />
+                      Save PNG
+                    </Button>
+                  )}
+                  <Button
                     onClick={() => handleDownload(primaryWinner.imageUrl)}
                     variant="outline"
                     size="sm"
                     className="flex items-center gap-2"
                   >
                     <Download className="w-4 h-4" />
-                    Download
+                    Raw Image
                   </Button>
                   <Button
                     onClick={() => handleShare('twitter')}

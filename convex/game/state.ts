@@ -1,8 +1,15 @@
+/**
+ * Game State Module
+ * Handles game state queries for the frontend.
+ */
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
+/**
+ * Get current game state for frontend rendering
+ */
 export const getGameState = query({
   args: {
     roomId: v.id("rooms"),
@@ -40,6 +47,7 @@ export const getGameState = query({
           promptId: v.id("prompts"),
           imageUrl: v.string(),
           promptText: v.string(),
+          authorName: v.optional(v.string()),
           voteCount: v.float64(),
           isWinner: v.boolean(),
           isOwn: v.boolean(),
@@ -65,6 +73,7 @@ export const getGameState = query({
           .unique()
       : null;
 
+    // Get current round
     let round:
       | {
           _id: Id<"rounds">;
@@ -98,6 +107,7 @@ export const getGameState = query({
       }
     }
 
+    // Get players with submission/voting status
     const players = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
@@ -136,11 +146,13 @@ export const getGameState = query({
       })
     );
 
+    // Get images with vote counts for current round
     let images: Array<{
       _id: Id<"generatedImages">;
       promptId: Id<"prompts">;
       imageUrl: string;
       promptText: string;
+      authorName?: string;
       voteCount: number;
       isWinner: boolean;
       isOwn: boolean;
@@ -157,6 +169,11 @@ export const getGameState = query({
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
         .collect();
 
+      const playerNameById = new Map(
+        playersWithInfo.map((p) => [p._id, p.displayName] as const)
+      );
+
+      // Count votes per image
       const voteCounts = new Map<string, number>();
       for (const vote of votes) {
         voteCounts.set(vote.imageId, (voteCounts.get(vote.imageId) || 0) + 1);
@@ -171,11 +188,18 @@ export const getGameState = query({
             .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
             .collect();
 
+          // Reveal author only in results so voting stays anonymous.
+          const authorName =
+            round.status === "results"
+              ? (playerNameById.get(prompt.playerId) ?? "Unknown")
+              : undefined;
+
           return generatedImages.map((img) => ({
             _id: img._id,
             promptId: prompt._id,
             imageUrl: img.imageUrl,
             promptText: prompt.text,
+            ...(authorName !== undefined ? { authorName } : {}),
             voteCount: voteCounts.get(img._id) || 0,
             isWinner:
               round.status === "results" &&
@@ -187,6 +211,7 @@ export const getGameState = query({
       ).then((results) => results.flat());
     }
 
+    // Get current player's prompt and vote
     const myPrompt =
       round && currentPlayer
         ? await ctx.db

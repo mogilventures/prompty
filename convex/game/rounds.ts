@@ -2,6 +2,7 @@ import { internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { GAME_CONFIG } from "../lib/constants";
+import { filterCardsByCategories } from "../lib/promptPacks";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.rounds;
@@ -22,24 +23,27 @@ export const startNextRound = internalMutation({
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .collect();
 
-    const usedCardIds = previousRounds.map((r) => r.questionCardId);
+    const usedCardIds = new Set(previousRounds.map((r) => r.questionCardId));
 
     const allActiveCards = await ctx.db
       .query("questionCards")
       .withIndex("by_active", (q) => q.eq("isActive", true))
       .collect();
 
-    const availableCards = allActiveCards.filter((card) => !usedCardIds.includes(card._id));
+    const packCards = filterCardsByCategories(
+      allActiveCards,
+      room.settings.categories
+    );
+    const unusedPackCards = packCards.filter(
+      (card) => !usedCardIds.has(card._id)
+    );
 
     let questionCard =
-      availableCards.length > 0
-        ? availableCards[Math.floor(Math.random() * availableCards.length)]
-        : (
-            await ctx.db
-              .query("questionCards")
-              .withIndex("by_active", (q) => q.eq("isActive", true))
-              .collect()
-          )[0];
+      unusedPackCards.length > 0
+        ? unusedPackCards[Math.floor(Math.random() * unusedPackCards.length)]
+        : packCards.length > 0
+          ? packCards[Math.floor(Math.random() * packCards.length)]
+          : undefined;
 
     if (!questionCard) {
       log.warn("no_question_cards_available", { roomId: args.roomId });
@@ -54,7 +58,14 @@ export const startNextRound = internalMutation({
         throw new Error("Failed to seed question cards for next round");
       }
 
-      questionCard = fallbackCards[Math.floor(Math.random() * fallbackCards.length)];
+      const eligibleFallbackCards = filterCardsByCategories(
+        fallbackCards,
+        room.settings.categories
+      );
+      questionCard =
+        eligibleFallbackCards[
+          Math.floor(Math.random() * eligibleFallbackCards.length)
+        ];
     }
 
     const roundId = await ctx.db.insert("rounds", {

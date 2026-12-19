@@ -50,6 +50,7 @@ export function useRoom(roomId: string | undefined) {
     roundsPerGame?: number;
     timePerRound?: number;
     isPrivate?: boolean;
+    categories?: string[];
   }) => {
     if (!roomId) return;
     
@@ -132,6 +133,7 @@ export function useCreateRoom() {
       roundsPerGame?: number;
       timePerRound?: number;
       isPrivate?: boolean;
+      categories?: string[];
     }
   ) => {
     try {
