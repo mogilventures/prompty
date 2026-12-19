@@ -7,9 +7,6 @@ import { generateImagesWithGoogleRateLimit } from "./google";
 import { generateImagesWithOpenAIRateLimit } from "./openai";
 import { sanitizePrompt } from "./lib";
 
-/**
- * Main image generation orchestrator that handles fallback between Google Gemini and OpenAI
- */
 export const generateDecoratedImages = internalAction({
   args: {
     roundId: v.id("rounds"),
@@ -28,14 +25,12 @@ export const generateDecoratedImages = internalAction({
     console.log(`[generateDecoratedImages] Starting for round ${roundId} with model ${model}`);
 
     try {
-      // Get round and question data
       const round = await ctx.runQuery(internal.game.getRoundData, { roundId });
       if (!round) {
         console.log(`[generateDecoratedImages] Round ${roundId} not found`);
         return null;
       }
 
-      // Get all prompts for this round
       const prompts = await ctx.runQuery(internal.game.getPromptsForRound, { roundId });
       if (prompts.length === 0) {
         console.log(`[generateDecoratedImages] No prompts found for round ${roundId}`);
@@ -44,13 +39,11 @@ export const generateDecoratedImages = internalAction({
 
       console.log(`[generateDecoratedImages] Processing ${prompts.length} prompts`);
 
-      // Prepare prompts for generation
       const promptsToGenerate = prompts.map((p: { _id: Id<"prompts">; text: string }) => ({
         id: p._id,
         text: sanitizePrompt(p.text),
       }));
 
-      // Choose generation strategy based on model
       let results: Map<string, { url?: string; storageId?: Id<"_storage">; error?: string; metadata?: Record<string, unknown> }>;
       
       try {
@@ -83,7 +76,6 @@ export const generateDecoratedImages = internalAction({
       } catch (primaryError) {
         console.error(`[generateDecoratedImages] Primary model ${model} failed:`, primaryError);
         
-        // Fallback strategy
         if (model.startsWith("google/")) {
           console.log(`[generateDecoratedImages] Falling back to OpenAI DALL-E 3`);
           results = await generateImagesWithOpenAIRateLimit(
@@ -102,7 +94,6 @@ export const generateDecoratedImages = internalAction({
         }
       }
 
-      // Store results in database
       let successCount = 0;
       let errorCount = 0;
 
@@ -139,10 +130,8 @@ export const generateDecoratedImages = internalAction({
         `[generateDecoratedImages] Completed: ${successCount} successful, ${errorCount} errors out of ${prompts.length} total`
       );
 
-      // Clean up previous images if requested
       if (shouldDeletePreviousDecorated) {
         console.log(`[generateDecoratedImages] Cleaning up previous images (not implemented yet)`);
-        // TODO: Implement cleanup logic if needed
       }
 
       return null;
@@ -150,7 +139,6 @@ export const generateDecoratedImages = internalAction({
     } catch (error) {
       console.error(`[generateDecoratedImages] Fatal error processing round ${roundId}:`, error);
       
-      // Store errors for all prompts
       const prompts = await ctx.runQuery(internal.game.getPromptsForRound, { roundId });
       for (const prompt of prompts) {
         try {
@@ -168,9 +156,6 @@ export const generateDecoratedImages = internalAction({
   },
 });
 
-/**
- * Test function for checking generation capabilities
- */
 export const testGeneration = internalAction({
   args: {
     prompt: v.string(),
@@ -240,9 +225,6 @@ export const testGeneration = internalAction({
   },
 });
 
-/**
- * Get available generation models and their status
- */
 export const getGenerationStatus = internalAction({
   args: {},
   returns: v.object({
@@ -273,7 +255,6 @@ export const getGenerationStatus = internalAction({
     const modelStatus = await Promise.all(
       models.map(async (model) => {
         try {
-          // Check if API keys are available
           if (model.id.startsWith("google/")) {
             const hasKey = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_GENAI_API_KEY);
             return {

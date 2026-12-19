@@ -9,7 +9,6 @@ import { CompletionStep } from "./steps/CompletionStep";
 import { useAuth } from "@/hooks/useAuth";
 import { AlertTriangle } from "lucide-react";
 
-// Avatar data interface
 interface AvatarData {
   id: string;
   name: string;
@@ -17,7 +16,6 @@ interface AvatarData {
   color: string;
 }
 
-// Onboarding step data interfaces
 interface UsernameStepData {
   username: string;
 }
@@ -31,14 +29,12 @@ interface AvatarStepData {
   avatarData: AvatarData | null;
 }
 
-// Complete onboarding data structure
 interface OnboardingData {
   username?: UsernameStepData;
   display?: DisplayNameStepData;
   avatar?: AvatarStepData;
 }
 
-// Union type for step-specific data
 type StepData = UsernameStepData | DisplayNameStepData | AvatarStepData | undefined;
 
 interface OnboardingStep {
@@ -111,7 +107,6 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
   const currentStep = steps[currentStepIndex];
   const progress = ((currentStepIndex + 1) / steps.length) * 100;
 
-  // Reset state when dialog opens/closes
   useEffect(() => {
     if (open) {
       setCurrentStepIndex(0);
@@ -133,7 +128,6 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
     if (currentStepIndex < steps.length - 1) {
       setCurrentStepIndex(prev => prev + 1);
     } else {
-      // Onboarding complete
       onComplete?.();
     }
   };

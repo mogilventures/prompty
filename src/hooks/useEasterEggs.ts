@@ -16,7 +16,6 @@ export const useEasterEggs = () => {
   }, []);
 
   const playSecretSound = useCallback(() => {
-    // Mock sound effect - in real app would play actual audio
     console.log('🎵 Secret sound effect!');
   }, []);
 

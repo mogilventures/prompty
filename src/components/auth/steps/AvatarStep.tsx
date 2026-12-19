@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/8bit/button";
 import { OnboardingStepProps } from "../OnboardingWizard";
 
-// Default avatar options (could be expanded to use actual file storage)
 const defaultAvatars = [
   { id: "pixel-1", name: "Hero", emoji: "🦸", color: "bg-blue-100" },
   { id: "pixel-2", name: "Artist", emoji: "🎨", color: "bg-purple-100" },

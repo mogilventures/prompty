@@ -34,13 +34,11 @@ const SwipeableImageCarousel: React.FC<SwipeableImageCarouselProps> = ({
     const velocityThreshold = 500;
 
     if (offset.x > swipeThreshold || velocity.x > velocityThreshold) {
-      // Swipe right - previous image
       if (currentIndex > 0) {
         setCurrentIndex(currentIndex - 1);
         setDragDirection("right");
       }
     } else if (offset.x < -swipeThreshold || velocity.x < -velocityThreshold) {
-      // Swipe left - next image
       if (currentIndex < images.length - 1) {
         setCurrentIndex(currentIndex + 1);
         setDragDirection("left");
@@ -55,10 +53,8 @@ const SwipeableImageCarousel: React.FC<SwipeableImageCarouselProps> = ({
     const timeDiff = now - lastTap;
     
     if (timeDiff < 300) {
-      // Double tap - zoom
       setIsZoomed(!isZoomed);
     } else {
-      // Single tap
       onImageTap?.(index);
     }
     
