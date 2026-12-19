@@ -1,11 +1,6 @@
 "use node";
 import sharp from "sharp";
 
-/**
- * Resize and convert an image buffer to webp format, max 2048x2048.
- * @param inputBuffer - The input image buffer (PNG, JPEG, etc)
- * @returns Promise<Buffer> - The processed webp image buffer
- */
 export async function resizeAndConvertToWebp(
   inputBuffer: Buffer
 ): Promise<Buffer> {
@@ -15,11 +10,6 @@ export async function resizeAndConvertToWebp(
     .toBuffer();
 }
 
-/**
- * Convert base64 string to Uint8Array
- * @param base64 - Base64 encoded string
- * @returns Uint8Array - The decoded bytes
- */
 export function base64ToUint8Array(base64: string): Uint8Array {
   const binaryString = globalThis.atob(base64);
   const len = binaryString.length;
@@ -28,14 +18,7 @@ export function base64ToUint8Array(base64: string): Uint8Array {
   return bytes;
 }
 
-/**
- * Generate a simple gradient placeholder image as base64 data URL
- * @param width - Width of the placeholder
- * @param height - Height of the placeholder
- * @returns Base64 data URL of the gradient placeholder
- */
 export function generateGradientPlaceholder(width = 512, height = 512): string {
-  // Create a simple gradient using sharp
   const svg = `
     <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -48,29 +31,19 @@ export function generateGradientPlaceholder(width = 512, height = 512): string {
     </svg>
   `;
   
-  // Convert SVG to base64
   const base64 = Buffer.from(svg).toString('base64');
   return `data:image/svg+xml;base64,${base64}`;
 }
 
-/**
- * Create a base image from text prompt using Canvas-like SVG generation
- * @param prompt - Text prompt to visualize
- * @param width - Image width
- * @param height - Image height
- * @returns Buffer - SVG image buffer
- */
 export async function createBaseImageFromPrompt(
   prompt: string, 
   width = 512, 
   height = 512
 ): Promise<Buffer> {
-  // Create a colorful background based on prompt hash
   const hash = simpleHash(prompt);
   const color1 = `hsl(${(hash % 360)}, 70%, 60%)`;
   const color2 = `hsl(${((hash * 7) % 360)}, 70%, 40%)`;
   
-  // Truncate prompt for display
   const displayText = prompt.length > 50 ? prompt.substring(0, 47) + "..." : prompt;
   
   const svg = `
@@ -102,15 +75,11 @@ export async function createBaseImageFromPrompt(
     </svg>
   `;
   
-  // Convert SVG to PNG using sharp
   return await sharp(Buffer.from(svg))
     .png()
     .toBuffer();
 }
 
-/**
- * Simple hash function for generating consistent colors from text
- */
 function simpleHash(str: string): number {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
@@ -121,9 +90,6 @@ function simpleHash(str: string): number {
   return Math.abs(hash);
 }
 
-/**
- * Escape HTML entities for SVG text content
- */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -133,11 +99,7 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/**
- * Validate and sanitize prompts for AI generation
- */
 export function sanitizePrompt(prompt: string): string {
-  // Remove potentially problematic content
   const sanitized = prompt
     .replace(/[<>]/g, '') // Remove HTML-like tags
     .trim()
@@ -146,9 +108,6 @@ export function sanitizePrompt(prompt: string): string {
   return sanitized;
 }
 
-/**
- * Create enhanced prompt with quality modifiers and style
- */
 export function createEnhancedPrompt(questionText: string, userPrompt: string): string {
   const style = getRandomStyle();
   const quality = getQualityModifiers();

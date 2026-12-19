@@ -3,7 +3,6 @@ import { Input } from "@/components/ui/8bit/input";
 import { Button } from "@/components/ui/8bit/button";
 import { LogIn, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useAuthActions } from "@convex-dev/auth/react";
 import { useAuth } from "@/hooks/useAuth";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -21,12 +20,10 @@ export const JoinRoomForm = () => {
   const [isJoining, setIsJoining] = useState(false);
   const [showNameModal, setShowNameModal] = useState(false);
   const { user, isAuthenticated, isLoading } = useAuth();
-  const { signIn } = useAuthActions();
   const navigate = useNavigate();
   const { toast } = useToast();
   const updateUsername = useMutation(api.users.updateUsername);
   const joinRoom = useMutation(api.rooms.join.joinRoom);
-  const [isSigningIn, setIsSigningIn] = useState(false);
 
   const navigateToRoom = useCallback((roomId: string) => {
     navigate(`/room/${roomId}`);
@@ -56,7 +53,7 @@ export const JoinRoomForm = () => {
     if (backendError.includes("Not authenticated")) {
       return "Authentication required. Please try again.";
     }
-    if (backendError.includes("complete onboarding")) {
+    if (backendError.includes("complete onboarding") || backendError.includes("set a nickname")) {
       return "Please complete your profile setup first.";
     }
     // Generic fallback
@@ -66,70 +63,62 @@ export const JoinRoomForm = () => {
   const handleJoin = useCallback(async () => {
     // Reset error state
     setError(null);
-    
+
+    const normalizedCode = code.toUpperCase();
+
     // Validate room code format
-    if (!ROOM_CODE_REGEX.test(code)) {
+    if (!ROOM_CODE_REGEX.test(normalizedCode)) {
       setError(`Please enter a valid ${ROOM_CODE_LENGTH}-character room code`);
       return;
     }
-    
+
+    // Send unauthenticated players (or guests without a nickname) straight to
+    // the frictionless guest join page instead of the email login wall.
+    if (!isAuthenticated || (user?.isAnonymous && (!user.onboardingCompleted || !user.displayName))) {
+      navigate(`/join/${normalizedCode}`);
+      return;
+    }
+
+    // Authenticated host without a username still completes username setup
+    if (user && !user.isAnonymous && !user.username) {
+      setShowNameModal(true);
+      return;
+    }
+
     setIsJoining(true);
-    
+
     try {
-      // If not authenticated, redirect to login
-      if (!isAuthenticated) {
-        navigate("/login");
-        return;
+      const result = await joinRoom({ code: normalizedCode });
+      if (result.success && result.roomId) {
+        navigateToRoom(result.roomId);
       }
-      
-      // Check if user has a username, if not show dialog
-      if (isAuthenticated && user && !user.username) {
-        setShowNameModal(true);
-        setIsJoining(false);
-        return;
-      }
-      
-      // Try to join the room using the backend
-      if (isAuthenticated && user?.username) {
-        try {
-          const result = await joinRoom({ code: code.toUpperCase() });
-          if (result.success && result.roomId) {
-            navigateToRoom(result.roomId);
-          }
-        } catch (joinError: unknown) {
-          // Handle specific error cases from backend
-          const errorMessage = joinError instanceof Error 
-            ? joinError.message 
-            : DEFAULT_ERROR_MESSAGE;
-          setError(getErrorMessage(errorMessage));
-        }
-      }
+    } catch (joinError: unknown) {
+      const errorMessage =
+        joinError instanceof Error ? joinError.message : DEFAULT_ERROR_MESSAGE;
+      setError(getErrorMessage(errorMessage));
     } finally {
       setIsJoining(false);
     }
-  }, [code, isAuthenticated, isSigningIn, signIn, user, navigate, navigateToRoom, joinRoom, getErrorMessage]);
+  }, [code, isAuthenticated, user, navigate, navigateToRoom, joinRoom, getErrorMessage]);
 
   const handleNameSubmit = useCallback(
     async (name: string) => {
       try {
         await updateUsername({ username: name });
         setShowNameModal(false);
-        
-        // Now try to join the room with the updated username
+
         try {
           const result = await joinRoom({ code: code.toUpperCase() });
           if (result.success && result.roomId) {
             navigateToRoom(result.roomId);
           }
         } catch (joinError: unknown) {
-          const errorMessage = joinError instanceof Error 
-            ? joinError.message 
-            : DEFAULT_ERROR_MESSAGE;
+          const errorMessage =
+            joinError instanceof Error ? joinError.message : DEFAULT_ERROR_MESSAGE;
           setError(getErrorMessage(errorMessage));
         }
-      } catch (error) {
-        console.error("Failed to update username:", error);
-        // Dialog will show the error and remain open
+      } catch (err) {
+        console.error("Failed to update username:", err);
       }
     },
     [code, updateUsername, navigateToRoom, joinRoom, getErrorMessage]
@@ -139,7 +128,7 @@ export const JoinRoomForm = () => {
     setShowNameModal(false);
   }, []);
 
-  const isFormDisabled = isLoading || isSigningIn || isJoining;
+  const isFormDisabled = isLoading || isJoining;
   const shouldShowError = error && code.length === ROOM_CODE_LENGTH;
 
   return (
@@ -162,7 +151,7 @@ export const JoinRoomForm = () => {
             onChange={(e) => {
               const next = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, ROOM_CODE_LENGTH);
               setCode(next);
-              if (error) setError(null); // Clear error when user starts typing
+              if (error) setError(null);
             }}
             className={`flex-1 min-w-0 px-3 h-11 text-center tracking-[0.1em] uppercase ${
               shouldShowError ? "border-destructive focus:border-destructive" : ""
@@ -184,12 +173,12 @@ export const JoinRoomForm = () => {
             ) : (
               <>
                 <LogIn />
-                {isLoading || isSigningIn ? "Loading..." : "Join"}
+                {isLoading ? "Loading..." : "Join"}
               </>
             )}
           </Button>
         </div>
-        
+
         {/* Error message display */}
         {shouldShowError && (
           <div
@@ -200,7 +189,7 @@ export const JoinRoomForm = () => {
             {error}
           </div>
         )}
-        
+
         {/* Help text */}
         <div className="text-sm text-muted-foreground text-center px-2">
           Enter a {ROOM_CODE_LENGTH}-character room code to join an existing game

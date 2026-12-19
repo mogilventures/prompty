@@ -49,6 +49,7 @@ export const getGameState = query({
           promptId: v.id("prompts"),
           imageUrl: v.string(),
           promptText: v.string(),
+          authorName: v.optional(v.string()),
           voteCount: v.float64(),
           isWinner: v.boolean(),
           isOwn: v.boolean(),
@@ -155,6 +156,7 @@ export const getGameState = query({
       promptId: Id<"prompts">;
       imageUrl: string;
       promptText: string;
+      authorName?: string;
       voteCount: number;
       isWinner: boolean;
       isOwn: boolean;
@@ -171,6 +173,10 @@ export const getGameState = query({
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
         .collect();
 
+      const playerNameById = new Map(
+        playersWithInfo.map((p) => [p._id, p.displayName] as const)
+      );
+
       // Count votes per image
       const voteCounts = new Map<string, number>();
       for (const vote of votes) {
@@ -186,11 +192,18 @@ export const getGameState = query({
             .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
             .collect();
 
+          // Reveal author only in results so voting stays anonymous.
+          const authorName =
+            round.status === "results"
+              ? (playerNameById.get(prompt.playerId) ?? "Unknown")
+              : undefined;
+
           return generatedImages.map((img) => ({
             _id: img._id,
             promptId: prompt._id,
             imageUrl: img.imageUrl,
             promptText: prompt.text,
+            ...(authorName !== undefined ? { authorName } : {}),
             voteCount: voteCounts.get(img._id) || 0,
             isWinner:
               round.status === "results" &&

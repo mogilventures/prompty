@@ -16,6 +16,7 @@ import {
   SettingsPresets,
   AdvancedSettings,
   SavePresetDialog,
+  PromptPackPicker,
   RoomSettings as RoomSettingsType,
   Preset,
   defaultSettings,
@@ -104,6 +105,13 @@ export default function RoomSettings({
             <SettingsPresets
               onApplyPreset={applyPreset}
               savedPresets={savedPresets}
+              disabled={isGameStarted}
+            />
+
+            {/* Prompt Packs */}
+            <PromptPackPicker
+              value={settings.categories}
+              onChange={(categories) => updateSetting('categories', categories)}
               disabled={isGameStarted}
             />
 

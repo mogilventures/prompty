@@ -7,10 +7,10 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Label } from "../ui/label";
-import { Input } from "../ui/input";
 import { Button } from "../ui/8bit/button";
 import { Switch } from "../ui/switch";
 import { Slider } from "../ui/8bit/slider";
+import { PromptPackPicker } from "./settings/PromptPackPicker";
 
 interface RoomSettingsDialogProps {
   roomId: Id<"rooms">;
@@ -19,6 +19,7 @@ interface RoomSettingsDialogProps {
     roundsPerGame: number;
     timePerRound: number;
     isPrivate: boolean;
+    categories?: string[];
   };
   onClose: () => void;
   onSave: (settings: {
@@ -26,6 +27,7 @@ interface RoomSettingsDialogProps {
     roundsPerGame?: number;
     timePerRound?: number;
     isPrivate?: boolean;
+    categories?: string[];
   }) => Promise<void>;
 }
 
@@ -34,7 +36,10 @@ export function RoomSettingsDialog({
   onClose, 
   onSave 
 }: RoomSettingsDialogProps) {
-  const [settings, setSettings] = useState(currentSettings);
+  const [settings, setSettings] = useState({
+    ...currentSettings,
+    categories: currentSettings.categories ?? [],
+  });
   const [saving, setSaving] = useState(false);
   
   const handleSave = async () => {
@@ -51,7 +56,7 @@ export function RoomSettingsDialog({
   
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Room Settings</DialogTitle>
         </DialogHeader>
@@ -114,6 +119,18 @@ export function RoomSettingsDialog({
             </div>
           </div>
           
+          {/* Prompt Packs */}
+          <PromptPackPicker
+            value={settings.categories}
+            onChange={(categories) =>
+              setSettings({
+                ...settings,
+                categories,
+              })
+            }
+            disabled={saving}
+          />
+
           {/* Private Room */}
           <div className="flex items-center justify-between">
             <Label htmlFor="isPrivate">Private Room</Label>

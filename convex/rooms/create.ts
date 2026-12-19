@@ -5,6 +5,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { GAME_CONFIG } from "../lib/constants";
+import { assertValidPromptPackCategories } from "../lib/promptPacks";
 import { generateRoomCode } from "./helpers";
 
 /**
@@ -18,6 +19,7 @@ export const createRoom = mutation({
       roundsPerGame: v.optional(v.float64()),
       timePerRound: v.optional(v.float64()),
       isPrivate: v.optional(v.boolean()),
+      categories: v.optional(v.array(v.string())),
     })),
   },
   returns: v.object({
@@ -31,6 +33,10 @@ export const createRoom = mutation({
     // Get current user
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
+
+    if (user.isAnonymous) {
+      throw new Error("Please sign in with email to host a room.");
+    }
 
     if (!user.onboardingCompleted) {
       throw new Error("Please complete onboarding first");
@@ -53,6 +59,11 @@ export const createRoom = mutation({
       throw new Error("Could not generate unique room code");
     }
 
+    const validatedCategories =
+      args.settings?.categories !== undefined
+        ? assertValidPromptPackCategories(args.settings.categories)
+        : undefined;
+
     // Create room with settings
     const roomId = await ctx.db.insert("rooms", {
       code,
@@ -65,6 +76,7 @@ export const createRoom = mutation({
         timePerRound: args.settings?.timePerRound ?? GAME_CONFIG.DEFAULT_TIME_PER_ROUND,
         isPrivate: args.settings?.isPrivate ?? false,
         allowLateJoin: true,
+        ...(validatedCategories !== undefined ? { categories: validatedCategories } : {}),
       },
       createdAt: Date.now(),
     });

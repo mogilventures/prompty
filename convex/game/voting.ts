@@ -1,7 +1,3 @@
-/**
- * Game Voting Module
- * Handles vote submission and tracking.
- */
 import { mutation, internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -14,9 +10,6 @@ import {
 
 const log = gameLog.voting;
 
-/**
- * Submit a vote
- */
 export const submitVote = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -36,7 +29,6 @@ export const submitVote = mutation({
       throw new Error("User not found");
     }
 
-    // Get player
     const player = await ctx.db
       .query("players")
       .withIndex("by_room_and_user", (q) =>
@@ -47,7 +39,6 @@ export const submitVote = mutation({
       throw new Error("Player not in room");
     }
 
-    // Get current round
     const room = await ctx.db.get(args.roomId);
     if (!room || !room.currentRound) {
       throw new Error("No active round");
@@ -67,7 +58,6 @@ export const submitVote = mutation({
       throw new Error(`Not in voting phase (current phase: ${round?.status || "unknown"})`);
     }
 
-    // Verify image belongs to this round
     const image = await ctx.db.get(args.imageId);
     if (!image) {
       throw new Error("Image not found");
@@ -78,14 +68,12 @@ export const submitVote = mutation({
       throw new Error("Invalid image for this round");
     }
 
-    // Can't vote for own image
     if (prompt.playerId === player._id) {
       throw new Error("Cannot vote for your own image");
     }
 
     log.debug("vote_validated", { playerId: player._id, imageId: args.imageId });
 
-    // Check if already voted
     const existingVote = await ctx.db
       .query("votes")
       .withIndex("by_round_and_voter", (q) =>
@@ -94,14 +82,12 @@ export const submitVote = mutation({
       .unique();
 
     if (existingVote) {
-      // Update vote
       await ctx.db.patch(existingVote._id, {
         imageId: args.imageId,
         submittedAt: Date.now(),
       });
       log.info("vote_updated", { voteId: existingVote._id, playerId: player._id });
     } else {
-      // Create new vote
       const voteId = await ctx.db.insert("votes", {
         roundId: round._id,
         voterId: player._id,
@@ -111,7 +97,6 @@ export const submitVote = mutation({
       log.info("vote_created", { voteId, playerId: player._id });
     }
 
-    // Check if all players have voted and trigger early transition if so
     await ctx.scheduler.runAfter(0, internal.game.checkAllPlayersVoted, {
       roundId: round._id,
     });
@@ -121,9 +106,6 @@ export const submitVote = mutation({
   },
 });
 
-/**
- * Check if all connected players have voted and trigger early transition
- */
 export const checkAllPlayersVoted = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -138,7 +120,6 @@ export const checkAllPlayersVoted = internalMutation({
       return null;
     }
 
-    // Get all connected players in the room
     const connectedPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", round.roomId))
@@ -150,13 +131,11 @@ export const checkAllPlayersVoted = internalMutation({
       return null;
     }
 
-    // Get all prompts for this round to determine voting eligibility
     const prompts = await ctx.db
       .query("prompts")
       .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
       .collect();
 
-    // Get all images generated for this round
     const images = await Promise.all(
       prompts.map(async (prompt) => {
         const imgs = await ctx.db
@@ -167,20 +146,17 @@ export const checkAllPlayersVoted = internalMutation({
       })
     );
 
-    // Check if there are any images to vote on
     const totalImages = images.reduce((sum, item) => sum + item.images.length, 0);
     if (totalImages === 0) {
       log.warn("no_images_to_vote", { roundId: args.roundId });
       return null;
     }
 
-    // Get all votes submitted for this round
     const submittedVotes = await ctx.db
       .query("votes")
       .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
       .collect();
 
-    // Use extracted pure functions for eligibility calculation
     const eligibility = calculateVotingEligibility(connectedPlayers, prompts);
     const eligibleVoters = eligibility.filter((e) => e.isEligible).length;
     const allEligibleVoted = haveAllEligiblePlayersVoted(eligibility, submittedVotes);
@@ -199,7 +175,6 @@ export const checkAllPlayersVoted = internalMutation({
         eligibleVoters,
       });
 
-      // Cancel the scheduled transition if it exists
       if (round.scheduledTransitionId) {
         try {
           await ctx.scheduler.cancel(round.scheduledTransitionId);
@@ -209,12 +184,10 @@ export const checkAllPlayersVoted = internalMutation({
         }
       }
 
-      // Clear the scheduled transition ID to prevent race conditions
       await ctx.db.patch(args.roundId, {
         scheduledTransitionId: undefined,
       });
 
-      // Trigger immediate transition to results phase
       await ctx.scheduler.runAfter(0, internal.game.transitionPhase, {
         roundId: args.roundId,
       });

@@ -50,12 +50,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       </Comp>
     );
 
-    // Skip animations if disabled or if it's a ghost/icon variant (to avoid interference)
     if (disableAnimations || variant === "ghost" || size === "icon") {
       return buttonContent;
     }
 
-    // Wrap primary action buttons with more emphasis
     if (variant === "default" || variant === "neon") {
       return (
         <ButtonLift>
@@ -66,7 +64,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       );
     }
 
-    // Wrap other buttons with subtle lift
     return (
       <ButtonLift>
         {buttonContent}

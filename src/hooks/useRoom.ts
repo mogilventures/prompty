@@ -24,12 +24,12 @@ export function useRoom(roomId: string | undefined) {
 
     try {
       await leaveRoom({ roomId: roomId as Id<"rooms"> });
-      navigate("/app/dashboard");
+      navigate(user?.isAnonymous ? "/" : "/app/dashboard");
     } catch (error) {
       console.error("Failed to leave room:", error);
       throw error;
     }
-  }, [roomId, leaveRoom, navigate]);
+  }, [roomId, leaveRoom, navigate, user?.isAnonymous]);
   
   const handleKickPlayer = useCallback(async (playerId: Id<"players">) => {
     if (!roomId) return;
@@ -50,6 +50,7 @@ export function useRoom(roomId: string | undefined) {
     roundsPerGame?: number;
     timePerRound?: number;
     isPrivate?: boolean;
+    categories?: string[];
   }) => {
     if (!roomId) return;
     
@@ -69,14 +70,12 @@ export function useRoom(roomId: string | undefined) {
     
     try {
       await startGame({ roomId: roomId as Id<"rooms"> });
-      // Game will automatically redirect when it starts
     } catch (error) {
       console.error("Failed to start game:", error);
       throw error;
     }
   }, [roomId, startGame]);
   
-  // Auto-redirect when game starts
   useEffect(() => {
     if (roomState?.room?.status === "playing" && roomId) {
       navigate(`/play/${roomId}`);
@@ -134,6 +133,7 @@ export function useCreateRoom() {
       roundsPerGame?: number;
       timePerRound?: number;
       isPrivate?: boolean;
+      categories?: string[];
     }
   ) => {
     try {

@@ -19,7 +19,6 @@ const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className }) => {
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    // Check if already installed
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches;
     const isInApp = (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
     
@@ -28,12 +27,10 @@ const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className }) => {
       return;
     }
 
-    // Listen for the beforeinstallprompt event
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
       
-      // Show prompt after a delay if user hasn't dismissed it
       const hasShownPrompt = localStorage.getItem('pwa-prompt-shown');
       const hasDismissed = localStorage.getItem('pwa-prompt-dismissed');
       
@@ -45,7 +42,6 @@ const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className }) => {
       }
     };
 
-    // Listen for app installed event
     const handleAppInstalled = () => {
       setIsInstalled(true);
       setShowPrompt(false);
@@ -83,7 +79,6 @@ const PWAInstallPrompt: React.FC<PWAInstallPromptProps> = ({ className }) => {
     localStorage.setItem('pwa-prompt-dismissed', 'true');
   };
 
-  // Don't show if already installed or no prompt available
   if (isInstalled || !deferredPrompt) {
     return null;
   }

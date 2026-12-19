@@ -77,10 +77,8 @@ const VotingPhase: React.FC<VotingPhaseProps> = ({
   const progress = ((totalTime - timeRemaining) / totalTime) * 100;
   const isTimeWarning = timeRemaining <= 10;
   
-  // Use provided images directly
   const imagesToShow = images;
 
-  // Image click handler
   const handleImageClick = (image: typeof imagesToShow[0], index: number) => {
     console.log(`[VotingPhase] Image clicked:`, {
       imageId: image._id,
@@ -90,17 +88,14 @@ const VotingPhase: React.FC<VotingPhaseProps> = ({
       canVote: !hasVoted && !image.isOwn
     });
 
-    // Check if user can vote on this image
     const canVote = !hasVoted && !image.isOwn;
 
     if (canVote) {
       console.log(`[VotingPhase] Opening vote confirmation for image:`, image._id);
-      // Show confirmation for voting (no lightbox)
       setPendingVote(image._id);
       setShowConfirmation(true);
     } else {
       console.log(`[VotingPhase] Opening lightbox for image:`, index);
-      // Can't vote, just show lightbox for viewing
       setLightboxImage(index);
     }
   };

@@ -27,9 +27,17 @@ const Header = () => {
                       {user?.displayName || user?.username || "User"}
                     </MenubarLabel>
                     <MenubarSeparator />
-                    <MenubarItem asChild>
-                      <Link to="/app/dashboard">Dashboard</Link>
-                    </MenubarItem>
+                    {user?.isAnonymous ? (
+                      <MenubarItem asChild>
+                        <Link to="/login" state={{ guestHostPrompt: true }}>
+                          Sign in to Host
+                        </Link>
+                      </MenubarItem>
+                    ) : (
+                      <MenubarItem asChild>
+                        <Link to="/app/dashboard">Dashboard</Link>
+                      </MenubarItem>
+                    )}
                     <MenubarSeparator />
                     <MenubarItem onClick={() => signOut()}>
                       <LogOut className="mr-2 h-4 w-4" /> Sign Out

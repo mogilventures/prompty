@@ -32,7 +32,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         displayName: displayName !== username ? displayName : undefined,
       };
 
-      // Only include avatarId if it exists
       if (data.avatar?.avatarId) {
         payload.avatarId = data.avatar.avatarId;
       }
@@ -41,7 +40,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
 
       setCompleted(true);
       
-      // Give a moment to show success state, then complete
       setTimeout(() => {
         onNext();
       }, 1500);

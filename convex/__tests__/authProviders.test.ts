@@ -20,9 +20,9 @@ describe("auth providers", () => {
     expect(E2E_PASSWORD_AUTH_ENV_VAR).toBe("ENABLE_E2E_PASSWORD_AUTH");
   });
 
-  it("offers only email OTP when the E2E flag is unset (production)", () => {
+  it("offers email OTP and anonymous guest auth when the E2E flag is unset (production)", () => {
     expect(isE2EPasswordAuthEnabled({})).toBe(false);
-    expect(providerIds({})).toEqual(["resend-otp"]);
+    expect(providerIds({})).toEqual(["resend-otp", "anonymous"]);
   });
 
   it.each(["", "false", "1", "TRUE", "yes", " true"])(
@@ -30,15 +30,16 @@ describe("auth providers", () => {
     (value) => {
       const env = { [E2E_PASSWORD_AUTH_ENV_VAR]: value };
       expect(isE2EPasswordAuthEnabled(env)).toBe(false);
-      expect(providerIds(env)).toEqual(["resend-otp"]);
+      expect(providerIds(env)).toEqual(["resend-otp", "anonymous"]);
     },
   );
 
   it('adds the Password provider only when the flag is exactly "true"', () => {
     const env = { [E2E_PASSWORD_AUTH_ENV_VAR]: "true" };
     expect(isE2EPasswordAuthEnabled(env)).toBe(true);
-    // Literal IDs on purpose: src/pages/Login.tsx calls signIn("resend-otp")
-    // and src/dev/TestLogin.tsx calls signIn("password").
-    expect(providerIds(env)).toEqual(["resend-otp", "password"]);
+    // Literal IDs on purpose: src/pages/Login.tsx calls signIn("resend-otp"),
+    // src/pages/JoinRoom.tsx calls signIn("anonymous"), and
+    // src/dev/TestLogin.tsx calls signIn("password").
+    expect(providerIds(env)).toEqual(["resend-otp", "anonymous", "password"]);
   });
 });

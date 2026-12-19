@@ -1,7 +1,6 @@
 import React, { lazy, ComponentType, ReactElement } from "react";
 import { Loader2 } from "lucide-react";
 
-// Enhanced lazy loading with better error handling and loading states
 export function createLazyComponent<T extends ComponentType<unknown>>(
   importFunction: () => Promise<{ default: T }>,
   fallback: ReactElement = <div className="flex items-center justify-center p-4">
@@ -17,7 +16,6 @@ export function createLazyComponent<T extends ComponentType<unknown>>(
   );
 }
 
-// Specific lazy components for bundle optimization
 export const LazyRoomSettings = createLazyComponent(
   () => import("../components/room/RoomSettings"),
   <div className="flex items-center justify-center p-6">
@@ -33,7 +31,6 @@ export const LazyRoomSettingsDialog = createLazyComponent(
   </div>
 );
 
-// Icon lazy loader to replace direct lucide-react imports for better bundle splitting
 export async function loadIcon(iconName: string) {
   try {
     const iconModule = await import("lucide-react");
@@ -44,7 +41,6 @@ export async function loadIcon(iconName: string) {
   }
 }
 
-// Utility to create lazy loaded routes
 export function createLazyRoute<T extends ComponentType<unknown>>(
   importFunction: () => Promise<{ default: T }>,
   routeName: string = "page"

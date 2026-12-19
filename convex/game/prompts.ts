@@ -1,7 +1,3 @@
-/**
- * Game Prompts Module
- * Handles prompt submission and tracking.
- */
 import { mutation, internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -10,9 +6,6 @@ import { gameLog } from "../lib/logger";
 
 const log = gameLog.prompts;
 
-/**
- * Submit a prompt
- */
 export const submitPrompt = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -25,7 +18,6 @@ export const submitPrompt = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Validate prompt with better error messages and consistent limits
     const trimmedPrompt = args.prompt.trim();
 
     if (trimmedPrompt.length < 3) {
@@ -40,7 +32,6 @@ export const submitPrompt = mutation({
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
 
-    // Get current round
     const room = await ctx.db.get(args.roomId);
     if (!room || !room.currentRound) {
       throw new Error("No active round");
@@ -60,7 +51,6 @@ export const submitPrompt = mutation({
       throw new Error("Not in prompt phase");
     }
 
-    // Get player
     const player = await ctx.db
       .query("players")
       .withIndex("by_room_and_user", (q) =>
@@ -70,7 +60,6 @@ export const submitPrompt = mutation({
 
     if (!player) throw new Error("Player not in room");
 
-    // Check if already submitted
     const existing = await ctx.db
       .query("prompts")
       .withIndex("by_round_and_player", (q) =>
@@ -79,14 +68,12 @@ export const submitPrompt = mutation({
       .unique();
 
     if (existing) {
-      // Update existing prompt
       await ctx.db.patch(existing._id, {
         text: promptToUse,
         submittedAt: Date.now(),
       });
       log.info("prompt_updated", { promptId: existing._id, playerId: player._id });
     } else {
-      // Create new prompt
       const newPromptId = await ctx.db.insert("prompts", {
         roundId: round._id,
         playerId: player._id,
@@ -96,7 +83,6 @@ export const submitPrompt = mutation({
       log.info("prompt_created", { promptId: newPromptId, playerId: player._id });
     }
 
-    // Check if all players have submitted and trigger early transition if so
     await ctx.scheduler.runAfter(0, internal.game.checkAllPlayersSubmitted, {
       roundId: round._id,
     });
@@ -106,9 +92,6 @@ export const submitPrompt = mutation({
   },
 });
 
-/**
- * Check if all connected players have submitted prompts and trigger early transition
- */
 export const checkAllPlayersSubmitted = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -123,7 +106,6 @@ export const checkAllPlayersSubmitted = internalMutation({
       return null;
     }
 
-    // Get all connected players in the room
     const connectedPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", round.roomId))
@@ -135,16 +117,13 @@ export const checkAllPlayersSubmitted = internalMutation({
       return null;
     }
 
-    // Get all prompts submitted for this round
     const submittedPrompts = await ctx.db
       .query("prompts")
       .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
       .collect();
 
-    // Create a set of player IDs who have submitted
     const submittedPlayerIds = new Set(submittedPrompts.map((prompt) => prompt.playerId));
 
-    // Check if all connected players have submitted
     const allPlayersSubmitted = connectedPlayers.every((player) =>
       submittedPlayerIds.has(player._id)
     );
@@ -162,7 +141,6 @@ export const checkAllPlayersSubmitted = internalMutation({
         playerCount: connectedPlayers.length,
       });
 
-      // Cancel the scheduled transition if it exists
       if (round.scheduledTransitionId) {
         try {
           await ctx.scheduler.cancel(round.scheduledTransitionId);
@@ -172,12 +150,10 @@ export const checkAllPlayersSubmitted = internalMutation({
         }
       }
 
-      // Clear the scheduled transition ID to prevent race conditions
       await ctx.db.patch(args.roundId, {
         scheduledTransitionId: undefined,
       });
 
-      // Trigger immediate transition to next phase
       await ctx.scheduler.runAfter(0, internal.game.transitionPhase, {
         roundId: args.roundId,
       });

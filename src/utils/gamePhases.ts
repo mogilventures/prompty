@@ -2,7 +2,6 @@ import React, { lazy, ComponentType } from "react";
 import { LoadingSpinner } from "../components/ui/loading";
 import type { GameOverPhaseProps } from "../features/game/phases/GameOverPhase";
 
-// Type for game phase props
 interface GamePhaseProps {
   roomId: string;
   gameState: {
@@ -43,7 +42,6 @@ interface GamePhaseProps {
   onPhaseComplete?: () => void;
 }
 
-// Enhanced lazy loading for game phases
 function createGamePhase<T extends ComponentType<GamePhaseProps>>(
   importFunction: () => Promise<{ default: T }>,
   phaseName: string
@@ -70,7 +68,6 @@ function createGamePhase<T extends ComponentType<GamePhaseProps>>(
   );
 }
 
-// Lazy load all game phases
 export const PromptPhase = createGamePhase(
   () => import("../features/game/phases/PromptPhase"),
   "Prompt Phase"

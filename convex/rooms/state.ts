@@ -1,13 +1,7 @@
-/**
- * Room state queries
- */
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
-/**
- * Get room state (real-time subscription)
- */
 export const getRoomState = query({
   args: {
     roomId: v.id("rooms"),
@@ -26,6 +20,7 @@ export const getRoomState = query({
           timePerRound: v.float64(),
           isPrivate: v.boolean(),
           allowLateJoin: v.boolean(),
+          categories: v.optional(v.array(v.string())),
         }),
         currentRound: v.optional(v.float64()),
       }),
@@ -49,7 +44,6 @@ export const getRoomState = query({
     const userId = await getAuthUserId(ctx);
     const currentUser = userId ? await ctx.db.get(userId) : null;
 
-    // Get all players with user info (excluding kicked players)
     const players = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
@@ -89,9 +83,6 @@ export const getRoomState = query({
   },
 });
 
-/**
- * Get list of public rooms
- */
 export const getPublicRooms = query({
   args: {},
   returns: v.array(v.object({

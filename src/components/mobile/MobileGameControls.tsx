@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion, PanInfo, AnimatePresence } from "framer-motion";
-import { Haptics, ImpactStyle } from "@capacitor/haptics";
+import { ImpactStyle, triggerWebHaptic } from "@/lib/haptics";
 import { Button } from "@/components/ui/button";
 import { Plus, Settings, Send, RefreshCw, Download, Maximize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,45 +56,33 @@ const MobileGameControls: React.FC<MobileGameControlsProps> = ({
     return () => window.removeEventListener("resize", handleOrientationChange);
   }, []);
 
-  const triggerHaptic = async (style: ImpactStyle = ImpactStyle.Light) => {
-    try {
-      await Haptics.impact({ style });
-    } catch (error) {
-      // Fallback to vibration API
-      if ("vibrate" in navigator) {
-        const patterns = {
-          [ImpactStyle.Light]: 50,
-          [ImpactStyle.Medium]: 100,
-          [ImpactStyle.Heavy]: 200,
-        };
-        navigator.vibrate(patterns[style]);
-      }
-    }
+  const triggerHaptic = (style: ImpactStyle = ImpactStyle.Light) => {
+    triggerWebHaptic(style);
   };
 
-  const handleVote = async (index: number) => {
-    await triggerHaptic(ImpactStyle.Medium);
+  const handleVote = (index: number) => {
+    triggerHaptic(ImpactStyle.Medium);
     onVote?.(index);
   };
 
-  const handlePromptSubmit = async (prompt: string) => {
-    await triggerHaptic(ImpactStyle.Light);
+  const handlePromptSubmit = (prompt: string) => {
+    triggerHaptic(ImpactStyle.Light);
     onSubmitPrompt?.(prompt);
     setShowPromptSheet(false);
   };
 
-  const handleRefresh = async () => {
+  const handleRefresh = () => {
     if (isRefreshing) return;
-    
+
     setIsRefreshing(true);
-    await triggerHaptic(ImpactStyle.Light);
+    triggerHaptic(ImpactStyle.Light);
     onRefresh?.();
-    
+
     setTimeout(() => setIsRefreshing(false), 1000);
   };
 
-  const handleSettingsOpen = async () => {
-    await triggerHaptic(ImpactStyle.Light);
+  const handleSettingsOpen = () => {
+    triggerHaptic(ImpactStyle.Light);
     setShowSettingsSheet(true);
   };
 

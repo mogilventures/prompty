@@ -6,17 +6,16 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Copy, Share2, Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Check } from "lucide-react";
+import { Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import RoomSettings from "@/components/room/RoomSettings";
+import LobbyShareCard from "@/components/room/LobbyShareCard";
 import RoomSettingsDialog from "@/components/room/RoomSettingsDialog";
 import UsernameDialog from "@/components/auth/UsernameDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useRoom } from "@/hooks/useRoom";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Id } from "../../convex/_generated/dataModel";
+import { getPromptPackLabel } from "../../convex/lib/promptPacks";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 
 const Room = () => {
@@ -42,11 +41,11 @@ const Room = () => {
 
   // State for UI
   const [showSettings, setShowSettings] = useState(false);
-  const [copied, setCopied] = useState(false);
   const reduceMotion = useReducedMotion();
   
-  // Only show username dialog if user is authenticated but doesn't have username
-  const showUsernameDialog = !userLoading && isAuthenticated && user && !user.username;
+  // Only show username dialog for non-guest accounts missing a username
+  const showUsernameDialog =
+    !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
 
   // Page metadata
   useEffect(() => {
@@ -60,24 +59,6 @@ const Room = () => {
       );
     }
   }, [roomState?.room?.code]);
-
-  // Actions
-  const handleCopyCode = async () => {
-    if (roomState?.room?.code) {
-      await navigator.clipboard.writeText(roomState.room.code);
-      setCopied(true);
-      toast.success("Room code copied!");
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-  
-  const handleShareLink = async () => {
-    if (roomState?.room?._id) {
-      const url = `${window.location.origin}/room/${roomState.room._id}`;
-      await navigator.clipboard.writeText(url);
-      toast.success("Room link copied!");
-    }
-  };
 
   const handleGameStart = async () => {
     if (!canStartGame || !roomId) {
@@ -139,12 +120,12 @@ const Room = () => {
           <Card className="max-w-md mx-auto p-6">
             <h1 className="font-display text-2xl mb-4">Room not found</h1>
             <p className="text-muted-foreground mb-6">This room doesn't exist or has been deleted.</p>
-            <Button 
-              onClick={() => navigate("/app/dashboard")} 
-              variant="outline" 
+            <Button
+              onClick={() => navigate(user?.isAnonymous ? "/" : "/app/dashboard")}
+              variant="outline"
               className="w-full"
             >
-              ← Back to Dashboard
+              {user?.isAnonymous ? "← Back to Home" : "← Back to Dashboard"}
             </Button>
           </Card>
         </div>
@@ -187,63 +168,11 @@ const Room = () => {
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div>
                   <CardTitle className="text-2xl font-display">{room.name}</CardTitle>
-                  <div className="flex items-center gap-2 mt-3">
-                    {/* Enhanced Room Code Badge */}
-                    <motion.div
-                      className="relative group"
-                      whileHover={reduceMotion ? undefined : { scale: 1.02 }}
-                      whileTap={reduceMotion ? undefined : { scale: 0.98 }}
-                    >
-                      <button
-                        onClick={handleCopyCode}
-                        className="relative px-5 py-3 bg-primary/5 border-2 border-primary/30 hover:border-primary/50 hover:bg-primary/10 transition-all duration-200 font-mono text-xl tracking-[0.15em] font-bold cursor-pointer"
-                        data-testid="room-code"
-                        aria-label={`Room code: ${room.code}. Click to copy.`}
-                      >
-                        {/* Corner decorations on badge */}
-                        <div className="absolute top-0 left-0 w-1 h-1 bg-primary/60 -translate-x-px -translate-y-px" aria-hidden="true" />
-                        <div className="absolute top-0 right-0 w-1 h-1 bg-primary/60 translate-x-px -translate-y-px" aria-hidden="true" />
-                        <div className="absolute bottom-0 left-0 w-1 h-1 bg-primary/60 -translate-x-px translate-y-px" aria-hidden="true" />
-                        <div className="absolute bottom-0 right-0 w-1 h-1 bg-primary/60 translate-x-px translate-y-px" aria-hidden="true" />
-
-                        <span className="text-foreground">{room.code}</span>
-
-                        {/* Copy indicator */}
-                        <AnimatePresence>
-                          {copied && (
-                            <motion.span
-                              initial={{ opacity: 0, scale: 0.5 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              exit={{ opacity: 0, scale: 0.5 }}
-                              className="absolute -top-2 -right-2 w-5 h-5 bg-success text-success-foreground rounded-full flex items-center justify-center"
-                            >
-                              <Check className="w-3 h-3" />
-                            </motion.span>
-                          )}
-                        </AnimatePresence>
-                      </button>
-                    </motion.div>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      onClick={handleCopyCode}
-                      aria-label="Copy Code"
-                      className="h-12 w-12"
-                    >
-                      <Copy className={`h-4 w-4 transition-transform duration-200 ${copied ? 'scale-110 text-success' : ''}`} />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      onClick={handleShareLink}
-                      aria-label="Share Link"
-                      className="h-12 w-12"
-                    >
-                      <Share2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                  <p className="text-xs font-mono text-muted-foreground mt-1">
+                    Room Lobby · {connectedPlayers.length}/{room.settings.maxPlayers} players ready
+                  </p>
                 </div>
-              
+
               <div className="flex gap-2">
                 {isHost && (
                   <Button
@@ -265,6 +194,19 @@ const Room = () => {
             </div>
           </CardHeader>
         </Card>
+        </motion.div>
+
+        {/* Jackbox-style QR Code + Invite Card */}
+        <motion.div
+          initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
+          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
+        >
+          <LobbyShareCard
+            roomCode={room.code}
+            roomName={room.name}
+            className="mb-6"
+          />
         </motion.div>
 
         {isFull && (
@@ -393,6 +335,21 @@ const Room = () => {
                 <span>Private: {room.settings.isPrivate ? "Yes" : "No"}</span>
               </div>
             </div>
+            <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-2 text-sm">
+              <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              <span className="text-muted-foreground">Prompt Packs:</span>
+              {room.settings.categories && room.settings.categories.length > 0 ? (
+                room.settings.categories.map((category) => (
+                  <Badge key={category} variant="secondary" className="rounded-none font-mono text-xs">
+                    {getPromptPackLabel(category)}
+                  </Badge>
+                ))
+              ) : (
+                <Badge variant="outline" className="rounded-none font-mono text-xs">
+                  All Mix (216 prompts)
+                </Badge>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -466,6 +423,7 @@ const Room = () => {
             roundsPerGame: room.settings.roundsPerGame,
             timePerRound: room.settings.timePerRound,
             isPrivate: room.settings.isPrivate,
+            categories: room.settings.categories ?? [],
           }}
           onClose={() => setShowSettings(false)}
           onSave={handleUpdateSettings}
