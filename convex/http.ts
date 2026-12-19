@@ -2,11 +2,14 @@ import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
 import { internal } from "./_generated/api";
+import { isE2ERequestAllowed } from "./lib/e2eHttpGuard";
 
 const http = httpRouter();
 
+// Add authentication routes
 auth.addHttpRoutes(http);
 
+// Health check endpoint
 http.route({
   path: "/health",
   method: "GET",
@@ -15,28 +18,21 @@ http.route({
   }),
 });
 
-function isE2ERequest(req: Request): boolean {
-  const origin = req.headers.get("origin") || "";
-  const host = req.headers.get("host") || "";
-  const e2eToken = req.headers.get("x-e2e-test") || "";
+// =============================================================================
+// E2E Testing Endpoints (opt-in only via ENABLE_E2E_ENDPOINTS="true")
+// =============================================================================
+// Production does not set ENABLE_E2E_ENDPOINTS, so all /e2e/* routes fail
+// closed with 404 regardless of client-supplied headers (see convex/lib/e2eHttpGuard.ts).
 
-  if (e2eToken === "true") {
-    return true;
-  }
-
-  return (
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    host.includes("localhost") ||
-    host.includes("127.0.0.1")
-  );
-}
-
+/**
+ * POST /e2e/mock-images
+ * Mock image generation for E2E tests. Bypasses real AI.
+ */
 http.route({
   path: "/e2e/mock-images",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 
@@ -51,6 +47,7 @@ http.route({
         );
       }
 
+      // Get room ID by code
       const roomId = await ctx.runQuery(internal.__tests__.e2e.getRoomByCode, {
         code: roomCode.toUpperCase(),
       });
@@ -62,6 +59,7 @@ http.route({
         );
       }
 
+      // Mock the images
       const result = await ctx.runMutation(
         internal.__tests__.e2e.mockImageGenerationForE2E,
         { roomId }
@@ -80,11 +78,15 @@ http.route({
   }),
 });
 
+/**
+ * GET /e2e/room-state?code=XXXX
+ * Get current room state for E2E test assertions.
+ */
 http.route({
   path: "/e2e/room-state",
   method: "GET",
   handler: httpAction(async (ctx, req) => {
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 
@@ -99,6 +101,7 @@ http.route({
         );
       }
 
+      // Get room ID by code
       const roomId = await ctx.runQuery(internal.__tests__.e2e.getRoomByCode, {
         code: code.toUpperCase(),
       });
@@ -110,6 +113,7 @@ http.route({
         );
       }
 
+      // Get room state
       const state = await ctx.runQuery(internal.__tests__.fixtures.getTestRoomState, {
         roomId,
       });
@@ -127,11 +131,15 @@ http.route({
   }),
 });
 
+/**
+ * POST /e2e/force-transition
+ * Force phase transition for current round (skip timers).
+ */
 http.route({
   path: "/e2e/force-transition",
   method: "POST",
   handler: httpAction(async (ctx, req) => {
-    if (!isE2ERequest(req)) {
+    if (!isE2ERequestAllowed(req, process.env)) {
       return new Response("Not Found", { status: 404 });
     }
 
@@ -146,6 +154,7 @@ http.route({
         );
       }
 
+      // Get room ID by code
       const roomId = await ctx.runQuery(internal.__tests__.e2e.getRoomByCode, {
         code: roomCode.toUpperCase(),
       });
@@ -157,6 +166,7 @@ http.route({
         );
       }
 
+      // Get current round
       const state = await ctx.runQuery(internal.__tests__.fixtures.getTestRoomState, {
         roomId,
       });
@@ -168,6 +178,7 @@ http.route({
         );
       }
 
+      // Force transition
       await ctx.runMutation(internal.__tests__.fixtures.forcePhaseTransition, {
         roundId: state.currentRound._id,
       });
