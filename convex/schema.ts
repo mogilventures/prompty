@@ -5,12 +5,15 @@ import { authTables } from "@convex-dev/auth/server";
 export default defineSchema({
   ...authTables,
   
+  // Extended user profile
   users: defineTable({
+    // Auth fields (managed by Convex Auth)
     email: v.optional(v.string()),
     emailVerificationTime: v.optional(v.float64()),
     image: v.optional(v.string()),
     name: v.optional(v.string()),
     
+    // Custom fields for our app
     username: v.optional(v.string()),
     displayName: v.optional(v.string()),
     avatarId: v.optional(v.string()), // Temporarily string-based until proper avatar storage is implemented
@@ -19,6 +22,7 @@ export default defineSchema({
     isNewUser: v.optional(v.boolean()), // Track if user just signed up
     isAnonymous: v.optional(v.boolean()), // Track if user is anonymous
     
+    // Game statistics
     gamesPlayed: v.optional(v.float64()),
     gamesWon: v.optional(v.float64()),
     totalScore: v.optional(v.float64()),
@@ -26,6 +30,7 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_username", ["username"]),
 
+  // Room management tables
   rooms: defineTable({
     code: v.string(),
     name: v.string(),
@@ -69,6 +74,7 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_room_and_user", ["roomId", "userId"]),
   
+  // Question cards for prompts
   questionCards: defineTable({
     text: v.string(),
     category: v.optional(v.string()),
@@ -78,6 +84,7 @@ export default defineSchema({
     .index("by_active", ["isActive"])
     .index("by_category", ["category", "isActive"]),
   
+  // Game rounds
   rounds: defineTable({
     roomId: v.id("rooms"),
     roundNumber: v.float64(),
@@ -92,10 +99,13 @@ export default defineSchema({
     startedAt: v.float64(),
     endedAt: v.optional(v.float64()),
     phaseEndTime: v.optional(v.float64()),
+    // Add generation tracking
     generationStartedAt: v.optional(v.float64()),
     generationCompletedAt: v.optional(v.float64()),
     generationError: v.optional(v.string()),
+    // Track scheduled phase transition for early progression
     scheduledTransitionId: v.optional(v.id("_scheduled_functions")),
+    // Track generation progress for early completion
     generationExpectedCount: v.optional(v.float64()),   // Number of prompts to generate
     generationCompletedCount: v.optional(v.float64()),  // Number completed (success or error)
   })
@@ -103,6 +113,7 @@ export default defineSchema({
     .index("by_room_and_number", ["roomId", "roundNumber"])
     .index("by_status", ["status"]),
   
+  // Player prompts
   prompts: defineTable({
     roundId: v.id("rounds"),
     playerId: v.id("players"),
@@ -112,24 +123,30 @@ export default defineSchema({
     .index("by_round", ["roundId"])
     .index("by_round_and_player", ["roundId", "playerId"]),
   
+  // Generated images with Google Gemini, Fal.ai, and OpenAI support
   generatedImages: defineTable({
     promptId: v.id("prompts"),
     imageUrl: v.string(),
     storageId: v.optional(v.id("_storage")), // Convex storage ID for the WebP image
     metadata: v.optional(v.object({
-      model: v.string(), // "google/gemini-3-pro-image-preview", "openai/dall-e-3", etc.
+      model: v.string(), // "google/gemini-2.5-flash-image", "fal/flux-schnell", "openai/dall-e-3", etc.
+      provider: v.optional(v.string()),
+      cacheHit: v.optional(v.boolean()),
       timestamp: v.optional(v.float64()),
       generatedAt: v.optional(v.float64()),
       
+      // Google Gemini specific fields
       promptTokenCount: v.optional(v.float64()),
       candidatesTokenCount: v.optional(v.float64()),
       totalTokenCount: v.optional(v.float64()),
       
+      // OpenAI / Fal specific fields
       seed: v.optional(v.float64()),
       revisedPrompt: v.optional(v.string()),
       useImageEdit: v.optional(v.boolean()),
       inference_steps: v.optional(v.float64()),
       
+      // Cost tracking
       estimatedCost: v.optional(v.float64()),
       costCurrency: v.optional(v.string()),
     })),
@@ -140,6 +157,7 @@ export default defineSchema({
     .index("by_model", ["metadata.model"])
     .index("by_generation_time", ["generatedAt"]),
   
+  // Votes
   votes: defineTable({
     roundId: v.id("rounds"),
     voterId: v.id("players"),
@@ -151,10 +169,13 @@ export default defineSchema({
     .index("by_image", ["imageId"])
     .index("by_round_and_voter", ["roundId", "voterId"]),
 
+  // User AI generation preferences
   userSettings: defineTable({
     userId: v.id("users"),
     imageModel: v.union(
+      v.literal("google/gemini-2.5-flash-image"),
       v.literal("google/gemini-3-pro-image-preview"),
+      v.literal("fal/flux-schnell"),
       v.literal("openai/dall-e-3"),
       v.literal("openai/gpt-4o-vision-edit")
     ),
@@ -163,6 +184,7 @@ export default defineSchema({
   })
     .index("by_user", ["userId"]),
 
+  // Image generation cache (to avoid regenerating similar prompts)
   imageCache: defineTable({
     promptHash: v.string(), // Hash of sanitized prompt + question text
     imageUrl: v.string(),
@@ -181,4 +203,43 @@ export default defineSchema({
     .index("by_expiry", ["expiresAt"])
     .index("by_model", ["model"])
     .index("by_usage", ["lastUsedAt"]),
+
+  // Per-event image generation ledger for quota enforcement and cost accounting
+  generationLedger: defineTable({
+    dayKey: v.string(), // YYYY-MM-DD UTC
+    hostUserId: v.id("users"),
+    roomId: v.id("rooms"),
+    roundId: v.id("rounds"),
+    provider: v.string(),
+    model: v.string(),
+    estimatedCostUsd: v.number(),
+    cacheHit: v.boolean(),
+    status: v.union(
+      v.literal("reserved"),
+      v.literal("succeeded"),
+      v.literal("failed"),
+      v.literal("quota_blocked")
+    ),
+    createdAt: v.number(),
+  })
+    .index("by_day", ["dayKey"])
+    .index("by_host_and_day", ["hostUserId", "dayKey"]),
+
+  // Polar.sh-ready host entitlement seam for paid plans and credit balances
+  hostEntitlements: defineTable({
+    userId: v.id("users"),
+    plan: v.union(
+      v.literal("free"),
+      v.literal("host_pass"),
+      v.literal("credits")
+    ),
+    dailyImageLimit: v.number(),
+    creditBalance: v.number(),
+    polarCustomerId: v.optional(v.string()),
+    polarSubscriptionId: v.optional(v.string()),
+    expiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_polar_customer", ["polarCustomerId"]),
 });

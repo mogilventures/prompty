@@ -21,6 +21,12 @@ export {
   verifyAndTriggerGeneration,
   getRoundData,
   getPromptsForRound,
+  lookupAndTouchImageCache,
+  storeImageCache,
+  getQuotaUsageAndEntitlement,
+  recordGenerationLedger,
+  reserveGenerationSlots,
+  finalizeGenerationReservation,
 } from "./game/generation";
 
 export { calculateScores } from "./game/scoring";
