@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ImpactStyle } from "@capacitor/haptics";
+import { ImpactStyle } from "@/lib/haptics";
 import { GentlePulse, ScaleClick } from "@/components/interactions/MicroInteractions";
 
 interface ActionItem {

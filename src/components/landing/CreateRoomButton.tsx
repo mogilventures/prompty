@@ -44,12 +44,10 @@ export const CreateRoomButton = () => {
     }
   }, [createRoom, navigate]);
 
-  // Handle post-sign-in logic
   useEffect(() => {
     if (pendingRoomCreation && isAuthenticated && !isLoading && user) {
       setPendingRoomCreation(false);
       
-      // Check if user has a username
       if (!user.username) {
         console.log("User has no username, showing dialog");
         setShowNameModal(true);
@@ -84,7 +82,6 @@ export const CreateRoomButton = () => {
         createAndNavigateToRoom();
       } catch (error) {
         console.error("Failed to update username:", error);
-        // Dialog will show the error and remain open
       }
     },
     [updateUsername, createAndNavigateToRoom]

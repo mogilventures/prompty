@@ -140,7 +140,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
   const gridRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
   
-  // Screen size detection
   const [screenSize, setScreenSize] = useState<"mobile" | "tablet" | "desktop" | "wide">("desktop");
   
   useEffect(() => {
@@ -157,7 +156,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     return () => window.removeEventListener("resize", updateScreenSize);
   }, []);
 
-  // Drag and drop sensors
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -165,11 +163,9 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     })
   );
 
-  // Filter and sort images
   const processedImages = useMemo(() => {
     let filtered = [...images];
 
-    // Apply search filter
     if (searchQuery) {
       filtered = filtered.filter(image =>
         image.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -177,14 +173,12 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
       );
     }
 
-    // Apply tag filters
     if (filterOptions.tags.length > 0) {
       filtered = filtered.filter(image =>
         filterOptions.tags.some(tag => image.tags.includes(tag))
       );
     }
 
-    // Apply aspect ratio filter
     if (filterOptions.aspectRatio && filterOptions.aspectRatio !== "auto") {
       filtered = filtered.filter(image => {
         const ratio = image.aspectRatio;
@@ -201,7 +195,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
       });
     }
 
-    // Apply sorting
     filtered.sort((a, b) => {
       const { key, direction } = sortOption;
       let comparison = 0;
@@ -229,7 +222,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     return filtered;
   }, [images, filterOptions, sortOption, searchQuery]);
 
-  // Grid calculations
   const columns = gridSettings.columns[screenSize];
   const gap = gridSettings.gap;
   
@@ -242,7 +234,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     
     let rowHeight = columnWidth;
     
-    // Adjust height based on aspect ratio setting
     if (gridSettings.aspectRatio !== "auto") {
       switch (gridSettings.aspectRatio) {
         case "square":
@@ -257,7 +248,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
       }
     }
     
-    // Apply size multiplier
     const sizeMultipliers = { small: 0.8, medium: 1, large: 1.2 };
     const multiplier = sizeMultipliers[gridSettings.itemSize];
     
@@ -269,11 +259,9 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
 
   const { columnWidth, rowHeight } = calculateDimensions();
 
-  // Calculate grid layout
   const rows = Math.ceil(processedImages.length / columns);
   const gridHeight = rows * (rowHeight + gap) - gap;
 
-  // Handle drag end
   const handleDragEnd = useCallback((event: DragEndEvent) => {
     const { active, over } = event;
 
@@ -286,7 +274,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     }
   }, [processedImages, onImagesReorder]);
 
-  // Selection handlers
   const handleSelectionToggle = useCallback((image: ImageItem) => {
     if (!selectionMode) return;
     
@@ -307,7 +294,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     }
   }, [processedImages, selectedImages.size]);
 
-  // Render grid items
   const renderGridItems = () => {
     return processedImages.map((image, index) => {
       const columnIndex = index % columns;
@@ -333,7 +319,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
     });
   };
 
-  // Empty state
   if (processedImages.length === 0) {
     return (
       <div className={cn("space-y-6", className)}>
@@ -408,7 +393,6 @@ const ResponsiveImageGrid: React.FC<ResponsiveImageGridProps> = ({
           </div>
         </DndContext>
       ) : (
-        // List view
         <div className="space-y-4">
           {processedImages.map((image) => (
             <motion.div

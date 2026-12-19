@@ -135,19 +135,16 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
       }
     } catch (error) {
       console.error('Failed to submit prompt:', error);
-      // Show error message to user
       setValidationError(error instanceof Error ? error.message : 'Failed to submit prompt');
     }
   }, [validatePrompt, handleSubmitPrompt]);
 
-  // Update prompt when myPrompt changes
   useEffect(() => {
     if (myPrompt && !prompt) {
       setPrompt(myPrompt);
     }
   }, [myPrompt, prompt]);
 
-  // Animated placeholder cycling
   useEffect(() => {
     const interval = setInterval(() => {
       setPlaceholderIndex((prev) => (prev + 1) % EXAMPLE_PROMPTS.length);
@@ -155,21 +152,18 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
     return () => clearInterval(interval);
   }, []);
 
-  // Generate random suggestions
   const generateSuggestions = useCallback(() => {
     const shuffled = [...AI_SUGGESTIONS].sort(() => Math.random() - 0.5);
     setCurrentSuggestions(shuffled.slice(0, 3));
     setShowSuggestions(true);
   }, []);
 
-  // Handle form submission
   const handleSubmit = useCallback(() => {
     if (!prompt.trim() || hasSubmitted || hasProfanity || validationError) return;
     onSubmitPrompt(prompt.trim());
     setTimeout(() => setShowSubmitted(false), 3000);
   }, [prompt, hasSubmitted, hasProfanity, validationError, onSubmitPrompt]);
 
-  // Check for profanity
   useEffect(() => {
     const containsProfanity = PROFANITY_WORDS.some(word => 
       prompt.toLowerCase().includes(word.toLowerCase())
@@ -177,7 +171,6 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
     setHasProfanity(containsProfanity);
   }, [prompt]);
 
-  // Keyboard shortcut handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

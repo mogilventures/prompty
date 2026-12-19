@@ -3,36 +3,26 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
 @layer base {
   :root {
-    /* Warm cream instead of pure white */
     --background: 45 25% 96%;
     --foreground: 150 10% 15%;
 
-    /* Warm-tinted surfaces with green hint */
     --card: 80 15% 94%;
     --card-foreground: 150 10% 15%;
 
     --popover: 80 15% 94%;
     --popover-foreground: 150 10% 15%;
 
-    /* Neon green accent (consistent with dark mode terminal) */
     --primary: 84 85% 45%;
     --primary-foreground: 0 0% 100%;
 
-    /* Warm secondary */
     --secondary: 80 20% 92%;
     --secondary-foreground: 150 10% 15%;
 
-    /* Muted with green tint */
     --muted: 80 10% 91%;
     --muted-foreground: 150 15% 40%;
 
-    /* Cyan secondary (complements green) */
     --accent: 175 75% 40%;
     --accent-foreground: 0 0% 100%;
 
@@ -44,7 +34,6 @@ All colors MUST be HSL.
     --warning: 45 100% 50%;
     --warning-foreground: 0 0% 0%;
 
-    /* Border with green tint */
     --border: 120 15% 80%;
     --input: 120 15% 80%;
     --ring: 84 85% 45%;
@@ -124,18 +113,14 @@ All colors MUST be HSL.
 
   html { scroll-behavior: smooth; }
 
-  /* Display font for gaming title */
   .font-display { font-family: 'Press Start 2P', monospace; letter-spacing: 0.02em; }
 }
 
-/* Additional semantic tokens for monochrome hero and surfaces */
 @layer base {
   :root {
-    /* Hero gradient - cream to light green tint */
     --hero-start: 45 25% 96%;
     --hero-end: 100 25% 92%;
     --surface-muted: 80 10% 94%;
-    /* Green-tinted grid dots (more visible) */
     --grid-dot: 120 40% 55%;
     --timer-safe: 120 50% 50%;
     --timer-warning: 45 100% 60%;
@@ -154,9 +139,7 @@ All colors MUST be HSL.
   }
 }
 
-/* CRT Terminal Effects - Dark mode only */
 @layer utilities {
-  /* Scanlines - fixed overlay */
   .crt-scanlines::after {
     content: "";
     position: fixed;
@@ -172,7 +155,6 @@ All colors MUST be HSL.
     );
   }
 
-  /* Vignette - darkened edges */
   .crt-vignette::before {
     content: "";
     position: fixed;
@@ -182,24 +164,20 @@ All colors MUST be HSL.
     background: radial-gradient(ellipse at center, transparent 50%, hsl(0 0% 0% / 0.3) 100%);
   }
 
-  /* Phosphor text glow */
   .crt-glow {
     text-shadow: 0 0 2px hsl(var(--crt-glow-color) / 0.6),
                  0 0 8px hsl(var(--crt-glow-color) / 0.3);
   }
 
-  /* Blinking cursor for inputs */
   .crt-cursor {
     caret-color: hsl(var(--foreground));
   }
 }
 
-/* Subtle phosphor glow on all dark mode text */
 .dark body {
   text-shadow: 0 0 1px hsl(120 100% 50% / 0.2);
 }
 
-/* Micro-interaction utilities */
 @layer utilities {
   .animate-micro-bounce {
     animation: micro-bounce 0.6s ease-in-out infinite;
@@ -219,7 +197,6 @@ All colors MUST be HSL.
   .animate-easter-spin {
     animation: easter-spin 1s ease-in-out;
   }
-  /* Float animation variants */
   .animate-float-slow {
     animation: float 8s ease-in-out infinite;
   }
@@ -229,13 +206,11 @@ All colors MUST be HSL.
   .animate-float-fast {
     animation: float 4s ease-in-out infinite;
   }
-  /* Stat pulse animation */
   .animate-stat-pulse {
     animation: stat-pulse 2s ease-in-out infinite;
   }
 }
 
-/* Simple checkerboard background utility using design tokens */
 @layer utilities {
   .bg-checker {
     background-image:
@@ -250,19 +225,15 @@ All colors MUST be HSL.
   }
 }
 
-/* iOS Safe Area Support */
 @supports (padding: env(safe-area-inset-bottom)) {
-  /* Fixed bottom bars (Room page mobile action bar) */
   .mobile-bottom-bar {
     padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
   }
 
-  /* Top safe area for headers */
   .safe-top {
     padding-top: env(safe-area-inset-top);
   }
 
-  /* Full-screen modals */
   .safe-inset {
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);

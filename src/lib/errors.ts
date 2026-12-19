@@ -1,7 +1,3 @@
-/**
- * Custom error types for structured error handling
- */
-
 export class AppError extends Error {
   constructor(
     message: string,
@@ -48,16 +44,10 @@ export class GameError extends AppError {
   }
 }
 
-/**
- * Type guard to check if an error is an AppError
- */
 export function isAppError(error: unknown): error is AppError {
   return error instanceof AppError;
 }
 
-/**
- * Extract a user-friendly message from any error
- */
 export function getUserMessage(error: unknown): string {
   if (isAppError(error)) {
     return error.userMessage;

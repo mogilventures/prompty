@@ -73,7 +73,6 @@ describe("findWinningImages", () => {
   it("returns multiple winners in case of tie", () => {
     const { images, players, roundId } = createGameScenario(4);
 
-    // Two images tied with 2 votes each
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[1]._id, images[1]._id, roundId),
@@ -116,7 +115,6 @@ describe("calculateRoundScores", () => {
   it("awards full points to single winner", () => {
     const { images, players, prompts, roundId } = createGameScenario(3);
 
-    // All votes go to player 1's image
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[2]._id, images[1]._id, roundId),
@@ -124,7 +122,6 @@ describe("calculateRoundScores", () => {
 
     const results = calculateRoundScores(votes, images, prompts, config);
 
-    // Find the winner result (player 1)
     const winnerResult = results.find(
       r => r.playerId === players[1]._id && r.reason === "winner"
     );
@@ -135,7 +132,6 @@ describe("calculateRoundScores", () => {
   it("splits points between tied winners", () => {
     const { images, players, prompts, roundId } = createGameScenario(4);
 
-    // Tie between player 1 and player 2
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[2]._id, images[1]._id, roundId),
@@ -145,7 +141,6 @@ describe("calculateRoundScores", () => {
 
     const results = calculateRoundScores(votes, images, prompts, config);
 
-    // Find the winner results
     const winnerResults = results.filter(r => r.reason === "winner_tie");
     expect(winnerResults).toHaveLength(2);
 
@@ -165,7 +160,6 @@ describe("calculateRoundScores", () => {
 
     const results = calculateRoundScores(votes, images, prompts, config);
 
-    // All 3 voters should get participation points
     const participationResults = results.filter(r => r.reason === "participation");
     expect(participationResults).toHaveLength(3);
     participationResults.forEach(r => {
@@ -182,7 +176,6 @@ describe("calculateRoundScores", () => {
   it("only awards participation once per voter (no duplicates)", () => {
     const { images, players, prompts, roundId } = createGameScenario(2);
 
-    // Even if there's only one vote
     const votes = [createVote(players[0]._id, images[1]._id, roundId)];
 
     const results = calculateRoundScores(votes, images, prompts, config);
@@ -195,7 +188,6 @@ describe("calculateRoundScores", () => {
   it("handles 3-way tie correctly", () => {
     const { images, players, prompts, roundId } = createGameScenario(6);
 
-    // 3-way tie: images 0, 1, 2 each get 2 votes
     const votes = [
       createVote(players[3]._id, images[0]._id, roundId),
       createVote(players[4]._id, images[0]._id, roundId),
@@ -219,7 +211,6 @@ describe("calculateRoundScores", () => {
   it("winner also gets participation points if they voted", () => {
     const { images, players, prompts, roundId } = createGameScenario(3);
 
-    // Player 1's image wins, and player 1 also voted
     const votes = [
       createVote(players[0]._id, images[1]._id, roundId),
       createVote(players[1]._id, images[2]._id, roundId), // Winner votes
@@ -228,7 +219,6 @@ describe("calculateRoundScores", () => {
 
     const results = calculateRoundScores(votes, images, prompts, config);
 
-    // Player 1 should have both winner and participation entries
     const player1Results = results.filter(r => r.playerId === players[1]._id);
     expect(player1Results).toHaveLength(2);
 
@@ -242,7 +232,6 @@ describe("calculateRoundScores", () => {
   it("handles scenario where no one votes for any image", () => {
     const { images, prompts } = createGameScenario(3);
 
-    // No votes at all
     const results = calculateRoundScores([], images, prompts, config);
 
     expect(results).toHaveLength(0);

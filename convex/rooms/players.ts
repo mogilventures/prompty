@@ -1,13 +1,7 @@
-/**
- * Player management functionality
- */
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 
-/**
- * Leave a room
- */
 export const leaveRoom = mutation({
   args: {
     roomId: v.id("rooms"),
@@ -32,7 +26,6 @@ export const leaveRoom = mutation({
 
     if (!player) throw new Error("Not in this room");
 
-    // If host is leaving and game hasn't started, transfer host or close room
     if (player.isHost && room.status === "waiting") {
       const otherPlayers = await ctx.db
         .query("players")
@@ -46,16 +39,13 @@ export const leaveRoom = mutation({
         .collect();
 
       if (otherPlayers.length > 0) {
-        // Transfer host to next player
         await ctx.db.patch(otherPlayers[0]._id, { isHost: true });
         await ctx.db.patch(room._id, { hostId: otherPlayers[0].userId });
       } else {
-        // Close room if no other players
         await ctx.db.patch(room._id, { status: "finished", finishedAt: Date.now() });
       }
     }
 
-    // Remove or disconnect player
     if (room.status === "waiting") {
       await ctx.db.delete(player._id);
     } else {
@@ -66,9 +56,6 @@ export const leaveRoom = mutation({
   },
 });
 
-/**
- * Kick a player (host only)
- */
 export const kickPlayer = mutation({
   args: {
     roomId: v.id("rooms"),

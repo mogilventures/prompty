@@ -5,8 +5,6 @@ import {
   E2E_PASSWORD_AUTH_ENV_VAR,
 } from "../lib/authProviders";
 
-// Resolve each provider's effective ID the way @convex-dev/auth does: user
-// options (e.g. `Email({ id: "resend-otp" })`) override the provider defaults.
 function providerIds(env: Record<string, string | undefined>): string[] {
   return buildAuthProviders(env).map((provider) => {
     const config = typeof provider === "function" ? provider() : provider;
@@ -37,8 +35,6 @@ describe("auth providers", () => {
   it('adds the Password provider only when the flag is exactly "true"', () => {
     const env = { [E2E_PASSWORD_AUTH_ENV_VAR]: "true" };
     expect(isE2EPasswordAuthEnabled(env)).toBe(true);
-    // Literal IDs on purpose: src/pages/Login.tsx calls signIn("resend-otp")
-    // and src/dev/TestLogin.tsx calls signIn("password").
     expect(providerIds(env)).toEqual(["resend-otp", "password"]);
   });
 });

@@ -37,6 +37,7 @@ import type * as generate_providers from "../generate/providers.js";
 import type * as http from "../http.js";
 import type * as lib_authProviders from "../lib/authProviders.js";
 import type * as lib_constants from "../lib/constants.js";
+import type * as lib_e2eHttpGuard from "../lib/e2eHttpGuard.js";
 import type * as lib_gameLogic from "../lib/gameLogic.js";
 import type * as lib_logger from "../lib/logger.js";
 import type * as lib_quota from "../lib/quota.js";
@@ -82,6 +83,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/authProviders": typeof lib_authProviders;
   "lib/constants": typeof lib_constants;
+  "lib/e2eHttpGuard": typeof lib_e2eHttpGuard;
   "lib/gameLogic": typeof lib_gameLogic;
   "lib/logger": typeof lib_logger;
   "lib/quota": typeof lib_quota;
