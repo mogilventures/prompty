@@ -1,0 +1,1117 @@
+import { convexTest } from "convex-test";
+import { afterEach, describe, expect, it } from "vitest";
+import { api, internal } from "../_generated/api";
+import schema from "../schema";
+import {
+  createPolarCheckoutWithFetch,
+  isPolarBillingConfigured,
+  parsePolarCheckoutResponse,
+  POLAR_PRODUCTION_CHECKOUTS_URL,
+  POLAR_SANDBOX_CHECKOUTS_URL,
+  type PolarEnv,
+} from "../lib/polarCheckout";
+import {
+  HOST_PASS_DAILY_IMAGE_LIMIT,
+  parsePolarWebhookEvent,
+  verifyPolarWebhookSignature,
+} from "../lib/polarWebhook";
+import { DEFAULT_DAILY_HOST_IMAGE_LIMIT, getUtcDayKey } from "../lib/quota";
+
+const NOW_MS = Date.UTC(2026, 3, 20, 18, 0, 0);
+const NOW_SEC = Math.floor(NOW_MS / 1000);
+const TEST_SECRET_RAW = "polar_whs_test_secret_key_for_prompty_billing";
+const TEST_SECRET_WHSEC = `whsec_${globalThis.btoa("super-secret-polar-signing-key-32")}`;
+
+const encoder = new TextEncoder();
+
+async function signStandardWebhook(params: {
+  secret: string;
+  webhookId: string;
+  webhookTimestamp: string;
+  rawBody: string;
+}): Promise<string> {
+  let keyBytes: Uint8Array<ArrayBuffer>;
+  if (params.secret.startsWith("whsec_")) {
+    const binary = globalThis.atob(params.secret.slice("whsec_".length));
+    keyBytes = new Uint8Array(new ArrayBuffer(binary.length));
+    for (let i = 0; i < binary.length; i++) {
+      keyBytes[i] = binary.charCodeAt(i);
+    }
+  } else {
+    const encoded = encoder.encode(params.secret);
+    keyBytes = new Uint8Array(new ArrayBuffer(encoded.byteLength));
+    keyBytes.set(encoded);
+  }
+
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signedContent = `${params.webhookId}.${params.webhookTimestamp}.${params.rawBody}`;
+  const mac = new Uint8Array(
+    await globalThis.crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(signedContent),
+    ),
+  );
+  let binary = "";
+  for (let i = 0; i < mac.length; i++) {
+    binary += String.fromCharCode(mac[i]);
+  }
+  return `v1,${globalThis.btoa(binary)}`;
+}
+
+const savedEnvKeys = [
+  "POLAR_ACCESS_TOKEN",
+  "POLAR_WEBHOOK_SECRET",
+  "POLAR_SERVER",
+  "POLAR_PRODUCT_HOST_PASS_ID",
+  "POLAR_PRODUCT_CREDITS_100_ID",
+  "POLAR_PRODUCT_CREDITS_500_ID",
+] as const;
+
+function clearPolarProcessEnv() {
+  for (const key of savedEnvKeys) {
+    delete process.env[key];
+  }
+}
+
+afterEach(() => {
+  clearPolarProcessEnv();
+});
+
+describe("Polar Standard Webhooks HMAC-SHA256 verification", () => {
+  it("verifies a valid whsec_<base64> signed webhook payload", async () => {
+    const rawBody = JSON.stringify({
+      type: "order.paid",
+      data: { id: "ord_123" },
+    });
+    const webhookId = "msg_valid_whsec";
+    const webhookTimestamp = String(NOW_SEC);
+    const signature = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId,
+      webhookTimestamp,
+      rawBody,
+    });
+
+    const result = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: new Headers({
+        "webhook-id": webhookId,
+        "webhook-timestamp": webhookTimestamp,
+        "webhook-signature": signature,
+      }),
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      webhookId,
+      webhookTimestamp: NOW_SEC,
+    });
+  });
+
+  it("verifies a valid raw / polar_whs_ secret payload", async () => {
+    const rawBody = JSON.stringify({
+      type: "subscription.active",
+      data: { id: "sub_123" },
+    });
+    const webhookId = "msg_valid_raw";
+    const webhookTimestamp = String(NOW_SEC);
+    const signature = await signStandardWebhook({
+      secret: TEST_SECRET_RAW,
+      webhookId,
+      webhookTimestamp,
+      rawBody,
+    });
+
+    const result = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: {
+        "Webhook-Id": webhookId,
+        "Webhook-Timestamp": webhookTimestamp,
+        "Webhook-Signature": signature,
+      },
+      secret: TEST_SECRET_RAW,
+      nowMs: NOW_MS,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      webhookId,
+      webhookTimestamp: NOW_SEC,
+    });
+  });
+
+  it("verifies when multiple space-separated signatures include a matching v1 signature", async () => {
+    const rawBody = JSON.stringify({
+      type: "order.paid",
+      data: { id: "ord_multi" },
+    });
+    const webhookId = "msg_multi_sig";
+    const webhookTimestamp = String(NOW_SEC);
+    const validSignature = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId,
+      webhookTimestamp,
+      rawBody,
+    });
+    const staleKeySignature = await signStandardWebhook({
+      secret: "whsec_b2xkLWtleS1mb3Itcm90YXRpb24=",
+      webhookId,
+      webhookTimestamp,
+      rawBody,
+    });
+
+    const result = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: {
+        "webhook-id": webhookId,
+        "webhook-timestamp": webhookTimestamp,
+        "webhook-signature": `${staleKeySignature} v2,ignored ${validSignature}`,
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      webhookId,
+      webhookTimestamp: NOW_SEC,
+    });
+  });
+
+  it("rejects an invalid signature", async () => {
+    const rawBody = JSON.stringify({ type: "order.paid", data: { id: "ord_1" } });
+    const webhookTimestamp = String(NOW_SEC);
+    const badSignature = await signStandardWebhook({
+      secret: "whsec_d3Jvbmctc2VjcmV0LWtleQ==",
+      webhookId: "msg_bad_sig",
+      webhookTimestamp,
+      rawBody,
+    });
+
+    const result = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: {
+        "webhook-id": "msg_bad_sig",
+        "webhook-timestamp": webhookTimestamp,
+        "webhook-signature": badSignature,
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("invalid_signature");
+    }
+  });
+
+  it("rejects a tampered body signed with the valid secret", async () => {
+    const originalBody = JSON.stringify({
+      type: "order.paid",
+      data: { id: "ord_1", metadata: { productKind: "credits_100" } },
+    });
+    const tamperedBody = JSON.stringify({
+      type: "order.paid",
+      data: { id: "ord_1", metadata: { productKind: "credits_500" } },
+    });
+    const webhookId = "msg_tampered";
+    const webhookTimestamp = String(NOW_SEC);
+    const signature = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId,
+      webhookTimestamp,
+      rawBody: originalBody,
+    });
+
+    const result = await verifyPolarWebhookSignature({
+      rawBody: tamperedBody,
+      headers: {
+        "webhook-id": webhookId,
+        "webhook-timestamp": webhookTimestamp,
+        "webhook-signature": signature,
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe("invalid_signature");
+    }
+  });
+
+  it("rejects timestamps older or newer than the 5-minute replay window", async () => {
+    const rawBody = JSON.stringify({ type: "order.paid", data: { id: "ord_old" } });
+    const staleTimestamp = String(NOW_SEC - 301);
+    const staleSig = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId: "msg_stale",
+      webhookTimestamp: staleTimestamp,
+      rawBody,
+    });
+
+    const staleResult = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: {
+        "webhook-id": "msg_stale",
+        "webhook-timestamp": staleTimestamp,
+        "webhook-signature": staleSig,
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(staleResult.ok).toBe(false);
+    if (!staleResult.ok) {
+      expect(staleResult.reason).toBe("timestamp_out_of_range");
+    }
+
+    const futureTimestamp = String(NOW_SEC + 301);
+    const futureSig = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId: "msg_future",
+      webhookTimestamp: futureTimestamp,
+      rawBody,
+    });
+
+    const futureResult = await verifyPolarWebhookSignature({
+      rawBody,
+      headers: {
+        "webhook-id": "msg_future",
+        "webhook-timestamp": futureTimestamp,
+        "webhook-signature": futureSig,
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+
+    expect(futureResult.ok).toBe(false);
+    if (!futureResult.ok) {
+      expect(futureResult.reason).toBe("timestamp_out_of_range");
+    }
+  });
+
+  it("rejects missing headers and non-numeric timestamps", async () => {
+    const missing = await verifyPolarWebhookSignature({
+      rawBody: "{}",
+      headers: { "webhook-id": "msg_only_id" },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.reason).toBe("missing_headers");
+    }
+
+    const invalidTs = await verifyPolarWebhookSignature({
+      rawBody: "{}",
+      headers: {
+        "webhook-id": "msg_bad_ts",
+        "webhook-timestamp": "not-a-number",
+        "webhook-signature": "v1,AAAA",
+      },
+      secret: TEST_SECRET_WHSEC,
+      nowMs: NOW_MS,
+    });
+    expect(invalidTs.ok).toBe(false);
+    if (!invalidTs.ok) {
+      expect(invalidTs.reason).toBe("invalid_timestamp");
+    }
+  });
+});
+
+describe("Polar webhook payload parsing", () => {
+  it("parses order.paid with product_id fallback when metadata omits productKind", () => {
+    const parsed = parsePolarWebhookEvent(
+      JSON.stringify({
+        type: "order.paid",
+        data: {
+          id: "ord_fallback",
+          customer_id: "cus_1",
+          product_id: "prod_500",
+          metadata: { userId: "user_abc" },
+        },
+      }),
+      { credits500ProductId: "prod_500" },
+    );
+
+    expect(parsed).toEqual({
+      ok: true,
+      event: {
+        kind: "order.paid",
+        eventType: "order.paid",
+        orderId: "ord_fallback",
+        userId: "user_abc",
+        productKind: "credits_500",
+        productId: "prod_500",
+        polarCustomerId: "cus_1",
+        polarSubscriptionId: undefined,
+      },
+    });
+  });
+
+  it("parses subscription.active ISO current_period_end into epoch ms", () => {
+    const endIso = "2026-05-20T18:00:00.000Z";
+    const parsed = parsePolarWebhookEvent(
+      JSON.stringify({
+        type: "subscription.active",
+        data: {
+          id: "sub_pass_1",
+          status: "active",
+          customer_id: "cus_pass_1",
+          current_period_end: endIso,
+          metadata: { userId: "user_pass", productKind: "host_pass" },
+        },
+      }),
+    );
+
+    expect(parsed).toEqual({
+      ok: true,
+      event: {
+        kind: "subscription.active",
+        eventType: "subscription.active",
+        polarSubscriptionId: "sub_pass_1",
+        status: "active",
+        userId: "user_pass",
+        productKind: "host_pass",
+        productId: undefined,
+        polarCustomerId: "cus_pass_1",
+        expiresAt: Date.parse(endIso),
+      },
+    });
+  });
+
+  it("classifies unsupported Polar events as ignored and rejects malformed JSON", () => {
+    const ignored = parsePolarWebhookEvent(
+      JSON.stringify({ type: "checkout.created", data: { id: "chk_1" } }),
+    );
+    expect(ignored).toEqual({
+      ok: true,
+      event: { kind: "ignored", eventType: "checkout.created" },
+    });
+
+    const invalidJson = parsePolarWebhookEvent("{not-json");
+    expect(invalidJson.ok).toBe(false);
+    if (!invalidJson.ok) {
+      expect(invalidJson.reason).toBe("invalid_json");
+    }
+  });
+});
+
+describe("Polar webhook fulfillment and host entitlement Convex integration", () => {
+  it("tops up credit packs idempotently and preserves an active Host Pass", async () => {
+    const t = convexTest(schema);
+    const userId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        email: "host@example.com",
+        name: "Host",
+        isAnonymous: false,
+      });
+    });
+
+    // 1. Purchase 100-credit pack
+    const first = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_credits_100",
+        event: {
+          kind: "order.paid",
+          eventType: "order.paid",
+          orderId: "ord_100",
+          userId,
+          productKind: "credits_100",
+          polarCustomerId: "cus_host_1",
+        },
+        now: NOW_MS,
+      },
+    );
+    expect(first).toEqual({ duplicate: false, status: "processed" });
+
+    // 2. Duplicate delivery of same webhookId must be a no-op
+    const duplicate = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_credits_100",
+        event: {
+          kind: "order.paid",
+          eventType: "order.paid",
+          orderId: "ord_100",
+          userId,
+          productKind: "credits_100",
+          polarCustomerId: "cus_host_1",
+        },
+        now: NOW_MS + 1000,
+      },
+    );
+    expect(duplicate).toEqual({ duplicate: true, status: "processed" });
+
+    let entitlement = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+    );
+    expect(entitlement?.plan).toBe("credits");
+    expect(entitlement?.creditBalance).toBe(100);
+    expect(entitlement?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+
+    // 3. Activate Host Pass
+    const expiresAt = NOW_MS + 30 * 24 * 60 * 60 * 1000;
+    const activated = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_sub_active",
+        event: {
+          kind: "subscription.active",
+          eventType: "subscription.active",
+          polarSubscriptionId: "sub_host_1",
+          status: "active",
+          userId,
+          productKind: "host_pass",
+          polarCustomerId: "cus_host_1",
+          expiresAt,
+        },
+        now: NOW_MS + 2000,
+      },
+    );
+    expect(activated).toEqual({ duplicate: false, status: "processed" });
+
+    // 4. Buy 500-credit pack while Host Pass is active -> keeps host_pass and stacks credits to 600
+    const topUp = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_credits_500",
+        event: {
+          kind: "order.paid",
+          eventType: "order.paid",
+          orderId: "ord_500",
+          userId,
+          productKind: "credits_500",
+          polarCustomerId: "cus_host_1",
+        },
+        now: NOW_MS + 3000,
+      },
+    );
+    expect(topUp).toEqual({ duplicate: false, status: "processed" });
+
+    entitlement = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+    );
+    expect(entitlement?.plan).toBe("host_pass");
+    expect(entitlement?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
+    expect(entitlement?.creditBalance).toBe(600);
+    expect(entitlement?.expiresAt).toBe(expiresAt);
+    expect(entitlement?.polarSubscriptionId).toBe("sub_host_1");
+  });
+
+  it("keeps Host Pass active on subscription.canceled until expiresAt, downgrades on matching subscription.revoked, and ignores mismatched/stale subscription events", async () => {
+    const t = convexTest(schema);
+    const { hostWithCredits, hostWithoutCredits } = await t.run(async (ctx) => {
+      const u1 = await ctx.db.insert("users", {
+        email: "with-credits@example.com",
+        isAnonymous: false,
+      });
+      const u2 = await ctx.db.insert("users", {
+        email: "no-credits@example.com",
+        isAnonymous: false,
+      });
+      await ctx.db.insert("hostEntitlements", {
+        userId: u1,
+        plan: "host_pass",
+        dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+        creditBalance: 45,
+        polarCustomerId: "cus_u1",
+        polarSubscriptionId: "sub_u1",
+        expiresAt: NOW_MS + 86_400_000,
+        lastSubscriptionEventAt: NOW_MS,
+        updatedAt: NOW_MS,
+      });
+      await ctx.db.insert("hostEntitlements", {
+        userId: u2,
+        plan: "host_pass",
+        dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+        creditBalance: 0,
+        polarCustomerId: "cus_u2",
+        polarSubscriptionId: "sub_u2",
+        expiresAt: NOW_MS + 86_400_000,
+        lastSubscriptionEventAt: NOW_MS,
+        updatedAt: NOW_MS,
+      });
+      return { hostWithCredits: u1, hostWithoutCredits: u2 };
+    });
+
+    // 1. subscription.canceled means cancel-at-period-end: Host Pass stays active and expiresAt refreshes
+    const updatedExpiry = NOW_MS + 172_800_000;
+    await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+      webhookId: "wh_cancel_u1",
+      webhookTimestampMs: NOW_MS + 10_000,
+      event: {
+        kind: "subscription.canceled",
+        eventType: "subscription.canceled",
+        polarSubscriptionId: "sub_u1",
+        status: "canceled",
+        expiresAt: updatedExpiry,
+      },
+      now: NOW_MS + 10_000,
+    });
+
+    const ent1AfterCancel = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", hostWithCredits))
+        .unique(),
+    );
+    expect(ent1AfterCancel?.plan).toBe("host_pass");
+    expect(ent1AfterCancel?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
+    expect(ent1AfterCancel?.expiresAt).toBe(updatedExpiry);
+
+    // 2. Late revoke for a DIFFERENT (old) subscription ID must NOT downgrade active sub_u2
+    const mismatchedRevoke = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_revoke_old_sub_u2",
+        webhookTimestampMs: NOW_MS + 15_000,
+        event: {
+          kind: "subscription.revoked",
+          eventType: "subscription.revoked",
+          polarSubscriptionId: "sub_u2_old",
+          status: "revoked",
+          polarCustomerId: "cus_u2",
+        },
+        now: NOW_MS + 15_000,
+      },
+    );
+    expect(mismatchedRevoke.status).toBe("ignored");
+
+    // 3. Matching subscription.revoked downgrades u1 -> credits (45) and u2 -> free (0)
+    await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+      webhookId: "wh_revoke_u1",
+      webhookTimestampMs: NOW_MS + 20_000,
+      event: {
+        kind: "subscription.revoked",
+        eventType: "subscription.revoked",
+        polarSubscriptionId: "sub_u1",
+        status: "revoked",
+      },
+      now: NOW_MS + 20_000,
+    });
+
+    await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+      webhookId: "wh_revoke_u2",
+      webhookTimestampMs: NOW_MS + 20_000,
+      event: {
+        kind: "subscription.revoked",
+        eventType: "subscription.revoked",
+        polarSubscriptionId: "sub_u2",
+        status: "revoked",
+        polarCustomerId: "cus_u2",
+      },
+      now: NOW_MS + 20_000,
+    });
+
+    // 4. Stale retried subscription.updated(active) with older timestamp must NOT resurrect revoked u2
+    const staleResurrect = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_stale_active_u2",
+        webhookTimestampMs: NOW_MS + 5_000,
+        event: {
+          kind: "subscription.updated",
+          eventType: "subscription.updated",
+          polarSubscriptionId: "sub_u2",
+          status: "active",
+          polarCustomerId: "cus_u2",
+          expiresAt: NOW_MS + 86_400_000,
+          eventTimestampMs: NOW_MS + 5_000,
+        },
+        now: NOW_MS + 25_000,
+      },
+    );
+    expect(staleResurrect.status).toBe("ignored");
+
+    const [ent1, ent2] = await t.run(async (ctx) => [
+      await ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", hostWithCredits))
+        .unique(),
+      await ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", hostWithoutCredits))
+        .unique(),
+    ]);
+
+    expect(ent1?.plan).toBe("credits");
+    expect(ent1?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+    expect(ent1?.creditBalance).toBe(45);
+    expect(ent1?.expiresAt).toBeUndefined();
+
+    expect(ent2?.plan).toBe("free");
+    expect(ent2?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+    expect(ent2?.creditBalance).toBe(0);
+    expect(ent2?.expiresAt).toBeUndefined();
+  });
+
+  it("returns null for unauthenticated getMyEntitlement and accurate daily usage for authenticated hosts", async () => {
+    const t = convexTest(schema);
+
+    const unauth = await t.query(api.billingMutations.getMyEntitlement, {});
+    expect(unauth).toBeNull();
+
+    const { userId } = await t.run(async (ctx) => {
+      const uId = await ctx.db.insert("users", {
+        email: "player@example.com",
+        name: "Player One",
+        isAnonymous: false,
+      });
+      const rId = await ctx.db.insert("rooms", {
+        code: "BILL01",
+        name: "Billing Test Room",
+        hostId: uId,
+        status: "playing",
+        settings: {
+          maxPlayers: 8,
+          roundsPerGame: 3,
+          timePerRound: 60,
+          isPrivate: false,
+          allowLateJoin: true,
+        },
+        createdAt: Date.now(),
+      });
+      const cardId = await ctx.db.insert("questionCards", {
+        text: "Draw a wizard",
+        isActive: true,
+      });
+      const rndId = await ctx.db.insert("rounds", {
+        roomId: rId,
+        roundNumber: 1,
+        questionCardId: cardId,
+        status: "generating",
+        startedAt: Date.now(),
+      });
+
+      const todayKey = getUtcDayKey(Date.now());
+      // Two succeeded fresh images (count toward quota)
+      await ctx.db.insert("generationLedger", {
+        dayKey: todayKey,
+        hostUserId: uId,
+        roomId: rId,
+        roundId: rndId,
+        provider: "fal",
+        model: "fal/flux-schnell",
+        estimatedCostUsd: 0.003,
+        cacheHit: false,
+        status: "succeeded",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("generationLedger", {
+        dayKey: todayKey,
+        hostUserId: uId,
+        roomId: rId,
+        roundId: rndId,
+        provider: "google",
+        model: "google/gemini-2.5-flash-image",
+        estimatedCostUsd: 0.039,
+        cacheHit: false,
+        status: "succeeded",
+        createdAt: Date.now(),
+      });
+      // Cache hit and failed image must NOT count toward dailyImagesUsed
+      await ctx.db.insert("generationLedger", {
+        dayKey: todayKey,
+        hostUserId: uId,
+        roomId: rId,
+        roundId: rndId,
+        provider: "fal",
+        model: "fal/flux-schnell",
+        estimatedCostUsd: 0,
+        cacheHit: true,
+        status: "succeeded",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("generationLedger", {
+        dayKey: todayKey,
+        hostUserId: uId,
+        roomId: rId,
+        roundId: rndId,
+        provider: "google",
+        model: "google/gemini-2.5-flash-image",
+        estimatedCostUsd: 0,
+        cacheHit: false,
+        status: "failed",
+        createdAt: Date.now(),
+      });
+
+      return { userId: uId };
+    });
+
+    const authed = t.withIdentity({ subject: `${userId}|session_1` });
+    const freeView = await authed.query(api.billingMutations.getMyEntitlement, {});
+
+    expect(freeView).toEqual({
+      plan: "free",
+      dailyImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
+      dailyImagesUsed: 2,
+      dailyImagesRemaining: DEFAULT_DAILY_HOST_IMAGE_LIMIT - 2,
+      creditBalance: 0,
+      expiresAt: null,
+      isBillingConfigured: false,
+      isAnonymous: false,
+    });
+
+    process.env.POLAR_ACCESS_TOKEN = "polar_oat_test";
+    process.env.POLAR_WEBHOOK_SECRET = TEST_SECRET_WHSEC;
+    process.env.POLAR_PRODUCT_HOST_PASS_ID = "prod_host_pass";
+
+    const futureExpiry = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    await t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+      webhookId: "wh_upgrade_live",
+      event: {
+        kind: "subscription.active",
+        eventType: "subscription.active",
+        polarSubscriptionId: "sub_live_1",
+        status: "active",
+        userId,
+        polarCustomerId: "cus_live_1",
+        expiresAt: futureExpiry,
+      },
+    });
+
+    const hostPassView = await authed.query(
+      api.billingMutations.getMyEntitlement,
+      {},
+    );
+    expect(hostPassView).toEqual({
+      plan: "host_pass",
+      dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+      dailyImagesUsed: 2,
+      dailyImagesRemaining: HOST_PASS_DAILY_IMAGE_LIMIT - 2,
+      creditBalance: 0,
+      expiresAt: futureExpiry,
+      isBillingConfigured: true,
+      isAnonymous: false,
+    });
+  });
+
+  it("enforces fail-closed 503, 401 signature rejection, and 200 idempotent fulfillment on POST /webhooks/polar", async () => {
+    const t = convexTest(schema);
+    const userId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        email: "webhook-http@example.com",
+        isAnonymous: false,
+      });
+    });
+
+    const body = JSON.stringify({
+      type: "order.paid",
+      data: {
+        id: "ord_http_1",
+        customer_id: "cus_http_1",
+        metadata: { userId, productKind: "credits_100" },
+      },
+    });
+
+    // 1. Unconfigured secret -> 503
+    const unconfiguredRes = await t.fetch("/webhooks/polar", {
+      method: "POST",
+      body,
+    });
+    expect(unconfiguredRes.status).toBe(503);
+
+    // 2. Configured secret, bad signature -> 401
+    process.env.POLAR_WEBHOOK_SECRET = TEST_SECRET_WHSEC;
+    const nowSec = String(Math.floor(Date.now() / 1000));
+    const badSigRes = await t.fetch("/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "webhook-id": "wh_http_1",
+        "webhook-timestamp": nowSec,
+        "webhook-signature": "v1,aW52YWxpZA==",
+      },
+      body,
+    });
+    expect(badSigRes.status).toBe(401);
+
+    // 3. Valid signature -> 200 processed
+    const validSig = await signStandardWebhook({
+      secret: TEST_SECRET_WHSEC,
+      webhookId: "wh_http_1",
+      webhookTimestamp: nowSec,
+      rawBody: body,
+    });
+    const okRes = await t.fetch("/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "webhook-id": "wh_http_1",
+        "webhook-timestamp": nowSec,
+        "webhook-signature": validSig,
+      },
+      body,
+    });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toEqual({
+      received: true,
+      duplicate: false,
+      status: "processed",
+    });
+
+    // 4. Replay of same signed webhook -> 200 duplicate without double-crediting
+    const replayRes = await t.fetch("/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "webhook-id": "wh_http_1",
+        "webhook-timestamp": nowSec,
+        "webhook-signature": validSig,
+      },
+      body,
+    });
+    expect(replayRes.status).toBe(200);
+    expect(await replayRes.json()).toEqual({
+      received: true,
+      duplicate: true,
+      status: "processed",
+    });
+
+    const ent = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+    );
+    expect(ent?.creditBalance).toBe(100);
+  });
+
+  it("rejects unauthenticated and anonymous users cleanly in createCheckoutSession", async () => {
+    const t = convexTest(schema);
+    const anonUserId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        name: "Guest Player",
+        isAnonymous: true,
+      });
+    });
+
+    const unauthRes = await t.action(api.billing.createCheckoutSession, {
+      productKind: "host_pass",
+    });
+    expect(unauthRes).toEqual({
+      ok: false,
+      error: "Sign in with email to purchase a Host Pass or credits.",
+    });
+
+    const anonAuthed = t.withIdentity({ subject: `${anonUserId}|anon_sess` });
+    const anonRes = await anonAuthed.action(api.billing.createCheckoutSession, {
+      productKind: "credits_100",
+    });
+    expect(anonRes).toEqual({
+      ok: false,
+      error: "Sign in with email to purchase a Host Pass or credits.",
+    });
+  });
+
+  it("activates Host Pass on subscription.updated trialing and ignores past_due without upgrading", async () => {
+    const t = convexTest(schema);
+    const userId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        email: "trial@example.com",
+        isAnonymous: false,
+      });
+    });
+
+    const pastDue = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_past_due",
+        event: {
+          kind: "subscription.updated",
+          eventType: "subscription.updated",
+          polarSubscriptionId: "sub_trial_1",
+          status: "past_due",
+          userId,
+          polarCustomerId: "cus_trial_1",
+        },
+        now: NOW_MS,
+      },
+    );
+    expect(pastDue).toEqual({ duplicate: false, status: "ignored" });
+
+    const beforeTrial = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+    );
+    expect(beforeTrial).toBeNull();
+
+    const trialEnds = NOW_MS + 14 * 24 * 60 * 60 * 1000;
+    const trialing = await t.mutation(
+      internal.billingMutations.applyPolarWebhookEvent,
+      {
+        webhookId: "wh_trialing",
+        event: {
+          kind: "subscription.updated",
+          eventType: "subscription.updated",
+          polarSubscriptionId: "sub_trial_1",
+          status: "trialing",
+          userId,
+          polarCustomerId: "cus_trial_1",
+          expiresAt: trialEnds,
+        },
+        now: NOW_MS + 1000,
+      },
+    );
+    expect(trialing).toEqual({ duplicate: false, status: "processed" });
+
+    const afterTrial = await t.run(async (ctx) =>
+      ctx.db
+        .query("hostEntitlements")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+    );
+    expect(afterTrial?.plan).toBe("host_pass");
+    expect(afterTrial?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
+    expect(afterTrial?.expiresAt).toBe(trialEnds);
+  });
+});
+
+describe("Polar checkout payload construction and response parsing via fetch seam", () => {
+  const configuredEnv: PolarEnv = {
+    POLAR_ACCESS_TOKEN: "polar_oat_secret_token",
+    POLAR_WEBHOOK_SECRET: TEST_SECRET_WHSEC,
+    POLAR_SERVER: "sandbox",
+    POLAR_PRODUCT_HOST_PASS_ID: "prod_host_pass_123",
+    POLAR_PRODUCT_CREDITS_100_ID: "prod_credits_100_123",
+    POLAR_PRODUCT_CREDITS_500_ID: "prod_credits_500_123",
+    SITE_URL: "https://prompty.app",
+  };
+
+  it("reports billing configuration readiness accurately", () => {
+    expect(isPolarBillingConfigured({})).toBe(false);
+    expect(
+      isPolarBillingConfigured({
+        POLAR_ACCESS_TOKEN: "tok",
+        POLAR_WEBHOOK_SECRET: "sec",
+      }),
+    ).toBe(false);
+    expect(isPolarBillingConfigured(configuredEnv)).toBe(true);
+  });
+
+  it("sends sandbox checkout request with bearer auth, product id, email, success_url, and metadata", async () => {
+    const recorded: Array<{ url: string; init: RequestInit | undefined }> = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      recorded.push({ url: String(input), init });
+      return new Response(
+        JSON.stringify({
+          id: "chk_sandbox_001",
+          url: "https://sandbox.polar.sh/checkout/chk_sandbox_001",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const result = await createPolarCheckoutWithFetch({
+      userId: "user_123",
+      customerEmail: "host@prompty.app",
+      productKind: "host_pass",
+      successUrl: "https://prompty.app/app/dashboard?upgraded=1",
+      env: configuredEnv,
+      fetchFn: fakeFetch,
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      checkoutId: "chk_sandbox_001",
+      checkoutUrl: "https://sandbox.polar.sh/checkout/chk_sandbox_001",
+    });
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].url).toBe(POLAR_SANDBOX_CHECKOUTS_URL);
+    expect(recorded[0].init?.method).toBe("POST");
+    expect(recorded[0].init?.headers).toEqual({
+      Authorization: "Bearer polar_oat_secret_token",
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    });
+    expect(JSON.parse(String(recorded[0].init?.body))).toEqual({
+      products: ["prod_host_pass_123"],
+      customer_email: "host@prompty.app",
+      success_url: "https://prompty.app/app/dashboard?upgraded=1",
+      metadata: {
+        userId: "user_123",
+        productKind: "host_pass",
+      },
+    });
+  });
+
+  it("targets production Polar API when POLAR_SERVER is not sandbox", async () => {
+    let calledUrl = "";
+    const fakeFetch: typeof fetch = async (input) => {
+      calledUrl = String(input);
+      return new Response(
+        JSON.stringify({
+          id: "chk_prod_001",
+          url: "https://buy.polar.sh/chk_prod_001",
+        }),
+        { status: 200 },
+      );
+    };
+
+    const result = await createPolarCheckoutWithFetch({
+      userId: "user_prod",
+      customerEmail: "prod@prompty.app",
+      productKind: "credits_500",
+      env: { ...configuredEnv, POLAR_SERVER: "production" },
+      fetchFn: fakeFetch,
+    });
+
+    expect(calledUrl).toBe(POLAR_PRODUCTION_CHECKOUTS_URL);
+    expect(result).toEqual({
+      ok: true,
+      checkoutId: "chk_prod_001",
+      checkoutUrl: "https://buy.polar.sh/chk_prod_001",
+    });
+  });
+
+  it("returns typed failures for unconfigured env, invalid successUrl, HTTP errors, and malformed responses", async () => {
+    const unconfigured = await createPolarCheckoutWithFetch({
+      userId: "user_1",
+      productKind: "host_pass",
+      env: {},
+    });
+    expect(unconfigured.ok).toBe(false);
+
+    const invalidReturnUrl = await createPolarCheckoutWithFetch({
+      userId: "user_1",
+      productKind: "credits_100",
+      successUrl: "javascript:alert(1)",
+      env: configuredEnv,
+    });
+    expect(invalidReturnUrl.ok).toBe(false);
+
+    const providerError = await createPolarCheckoutWithFetch({
+      userId: "user_1",
+      productKind: "credits_100",
+      env: configuredEnv,
+      fetchFn: async () => new Response("Unauthorized", { status: 401 }),
+    });
+    expect(providerError).toEqual({
+      ok: false,
+      error: "Unable to start checkout (provider returned 401).",
+    });
+
+    expect(parsePolarCheckoutResponse(null).ok).toBe(false);
+    expect(parsePolarCheckoutResponse({ id: "chk_1", url: "ftp://bad" }).ok).toBe(
+      false,
+    );
+  });
+});

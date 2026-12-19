@@ -127,30 +127,23 @@ function resolveHostAllowance(
   }
 
   const expired = isEntitlementExpired(entitlement, now);
+  const availableCredits = Math.max(0, entitlement.creditBalance);
 
   if (entitlement.plan === "free" || expired) {
     const dailyLimit =
       entitlement.plan === "free"
         ? Math.max(0, entitlement.dailyImageLimit)
         : defaultHostDailyLimit;
+    const dailyRemaining = Math.max(0, dailyLimit - safeHostUsed);
     return {
-      hostRemaining: Math.max(0, dailyLimit - safeHostUsed),
-      usesCredit: false,
+      hostRemaining: dailyRemaining + availableCredits,
+      usesCredit: dailyRemaining === 0 && availableCredits > 0,
     };
   }
 
-  if (entitlement.plan === "host_pass") {
-    const dailyLimit = Math.max(0, entitlement.dailyImageLimit);
-    return {
-      hostRemaining: Math.max(0, dailyLimit - safeHostUsed),
-      usesCredit: false,
-    };
-  }
-
-  // `credits` plan: daily allowance is consumed first; once exhausted, prepaid credits cover additional images.
+  // `host_pass` and `credits` plans: daily allowance is consumed first; prepaid credits stack cleanly once exhausted.
   const dailyLimit = Math.max(0, entitlement.dailyImageLimit);
   const dailyRemaining = Math.max(0, dailyLimit - safeHostUsed);
-  const availableCredits = Math.max(0, entitlement.creditBalance);
 
   return {
     hostRemaining: dailyRemaining + availableCredits,

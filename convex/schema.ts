@@ -238,8 +238,18 @@ export default defineSchema({
     polarCustomerId: v.optional(v.string()),
     polarSubscriptionId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
+    lastSubscriptionEventAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
-    .index("by_polar_customer", ["polarCustomerId"]),
+    .index("by_polar_customer", ["polarCustomerId"])
+    .index("by_polar_subscription", ["polarSubscriptionId"]),
+
+  // Idempotency log for verified Polar.sh webhooks
+  polarWebhookEvents: defineTable({
+    webhookId: v.string(),
+    eventType: v.string(),
+    status: v.union(v.literal("processed"), v.literal("ignored")),
+    processedAt: v.float64(),
+  }).index("by_webhook_id", ["webhookId"]),
 });
