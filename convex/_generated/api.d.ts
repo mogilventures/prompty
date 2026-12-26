@@ -30,6 +30,7 @@ import type * as game_scoring from "../game/scoring.js";
 import type * as game_state from "../game/state.js";
 import type * as game_voting from "../game/voting.js";
 import type * as game from "../game.js";
+import type * as generate_externalPackageVersions from "../generate/externalPackageVersions.js";
 import type * as generate_fal from "../generate/fal.js";
 import type * as generate_generate from "../generate/generate.js";
 import type * as generate_google from "../generate/google.js";
@@ -81,6 +82,7 @@ declare const fullApi: ApiFromModules<{
   "game/state": typeof game_state;
   "game/voting": typeof game_voting;
   game: typeof game;
+  "generate/externalPackageVersions": typeof generate_externalPackageVersions;
   "generate/fal": typeof generate_fal;
   "generate/generate": typeof generate_generate;
   "generate/google": typeof generate_google;
