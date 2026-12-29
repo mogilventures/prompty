@@ -179,7 +179,7 @@ export function CustomDeckDialog({
     const mod = moderatePromptText(trimmed, {
       workSafeStrict: effectiveWorkSafe,
     });
-    if (!mod.allowed) {
+    if (mod.allowed === false) {
       toast.error(mod.userMessage);
       return;
     }

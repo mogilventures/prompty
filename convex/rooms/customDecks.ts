@@ -131,8 +131,8 @@ export const updateCustomDeck = mutation({
       .withIndex("by_custom_deck", (q) => q.eq("customDeckId", args.deckId))
       .collect();
 
-    const anyAttachedRoomWorkSafe = attachedRooms.some((room) =>
-      isRoomWorkSafe(room.settings)
+    const anyAttachedRoomWorkSafe = attachedRooms.some(
+      (room) => room.status !== "finished" && isRoomWorkSafe(room.settings)
     );
     const workSafeStrict = occasion === "corporate" || anyAttachedRoomWorkSafe;
 

@@ -364,7 +364,7 @@ export function validateAndSanitizeDeckPrompts(
     const moderation = moderatePromptText(cleaned, {
       workSafeStrict: options.workSafeStrict,
     });
-    if (!moderation.allowed) {
+    if (moderation.allowed === false) {
       throw new ConvexError(moderation.userMessage);
     }
 

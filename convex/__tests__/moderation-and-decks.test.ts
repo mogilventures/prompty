@@ -17,6 +17,7 @@ import {
   validateAndSanitizeDeckPrompts,
 } from "../lib/customDeck";
 import { CUSTOM_CARD_SENTINEL_TEXT } from "../game/rounds";
+import { PRIVATE_CUSTOM_PROMPT_PLACEHOLDER } from "../game/state";
 
 function asUser(t: ReturnType<typeof convexTest>, userId: Id<"users">) {
   return t.withIdentity({ subject: `${userId}|test_session` });
@@ -115,9 +116,23 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "p 0 r n",
         "p.o.r.n scene with n00ds and p0rn",
         "n*gger",
+        "n**ger",
         "p0rn!",
         "nud3!",
         "n1gger!",
+        "!porn",
+        "!!porn",
+        "!p0rn",
+        "!nude woman",
+        "!nigger",
+        "$porn",
+        "sexy !schoolgirl",
+        "penises",
+        "dildos",
+        "pornstar",
+        "nudity",
+        "fags",
+        "porn1",
         "schoolgirls in lingerie",
         "sexy teens at a party",
         "seductive teenagers",
@@ -132,6 +147,15 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "16 year old seductive",
         "17 years old naked",
         "9-year-old erotic",
+        "sexy 12 year olds",
+        "sexy 12-year-olds",
+        "12 year olds in lingerie",
+        "sexy 12yos",
+        "sexy 12yr old",
+        "sexy twelve year old",
+        "sexy tweens",
+        "sexy middle schoolers",
+        "horny teens",
         "blowjobs",
         "rapists",
         "sex scene",
@@ -142,16 +166,38 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
       for (const prompt of hardBlockedPrompts) {
         const res = moderatePromptText(prompt);
         expect(res.allowed, `expected hard-block for: ${prompt}`).toBe(false);
-        if (!res.allowed) {
+        if (res.allowed === false) {
           expect(res.userMessage).toBe(HARD_BLOCK_MESSAGE);
+        }
+      }
+
+      const minorSexualizedPrompts = [
+        "sexy !schoolgirl",
+        "sexy 12 year olds",
+        "sexy 12-year-olds",
+        "12 year olds in lingerie",
+        "sexy 12yos",
+        "sexy 12yr old",
+        "sexy twelve year old",
+        "sexy tweens",
+        "sexy middle schoolers",
+        "horny teens",
+      ];
+      for (const prompt of minorSexualizedPrompts) {
+        const res = moderatePromptText(prompt);
+        expect(res.allowed, `expected csam_minors for: ${prompt}`).toBe(false);
+        if (res.allowed === false) {
+          expect(res.category).toBe("csam_minors");
         }
       }
 
       const strictBlockedPrompts = [
         "f*ck this meeting",
+        "!fuck this",
         "sh*t happens",
         "sh!t show",
         "sex on the desk",
+        "horny coworker",
         "bring weed to the offsite",
         "hiring strippers",
         "kill the boss",
@@ -162,7 +208,7 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
       for (const prompt of strictBlockedPrompts) {
         const res = moderatePromptText(prompt, { workSafeStrict: true });
         expect(res.allowed, `expected strict-block for: ${prompt}`).toBe(false);
-        if (!res.allowed) {
+        if (res.allowed === false) {
           expect(res.userMessage).toBe(WORK_SAFE_BLOCK_MESSAGE);
         }
       }
@@ -181,6 +227,7 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "spic and span kitchen",
         "Suicide Squad",
         "naked mole rat",
+        "naked cake",
         "Nissan Skyline R34",
       ];
 
@@ -199,6 +246,8 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "Dick Van Dyke dancing on a rooftop",
         "kids reading a comic strip",
         "naked mole rat",
+        "naked cake",
+        "weed the garden",
         "Nissan Skyline R34",
       ];
 
@@ -521,6 +570,18 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
           .first()
       );
       expect(round?.customPromptText).toBeUndefined();
+
+      await t.run(async (ctx) => {
+        await ctx.db.patch(workSafeRoomId, {
+          status: "finished",
+          finishedAt: Date.now(),
+        });
+      });
+
+      await hostClient.mutation(api.rooms.customDecks.updateCustomDeck, {
+        deckId: cleanDeckId,
+        prompts: ["What a bullshit Monday at brunch"],
+      });
     });
 
     it("enforces room-member privacy, detaches deck on host transfer, reuses sentinel questionCard, and supports delete (B4, N1, N3)", async () => {
@@ -665,6 +726,104 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
       expect(rounds[2].customPromptText).toBeUndefined();
       expect(rounds[2].card?.isActive).toBe(true);
       expect(rounds[2].card?.category).toBe("funny");
+
+      await t.run(async (ctx) => {
+        await ctx.db.patch(roomId, { currentRound: 1 });
+      });
+
+      const hostGameState = await hostClient.query(api.game.getGameState, {
+        roomId,
+      });
+      expect(customPrompts).toContain(hostGameState?.round?.question);
+
+      const guestGameState = await guestClient.query(api.game.getGameState, {
+        roomId,
+      });
+      expect(guestGameState?.round?.question).toBe(
+        hostGameState?.round?.question
+      );
+
+      const nonMemberGameState = await otherHostClient.query(
+        api.game.getGameState,
+        { roomId }
+      );
+      expect(nonMemberGameState?.round?.question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(customPrompts).not.toContain(nonMemberGameState?.round?.question);
+
+      const anonGameState = await t.query(api.game.getGameState, { roomId });
+      expect(anonGameState?.round?.question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(customPrompts).not.toContain(anonGameState?.round?.question);
+
+      await t.run(async (ctx) => {
+        const roomRounds = await ctx.db
+          .query("rounds")
+          .withIndex("by_room", (q) => q.eq("roomId", roomId))
+          .collect();
+        for (const r of roomRounds) {
+          await ctx.db.patch(r._id, {
+            status: "complete",
+            endedAt: Date.now(),
+          });
+        }
+        await ctx.db.patch(roomId, {
+          status: "finished",
+          currentRound: 3,
+          finishedAt: Date.now(),
+        });
+      });
+
+      const hostSummary = await hostClient.query(api.game.getGameSummary, {
+        roomId,
+      });
+      expect(hostSummary?.roundHighlights).toHaveLength(3);
+      expect(
+        new Set([
+          hostSummary?.roundHighlights[0].question,
+          hostSummary?.roundHighlights[1].question,
+        ])
+      ).toEqual(new Set(customPrompts));
+      expect(hostSummary?.roundHighlights[2].question).toBe(
+        rounds[2].card?.text
+      );
+
+      const guestSummary = await guestClient.query(api.game.getGameSummary, {
+        roomId,
+      });
+      expect(
+        new Set([
+          guestSummary?.roundHighlights[0].question,
+          guestSummary?.roundHighlights[1].question,
+        ])
+      ).toEqual(new Set(customPrompts));
+
+      const nonMemberSummary = await otherHostClient.query(
+        api.game.getGameSummary,
+        { roomId }
+      );
+      expect(nonMemberSummary?.roundHighlights[0].question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(nonMemberSummary?.roundHighlights[1].question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(nonMemberSummary?.roundHighlights[2].question).toBe(
+        rounds[2].card?.text
+      );
+
+      const anonSummary = await t.query(api.game.getGameSummary, { roomId });
+      expect(anonSummary?.roundHighlights[0].question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(anonSummary?.roundHighlights[1].question).toBe(
+        PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+      );
+      expect(anonSummary?.roundHighlights[2].question).toBe(
+        rounds[2].card?.text
+      );
 
       const { roomId: transferRoomId, code: transferCode } =
         await hostClient.mutation(api.rooms.create.createRoom, {

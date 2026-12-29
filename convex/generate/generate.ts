@@ -515,7 +515,7 @@ export const testGeneration = internalAction({
   handler: async (ctx, { prompt, model }) => {
     const sanitized = sanitizePrompt(prompt);
     const moderation = moderatePromptText(sanitized);
-    if (!moderation.allowed) {
+    if (moderation.allowed === false) {
       return {
         success: false,
         error: moderation.userMessage,

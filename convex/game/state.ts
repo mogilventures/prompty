@@ -9,6 +9,8 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { countVotesPerImage, sortByImageId } from "../lib/gameLogic";
 import { roastLineValidator, type RoastLine } from "../lib/roast";
 
+export const PRIVATE_CUSTOM_PROMPT_PLACEHOLDER = "[Private Custom Prompt]";
+
 /**
  * Get current game state for frontend rendering
  */
@@ -81,6 +83,11 @@ export const getGameState = query({
           .unique()
       : null;
 
+    const isRoomMember =
+      userId !== null &&
+      (room.hostId === userId ||
+        (currentPlayer !== null && currentPlayer.status !== "kicked"));
+
     let round:
       | {
           _id: Id<"rounds">;
@@ -105,11 +112,17 @@ export const getGameState = query({
 
       if (roundData) {
         const card = await ctx.db.get(roundData.questionCardId);
+        const question =
+          roundData.customPromptText !== undefined
+            ? isRoomMember
+              ? roundData.customPromptText
+              : PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+            : (card?.text ?? "Unknown question");
         round = {
           _id: roundData._id,
           status: roundData.status,
           phaseEndTime: roundData.phaseEndTime,
-          question: roundData.customPromptText ?? card?.text ?? "Unknown question",
+          question,
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
           ...((roundData.status === "results" || roundData.status === "complete") &&
@@ -338,6 +351,17 @@ export const getGameSummary = query({
 
     const userId = await getAuthUserId(ctx);
     const isHost = userId !== null && room.hostId === userId;
+    const currentPlayer =
+      userId !== null
+        ? await ctx.db
+            .query("players")
+            .withIndex("by_room_and_user", (q) =>
+              q.eq("roomId", args.roomId).eq("userId", userId)
+            )
+            .unique()
+        : null;
+    const isRoomMember =
+      isHost || (currentPlayer !== null && currentPlayer.status !== "kicked");
 
     const allPlayers = await ctx.db
       .query("players")
@@ -500,7 +524,12 @@ export const getGameSummary = query({
 
       roundHighlights.push({
         roundNumber: round.roundNumber,
-        question: round.customPromptText ?? card?.text ?? "Unknown question",
+        question:
+          round.customPromptText !== undefined
+            ? isRoomMember
+              ? round.customPromptText
+              : PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+            : (card?.text ?? "Unknown question"),
         winners,
       });
     }
