@@ -6,7 +6,7 @@ import { internalAction } from "../_generated/server";
 
 export const EXPECTED_EXTERNAL_PACKAGES = {
   openai: "5.23.2",
-  sharp: "0.33.5",
+  sharp: "0.35.6",
 };
 
 export const checkExternalPackageVersions = internalAction({
