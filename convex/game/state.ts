@@ -109,7 +109,7 @@ export const getGameState = query({
           _id: roundData._id,
           status: roundData.status,
           phaseEndTime: roundData.phaseEndTime,
-          question: card?.text ?? "Unknown question",
+          question: roundData.customPromptText ?? card?.text ?? "Unknown question",
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
           ...((roundData.status === "results" || roundData.status === "complete") &&
@@ -500,7 +500,7 @@ export const getGameSummary = query({
 
       roundHighlights.push({
         roundNumber: round.roundNumber,
-        question: card?.text ?? "Unknown question",
+        question: round.customPromptText ?? card?.text ?? "Unknown question",
         winners,
       });
     }

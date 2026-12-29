@@ -22,6 +22,8 @@ const Signup = createLazyRoute(() => import("./pages/Signup"), "signup");
 const GameClient = createLazyRoute(() => import("./pages/GameClient"), "game");
 const Dashboard = createLazyRoute(() => import("./pages/Dashboard"), "dashboard");
 const RecapPage = createLazyRoute(() => import("./pages/RecapPage"), "match recap");
+const EventsPage = createLazyRoute(() => import("./pages/EventsPage"), "event kits");
+const TeamsPage = createLazyRoute(() => import("./pages/TeamsPage"), "corporate team events");
 const TermsOfService = createLazyRoute(() => import("./pages/TermsOfService"), "terms of service");
 const DisplayScreen = createLazyRoute(() => import("./pages/DisplayScreen"), "big screen");
 const StreamOverlay = createLazyRoute(() => import("./pages/StreamOverlay"), "stream overlay");
@@ -62,6 +64,8 @@ function AppRoutes() {
       <Route path="/join" element={<JoinRoom />} />
       <Route path="/join/:code" element={<JoinRoom />} />
       <Route path="/recap/:recapId" element={<RecapPage />} />
+      <Route path="/events" element={<EventsPage />} />
+      <Route path="/teams" element={<TeamsPage />} />
       <Route
         path="/login"
         element={isHostAuthenticated ? <PostLoginRedirect /> : <Login />}

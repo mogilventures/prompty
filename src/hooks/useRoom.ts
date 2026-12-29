@@ -53,6 +53,7 @@ export function useRoom(roomId: string | undefined) {
     isPrivate?: boolean;
     categories?: string[];
     enableVoiceHost?: boolean;
+    workSafeStrict?: boolean;
   }) => {
     if (!roomId) return;
     

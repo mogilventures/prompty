@@ -11,6 +11,7 @@ import {
   computeEarlyTransitionDelayMs,
   getPromptPhaseDurationMs,
 } from "./phases";
+import { assertModeratedPrompt, isRoomWorkSafe } from "../lib/moderation";
 
 const log = gameLog.prompts;
 
@@ -44,6 +45,11 @@ export const submitPrompt = mutation({
     if (!room || !room.currentRound) {
       throw new Error("No active round");
     }
+
+    assertModeratedPrompt(promptToUse, {
+      workSafeStrict: isRoomWorkSafe(room.settings),
+    });
+
     const currentRoundNumber = room.currentRound;
 
     const round = await ctx.db

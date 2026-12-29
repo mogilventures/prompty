@@ -15,6 +15,7 @@ export const updateRoomSettings = mutation({
       isPrivate: v.optional(v.boolean()),
       categories: v.optional(v.array(v.string())),
       enableVoiceHost: v.optional(v.boolean()),
+      workSafeStrict: v.optional(v.boolean()),
     }),
   },
   returns: v.null(),
@@ -62,6 +63,10 @@ export const updateRoomSettings = mutation({
 
     if (args.settings.enableVoiceHost !== undefined) {
       newSettings.enableVoiceHost = args.settings.enableVoiceHost;
+    }
+
+    if (args.settings.workSafeStrict !== undefined) {
+      newSettings.workSafeStrict = args.settings.workSafeStrict;
     }
 
     await ctx.db.patch(args.roomId, { settings: newSettings });

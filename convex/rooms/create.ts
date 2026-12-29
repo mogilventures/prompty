@@ -70,6 +70,7 @@ export const createRoom = mutation({
         isPrivate: v.optional(v.boolean()),
         categories: v.optional(v.array(v.string())),
         enableVoiceHost: v.optional(v.boolean()),
+        workSafeStrict: v.optional(v.boolean()),
       })
     ),
     attribution: v.optional(attributionValidator),
@@ -120,6 +121,9 @@ export const createRoom = mutation({
           ? { categories: validatedCategories }
           : {}),
         enableVoiceHost: args.settings?.enableVoiceHost ?? true,
+        ...(args.settings?.workSafeStrict !== undefined
+          ? { workSafeStrict: args.settings.workSafeStrict }
+          : {}),
       },
       displayToken: createDisplayToken(),
       createdAt: now,

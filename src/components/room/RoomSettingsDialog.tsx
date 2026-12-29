@@ -21,6 +21,7 @@ interface RoomSettingsDialogProps {
     isPrivate: boolean;
     categories?: string[];
     enableVoiceHost: boolean;
+    workSafeStrict?: boolean;
   };
   onClose: () => void;
   onSave: (settings: {
@@ -30,6 +31,7 @@ interface RoomSettingsDialogProps {
     isPrivate?: boolean;
     categories?: string[];
     enableVoiceHost?: boolean;
+    workSafeStrict?: boolean;
   }) => Promise<void>;
 }
 
@@ -41,6 +43,7 @@ export function RoomSettingsDialog({
   const [settings, setSettings] = useState({
     ...currentSettings,
     categories: currentSettings.categories ?? [],
+    workSafeStrict: currentSettings.workSafeStrict ?? false,
   });
   const [saving, setSaving] = useState(false);
   
@@ -145,7 +148,25 @@ export function RoomSettingsDialog({
             />
           </div>
 
-          {/* Private Room */}
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="workSafeStrict">Work-Safe Strict Filter</Label>
+              <p className="text-xs text-muted-foreground">
+                Blocks profanity and HR-risk phrases before image generation
+              </p>
+            </div>
+            <Switch
+              id="workSafeStrict"
+              checked={settings.workSafeStrict}
+              onCheckedChange={(checked) =>
+                setSettings({
+                  ...settings,
+                  workSafeStrict: checked,
+                })
+              }
+            />
+          </div>
+
           <div className="flex items-center justify-between">
             <Label htmlFor="isPrivate">Private Room</Label>
             <Switch

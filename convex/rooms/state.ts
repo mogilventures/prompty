@@ -23,7 +23,24 @@ export const getRoomState = query({
           allowLateJoin: v.boolean(),
           categories: v.optional(v.array(v.string())),
           enableVoiceHost: v.optional(v.boolean()),
+          workSafeStrict: v.optional(v.boolean()),
         }),
+        customDeckId: v.optional(v.id("customDecks")),
+        customDeck: v.optional(
+          v.object({
+            _id: v.id("customDecks"),
+            title: v.string(),
+            occasion: v.union(
+              v.literal("bachelorette"),
+              v.literal("wedding"),
+              v.literal("birthday"),
+              v.literal("corporate"),
+              v.literal("custom")
+            ),
+            honoreeName: v.optional(v.string()),
+            promptCount: v.float64(),
+          })
+        ),
         currentRound: v.optional(v.float64()),
       }),
       players: v.array(v.object({
@@ -76,6 +93,9 @@ export const getRoomState = query({
     );
 
     const connectedPlayers = playersWithInfo.filter(p => p.status === "connected");
+    const attachedDeck = room.customDeckId
+      ? await ctx.db.get(room.customDeckId)
+      : null;
 
     return {
       room: {
@@ -85,6 +105,20 @@ export const getRoomState = query({
         status: room.status,
         ...(room.isSolo ? { isSolo: true } : {}),
         settings: room.settings,
+        ...(room.customDeckId ? { customDeckId: room.customDeckId } : {}),
+        ...(attachedDeck
+          ? {
+              customDeck: {
+                _id: attachedDeck._id,
+                title: attachedDeck.title,
+                occasion: attachedDeck.occasion,
+                ...(attachedDeck.honoreeName !== undefined
+                  ? { honoreeName: attachedDeck.honoreeName }
+                  : {}),
+                promptCount: attachedDeck.prompts.length,
+              },
+            }
+          : {}),
         currentRound: room.currentRound,
       },
       players: playersWithInfo,

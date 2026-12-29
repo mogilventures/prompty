@@ -6,16 +6,18 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Bot, Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles } from "lucide-react";
+import { Bot, Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles, ShieldCheck, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import LobbyShareCard from "@/components/room/LobbyShareCard";
 import RoomSettingsDialog from "@/components/room/RoomSettingsDialog";
+import CustomDeckDialog from "@/components/room/CustomDeckDialog";
 import UsernameDialog from "@/components/auth/UsernameDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useRoom } from "@/hooks/useRoom";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { getPromptPackLabel } from "../../convex/lib/promptPacks";
+import { isRoomWorkSafe } from "../../convex/lib/moderation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { HostBillingPanel, type QuotaBlock } from "@/components/billing/HostBillingPanel";
 import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
@@ -41,6 +43,7 @@ const Room = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [quotaBlock, setQuotaBlock] = useState<QuotaBlock | null>(null);
   useCheckoutSuccessToast();
+  const [showCustomDeck, setShowCustomDeck] = useState(false);
   const reduceMotion = useReducedMotion();
   
   const showUsernameDialog =
@@ -173,7 +176,17 @@ const Room = () => {
                   </p>
                 </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {isHost && room.status === "waiting" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowCustomDeck(true)}
+                    data-testid="open-custom-deck-btn"
+                  >
+                    <Wand2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                    {room.customDeck ? "Edit Deck" : "Inside-Joke Deck"}
+                  </Button>
+                )}
                 {isHost && (
                   <Button
                     variant="outline"
@@ -373,19 +386,59 @@ const Room = () => {
                 <span>Private: {room.settings.isPrivate ? "Yes" : "No"}</span>
               </div>
             </div>
-            <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center gap-2 text-sm">
-              <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-              <span className="text-muted-foreground">Prompt Packs:</span>
-              {room.settings.categories && room.settings.categories.length > 0 ? (
-                room.settings.categories.map((category) => (
-                  <Badge key={category} variant="secondary" className="rounded-none font-mono text-xs">
-                    {getPromptPackLabel(category)}
+            <div className="mt-4 pt-4 border-t border-border space-y-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                <span className="text-muted-foreground">Prompt Source:</span>
+                {room.customDeck ? (
+                  <>
+                    <Badge variant="default" className="rounded-none font-mono text-xs">
+                      Private Deck: {room.customDeck.title} ({room.customDeck.promptCount} cards)
+                    </Badge>
+                    {isHost && room.status === "waiting" && (
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomDeck(true)}
+                        className="text-xs font-mono text-primary hover:underline"
+                      >
+                        Manage
+                      </button>
+                    )}
+                  </>
+                ) : room.settings.categories && room.settings.categories.length > 0 ? (
+                  room.settings.categories.map((category) => (
+                    <Badge key={category} variant="secondary" className="rounded-none font-mono text-xs">
+                      {getPromptPackLabel(category)}
+                    </Badge>
+                  ))
+                ) : (
+                  <Badge variant="outline" className="rounded-none font-mono text-xs">
+                    All Mix (216 prompts)
                   </Badge>
-                ))
-              ) : (
-                <Badge variant="outline" className="rounded-none font-mono text-xs">
-                  All Mix (216 prompts)
-                </Badge>
+                )}
+                {isRoomWorkSafe(room.settings) && (
+                  <Badge variant="secondary" className="rounded-none font-mono text-xs inline-flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    Work-Safe Strict
+                  </Badge>
+                )}
+              </div>
+              {isHost && room.status === "waiting" && !room.customDeck && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-dashed border-border bg-secondary/40 px-3 py-2.5">
+                  <p className="text-xs text-muted-foreground">
+                    Hosting a birthday, bachelorette, or team offsite? Build a private 12-card inside-joke deck in 60 seconds.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowCustomDeck(true)}
+                    className="shrink-0"
+                  >
+                    <Wand2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    Build Custom Deck
+                  </Button>
+                </div>
               )}
             </div>
           </CardContent>
@@ -460,9 +513,19 @@ const Room = () => {
             isPrivate: room.settings.isPrivate,
             categories: room.settings.categories ?? [],
             enableVoiceHost: room.settings.enableVoiceHost ?? true,
+            workSafeStrict: room.settings.workSafeStrict ?? false,
           }}
           onClose={() => setShowSettings(false)}
           onSave={handleUpdateSettings}
+        />
+      )}
+
+      {showCustomDeck && isHost && room.status === "waiting" && (
+        <CustomDeckDialog
+          roomId={room._id}
+          attachedDeckId={room.customDeckId}
+          workSafeStrict={isRoomWorkSafe(room.settings)}
+          onClose={() => setShowCustomDeck(false)}
         />
       )}
 

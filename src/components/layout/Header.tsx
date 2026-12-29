@@ -1,22 +1,46 @@
-import { Link } from "react-router-dom";
-import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator, MenubarShortcut, MenubarTrigger, MenubarLabel, MenubarRadioGroup, MenubarRadioItem } from "@/components/ui/8bit/menubar";
+import { Link, useLocation } from "react-router-dom";
+import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator, MenubarTrigger, MenubarLabel, MenubarRadioGroup, MenubarRadioItem } from "@/components/ui/8bit/menubar";
 import { useTheme } from "next-themes";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthActions } from "@convex-dev/auth/react";
-import { Moon, Sun, Monitor, LogOut, User } from "lucide-react";
+import { Moon, Sun, Monitor, LogOut } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const Header = () => {
   const { theme = "system", setTheme } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const { signOut } = useAuthActions();
+  const location = useLocation();
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/60 backdrop-blur-md">
-      <div className="container mx-auto flex h-14 items-center justify-between">
-        <Link to="/" className="inline-flex items-center gap-2" aria-label="Prompty home">
+      <div className="container mx-auto flex h-14 items-center justify-between gap-3 px-4">
+        <Link to="/" className="inline-flex items-center gap-2 shrink-0" aria-label="Prompty home">
           <span className="font-display text-base md:text-lg">Prompty</span>
         </Link>
 
-        <nav className="flex items-center gap-3">
+        <nav className="flex items-center gap-2 sm:gap-4" aria-label="Primary navigation">
+          <Link
+            to="/events"
+            className={cn(
+              "text-sm font-mono px-2 py-1 border border-transparent transition-[color,border-color,background-color] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              location.pathname === "/events"
+                ? "text-primary border-primary/50 bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Event Kits
+          </Link>
+          <Link
+            to="/teams"
+            className={cn(
+              "text-sm font-mono px-2 py-1 border border-transparent transition-[color,border-color,background-color] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              location.pathname === "/teams"
+                ? "text-primary border-primary/50 bg-primary/10"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            For Teams
+          </Link>
           <Menubar className="w-fit">
             <MenubarMenu>
               <MenubarTrigger>Account</MenubarTrigger>
