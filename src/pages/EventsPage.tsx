@@ -30,6 +30,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getSafeStripeUrl } from "@/lib/externalUrls";
+import { getConvexErrorMessage } from "@/lib/errors";
 
 const EVENT_OCCASIONS: ReadonlyArray<{
   readonly id: CustomDeckOccasion;
@@ -58,7 +60,7 @@ const KIT_PILLARS = [
     icon: Monitor,
     title: "Big-Screen Party Display",
     description:
-      "Cast to any living-room TV, Airbnb projector, or private dining room display so the whole room votes and laughs together.",
+      "Cast to any living-room TV, Airbnb projector, or private dining room display so up to 12 players per room vote and laugh together.",
   },
   {
     icon: Images,
@@ -87,7 +89,7 @@ const COMPARISON_ROWS = [
   {
     feature: "Whole-Room Energy",
     photoBooth: "2 people at a time in a corner",
-    eventKit: "Everyone plays & votes simultaneously",
+    eventKit: "Up to 12 players per room simultaneously",
   },
   {
     feature: "Keepsake",
@@ -96,24 +98,12 @@ const COMPARISON_ROWS = [
   },
 ] as const;
 
-function getSafeExternalUrl(raw?: string): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("https://")) return null;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 const EventsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
   const bookingRef = useRef<HTMLElement | null>(null);
 
-  const stripeCheckoutUrl = getSafeExternalUrl(
+  const stripeCheckoutUrl = getSafeStripeUrl(
     import.meta.env.VITE_STRIPE_EVENT_KIT_URL
   );
 
@@ -152,7 +142,7 @@ const EventsPage = () => {
   const [email, setEmail] = useState("");
   const [companyOrOccasion, setCompanyOrOccasion] = useState("");
   const [eventDate, setEventDate] = useState("");
-  const [groupSize, setGroupSize] = useState("14");
+  const [groupSize, setGroupSize] = useState("8");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
@@ -176,8 +166,8 @@ const EventsPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedSize = Number.parseInt(groupSize, 10);
-    if (!Number.isFinite(parsedSize) || parsedSize < 2) {
-      toast.error("Please enter an estimated group size of at least 2.");
+    if (!Number.isFinite(parsedSize) || parsedSize < 2 || parsedSize > 500) {
+      toast.error("Please enter an estimated group size between 2 and 500.");
       return;
     }
 
@@ -193,10 +183,12 @@ const EventsPage = () => {
         notes: notes.trim() || undefined,
       });
       setSubmittedRef(result.inquiryId);
-      toast.success("Event Kit request received! Check your inbox shortly.");
+      toast.success(
+        "Request received — we'll follow up by email with your setup details and invoice."
+      );
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not submit your request."
+        getConvexErrorMessage(error, "Could not submit your request.")
       );
     } finally {
       setSubmitting(false);
@@ -240,16 +232,21 @@ const EventsPage = () => {
                 Built for bachelorette weekends, rehearsal dinners, and milestone birthdays. Turn your group&apos;s inside jokes into a custom AI art party game on the big screen — everyone joins by QR code, zero downloads required.
               </p>
 
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
                 {stripeCheckoutUrl ? (
-                  <Button asChild size="xl" variant="neon" className="w-full sm:w-auto">
+                  <Button
+                    asChild
+                    size="xl"
+                    variant="neon"
+                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                  >
                     <a
                       href={stripeCheckoutUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       Buy Event Kit — $49
-                      <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                      <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                     </a>
                   </Button>
                 ) : (
@@ -258,10 +255,10 @@ const EventsPage = () => {
                     size="xl"
                     variant="neon"
                     onClick={scrollToBooking}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
                   >
-                    Reserve Your $49 Event Kit
-                    <ArrowRight className="h-4 w-4 ml-1" aria-hidden="true" />
+                    Reserve Event Kit — $49
+                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                   </Button>
                 )}
 
@@ -274,10 +271,10 @@ const EventsPage = () => {
                       .getElementById("deck-preview")
                       ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
                   }}
-                  className="w-full sm:w-auto"
+                  className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
                 >
-                  <Wand2 className="h-4 w-4 mr-1" aria-hidden="true" />
-                  Preview Your Custom Deck
+                  <Wand2 className="h-4 w-4 mr-1 shrink-0" aria-hidden="true" />
+                  Preview Deck
                 </Button>
               </div>
 
@@ -288,7 +285,7 @@ const EventsPage = () => {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-primary" aria-hidden="true" />
-                  100% text-prompt &amp; inside-joke powered
+                  Up to 12 players per room
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -432,7 +429,7 @@ const EventsPage = () => {
                     <AnimatePresence mode="popLayout" initial={false}>
                       {visiblePreviewCards.map((cardText, idx) => (
                         <motion.div
-                          key={`${previewOffset}-${idx}-${cardText}`}
+                          key={`${previewOffset}-${idx}`}
                           initial={
                             reduceMotion
                               ? { opacity: 0 }
@@ -447,7 +444,7 @@ const EventsPage = () => {
                           className="border-2 border-foreground/80 bg-background p-4 flex flex-col justify-between gap-4 min-h-[140px]"
                           data-testid="event-preview-card"
                         >
-                          <span className="text-[11px] font-mono uppercase tracking-wider text-primary">
+                          <span className="text-[11px] font-mono uppercase tracking-wider text-primary tabular-nums">
                             Round {((previewOffset + idx) % previewDeck.prompts.length) + 1}
                           </span>
                           <p className="text-base leading-snug text-foreground">
@@ -470,10 +467,10 @@ const EventsPage = () => {
                     type="button"
                     variant="default"
                     onClick={handleCarryPreviewToForm}
-                    className="w-full sm:w-auto shrink-0"
+                    className="w-full sm:w-auto shrink-0 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
                   >
-                    Book Kit With These Jokes
-                    <ArrowRight className="h-4 w-4 ml-1" aria-hidden="true" />
+                    Use These Jokes
+                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>
@@ -523,13 +520,13 @@ const EventsPage = () => {
           <div className="container mx-auto px-4 max-w-3xl space-y-6">
             <div className="text-center space-y-2">
               <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
-                Instant Booking &amp; Concierge Setup
+                Concierge Booking &amp; Setup
               </p>
               <h2 className="font-display text-xl sm:text-3xl">
                 Reserve Your $49 Guest of Honor Kit
               </h2>
               <p className="text-muted-foreground">
-                Tell us about your event and we&apos;ll send your private room setup link, custom deck checklist, and payment confirmation right away.
+                Tell us about your event and we&apos;ll follow up by email with your private room setup details, custom deck checklist, and invoice.
               </p>
             </div>
 
@@ -540,27 +537,32 @@ const EventsPage = () => {
                     <div className="mx-auto inline-flex h-12 w-12 items-center justify-center border-2 border-success bg-success/15 text-success">
                       <Check className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
                     </div>
-                    <h3 className="font-display text-lg">You&apos;re on the list!</h3>
+                    <h3 className="font-display text-lg">Request Received</h3>
                     <p className="text-muted-foreground max-w-md mx-auto">
-                      We received your Guest of Honor Event Kit request (ref{" "}
+                      Request received (ref{" "}
                       <span className="font-mono text-foreground">{submittedRef.slice(0, 12)}</span>
-                      ) and will follow up at <span className="font-mono text-foreground">{email}</span>.
+                      ) — we&apos;ll follow up by email at{" "}
+                      <span className="font-mono text-foreground">{email}</span> with your setup details and invoice.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                       {stripeCheckoutUrl && (
-                        <Button asChild variant="neon">
+                        <Button
+                          asChild
+                          variant="neon"
+                          className="h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                        >
                           <a
                             href={stripeCheckoutUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Complete $49 Payment Now
-                            <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                            Pay $49 Now
+                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}
                       <Button asChild variant="outline">
-                        <Link to="/signup">Create Your Host Account</Link>
+                        <Link to="/signup">Create Host Account</Link>
                       </Button>
                     </div>
                   </div>
@@ -610,7 +612,7 @@ const EventsPage = () => {
                           id="event-group-size"
                           type="number"
                           min={2}
-                          max={10000}
+                          max={500}
                           required
                           value={groupSize}
                           onChange={(e) => setGroupSize(e.target.value)}
@@ -618,6 +620,10 @@ const EventsPage = () => {
                         />
                       </div>
                     </div>
+
+                    <p className="text-xs text-muted-foreground -mt-2">
+                      Up to 12 players per room. For 13–500 guests, we coordinate multi-room setup.
+                    </p>
 
                     <div className="space-y-1.5">
                       <Label htmlFor="event-date">Event Date (Optional)</Label>
@@ -647,7 +653,7 @@ const EventsPage = () => {
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                       <span>
-                        100% text-prompt &amp; inside-joke creative party game — instant browser join, zero downloads required.
+                        100% text-prompt &amp; inside-joke creative party game — browser join, zero downloads required.
                       </span>
                     </div>
 
@@ -657,20 +663,25 @@ const EventsPage = () => {
                         variant="neon"
                         size="lg"
                         disabled={submitting}
-                        className="flex-1"
+                        className="flex-1 h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
                         data-testid="submit-event-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : "Request $49 Event Kit"}
+                        {submitting ? "Sending Request..." : "Request Event Kit"}
                       </Button>
                       {stripeCheckoutUrl && (
-                        <Button asChild variant="outline" size="lg">
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="lg"
+                          className="h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                        >
                           <a
                             href={stripeCheckoutUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                           >
                             Pay $49 Directly
-                            <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}

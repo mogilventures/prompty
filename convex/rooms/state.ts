@@ -93,9 +93,13 @@ export const getRoomState = query({
     );
 
     const connectedPlayers = playersWithInfo.filter(p => p.status === "connected");
-    const attachedDeck = room.customDeckId
-      ? await ctx.db.get(room.customDeckId)
-      : null;
+    const isRoomMember =
+      currentUser !== null &&
+      players.some((player) => player.userId === currentUser._id);
+    const attachedDeck =
+      isRoomMember && room.customDeckId
+        ? await ctx.db.get(room.customDeckId)
+        : null;
 
     return {
       room: {
@@ -105,7 +109,7 @@ export const getRoomState = query({
         status: room.status,
         ...(room.isSolo ? { isSolo: true } : {}),
         settings: room.settings,
-        ...(room.customDeckId ? { customDeckId: room.customDeckId } : {}),
+        ...(isRoomMember && room.customDeckId ? { customDeckId: room.customDeckId } : {}),
         ...(attachedDeck
           ? {
               customDeck: {

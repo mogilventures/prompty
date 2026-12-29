@@ -3,14 +3,39 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import { filterCardsByCategories } from "../lib/promptPacks";
+import { isRoomWorkSafe, moderatePromptText } from "../lib/moderation";
 import { gameLog } from "../lib/logger";
 import { getPromptPhaseDurationMs } from "./phases";
 
 const log = gameLog.rounds;
 
+export const CUSTOM_CARD_SENTINEL_CATEGORY = "custom_sentinel";
+export const CUSTOM_CARD_SENTINEL_TEXT = "[Custom Deck Prompt]";
+
 export interface SelectedRoundCard {
   readonly questionCardId: Id<"questionCards">;
   readonly customPromptText?: string;
+}
+
+async function getOrCreateCustomSentinelCardId(
+  ctx: MutationCtx
+): Promise<Id<"questionCards">> {
+  const existing = await ctx.db
+    .query("questionCards")
+    .withIndex("by_category", (q) =>
+      q.eq("category", CUSTOM_CARD_SENTINEL_CATEGORY).eq("isActive", false)
+    )
+    .first();
+
+  if (existing) {
+    return existing._id;
+  }
+
+  return await ctx.db.insert("questionCards", {
+    text: CUSTOM_CARD_SENTINEL_TEXT,
+    category: CUSTOM_CARD_SENTINEL_CATEGORY,
+    isActive: false,
+  });
 }
 
 export async function selectQuestionCardForRound(
@@ -21,6 +46,7 @@ export async function selectQuestionCardForRound(
   if (room.customDeckId) {
     const customDeck = await ctx.db.get(room.customDeckId);
     if (customDeck && customDeck.prompts.length > 0) {
+      const workSafeStrict = isRoomWorkSafe(room.settings);
       const currentMatchRounds =
         room.startedAt !== undefined
           ? previousRounds.filter((r) => r.startedAt >= room.startedAt!)
@@ -33,20 +59,18 @@ export async function selectQuestionCardForRound(
         }
       }
 
-      const unusedCustomPrompts = customDeck.prompts.filter(
-        (promptText) => !usedCustomPrompts.has(promptText)
+      const eligibleCustomPrompts = customDeck.prompts.filter(
+        (promptText) =>
+          !usedCustomPrompts.has(promptText) &&
+          moderatePromptText(promptText, { workSafeStrict }).allowed
       );
 
-      if (unusedCustomPrompts.length > 0) {
+      if (eligibleCustomPrompts.length > 0) {
         const chosenText =
-          unusedCustomPrompts[
-            Math.floor(Math.random() * unusedCustomPrompts.length)
+          eligibleCustomPrompts[
+            Math.floor(Math.random() * eligibleCustomPrompts.length)
           ];
-        const questionCardId = await ctx.db.insert("questionCards", {
-          text: chosenText,
-          category: "custom",
-          isActive: false,
-        });
+        const questionCardId = await getOrCreateCustomSentinelCardId(ctx);
         return {
           questionCardId,
           customPromptText: chosenText,

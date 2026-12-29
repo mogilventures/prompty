@@ -11,6 +11,8 @@ import { Button } from "../ui/8bit/button";
 import { Switch } from "../ui/switch";
 import { Slider } from "../ui/8bit/slider";
 import { PromptPackPicker } from "./settings/PromptPackPicker";
+import { toast } from "sonner";
+import { getConvexErrorMessage } from "@/lib/errors";
 
 interface RoomSettingsDialogProps {
   roomId: Id<"rooms">;
@@ -35,10 +37,10 @@ interface RoomSettingsDialogProps {
   }) => Promise<void>;
 }
 
-export function RoomSettingsDialog({ 
-  currentSettings, 
-  onClose, 
-  onSave 
+export function RoomSettingsDialog({
+  currentSettings,
+  onClose,
+  onSave,
 }: RoomSettingsDialogProps) {
   const [settings, setSettings] = useState({
     ...currentSettings,
@@ -46,28 +48,37 @@ export function RoomSettingsDialog({
     workSafeStrict: currentSettings.workSafeStrict ?? false,
   });
   const [saving, setSaving] = useState(false);
-  
+
+  const isWorkSafePackSelected = settings.categories.includes("work_safe");
+  const effectiveWorkSafeStrict =
+    settings.workSafeStrict || isWorkSafePackSelected;
+
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave(settings);
+      await onSave({
+        ...settings,
+        workSafeStrict: effectiveWorkSafeStrict,
+      });
       onClose();
     } catch (error) {
       console.error("Failed to save settings:", error);
+      toast.error(
+        getConvexErrorMessage(error, "Could not save room settings.")
+      );
     } finally {
       setSaving(false);
     }
   };
-  
+
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Room Settings</DialogTitle>
         </DialogHeader>
-        
+
         <div className="space-y-6">
-          {/* Max Players */}
           <div className="space-y-3">
             <Label htmlFor="maxPlayers">Max Players (2-12)</Label>
             <Slider
@@ -76,17 +87,18 @@ export function RoomSettingsDialog({
               min={2}
               max={12}
               step={1}
-              onValueChange={(value) => setSettings({
-                ...settings,
-                maxPlayers: value[0]
-              })}
+              onValueChange={(value) =>
+                setSettings({
+                  ...settings,
+                  maxPlayers: value[0],
+                })
+              }
             />
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm text-muted-foreground tabular-nums">
               {settings.maxPlayers} players maximum
             </div>
           </div>
-          
-          {/* Rounds */}
+
           <div className="space-y-3">
             <Label htmlFor="rounds">Total Rounds (1-10)</Label>
             <Slider
@@ -95,17 +107,18 @@ export function RoomSettingsDialog({
               min={1}
               max={10}
               step={1}
-              onValueChange={(value) => setSettings({
-                ...settings,
-                roundsPerGame: value[0]
-              })}
+              onValueChange={(value) =>
+                setSettings({
+                  ...settings,
+                  roundsPerGame: value[0],
+                })
+              }
             />
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm text-muted-foreground tabular-nums">
               {settings.roundsPerGame} rounds total
             </div>
           </div>
-          
-          {/* Time per Round */}
+
           <div className="space-y-3">
             <Label htmlFor="timePerRound">Time per Round (30-300 seconds)</Label>
             <Slider
@@ -114,17 +127,18 @@ export function RoomSettingsDialog({
               min={30}
               max={300}
               step={15}
-              onValueChange={(value) => setSettings({
-                ...settings,
-                timePerRound: value[0]
-              })}
+              onValueChange={(value) =>
+                setSettings({
+                  ...settings,
+                  timePerRound: value[0],
+                })
+              }
             />
-            <div className="text-sm text-muted-foreground">
+            <div className="text-sm text-muted-foreground tabular-nums">
               {settings.timePerRound} seconds per round
             </div>
           </div>
-          
-          {/* Prompt Packs */}
+
           <PromptPackPicker
             value={settings.categories}
             onChange={(categories) =>
@@ -152,12 +166,15 @@ export function RoomSettingsDialog({
             <div className="space-y-0.5">
               <Label htmlFor="workSafeStrict">Work-Safe Strict Filter</Label>
               <p className="text-xs text-muted-foreground">
-                Blocks profanity and HR-risk phrases before image generation
+                {isWorkSafePackSelected
+                  ? "Automatically enabled while the Work-Safe prompt pack is selected."
+                  : "Blocks profanity and HR-risk phrases before image generation."}
               </p>
             </div>
             <Switch
               id="workSafeStrict"
-              checked={settings.workSafeStrict}
+              checked={effectiveWorkSafeStrict}
+              disabled={saving || isWorkSafePackSelected}
               onCheckedChange={(checked) =>
                 setSettings({
                   ...settings,
@@ -172,24 +189,22 @@ export function RoomSettingsDialog({
             <Switch
               id="isPrivate"
               checked={settings.isPrivate}
-              onCheckedChange={(checked) => setSettings({
-                ...settings,
-                isPrivate: checked
-              })}
+              onCheckedChange={(checked) =>
+                setSettings({
+                  ...settings,
+                  isPrivate: checked,
+                })
+              }
             />
           </div>
-          
+
           <div className="flex gap-2 pt-4">
-            <Button 
-              onClick={handleSave} 
-              className="flex-1"
-              disabled={saving}
-            >
+            <Button onClick={handleSave} className="flex-1" disabled={saving}>
               {saving ? "Saving..." : "Save Settings"}
             </Button>
-            <Button 
-              variant="outline" 
-              onClick={onClose} 
+            <Button
+              variant="outline"
+              onClick={onClose}
               className="flex-1"
               disabled={saving}
             >

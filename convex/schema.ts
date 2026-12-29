@@ -63,7 +63,8 @@ export default defineSchema({
   })
     .index("by_code", ["code"])
     .index("by_status", ["status"])
-    .index("by_host", ["hostId"]),
+    .index("by_host", ["hostId"])
+    .index("by_custom_deck", ["customDeckId"]),
   
   players: defineTable({
     roomId: v.id("rooms"),
@@ -393,9 +394,7 @@ export default defineSchema({
     honoreeName: v.optional(v.string()),
     prompts: v.array(v.string()),
     createdAt: v.float64(),
-  })
-    .index("by_owner", ["ownerUserId"])
-    .index("by_room", ["roomId"]),
+  }).index("by_owner", ["ownerUserId"]),
 
   eventInquiries: defineTable({
     kind: v.union(
@@ -411,7 +410,5 @@ export default defineSchema({
     groupSize: v.float64(),
     notes: v.optional(v.string()),
     createdAt: v.float64(),
-  })
-    .index("by_email_and_created_at", ["email", "createdAt"])
-    .index("by_kind_and_created_at", ["kind", "createdAt"]),
+  }).index("by_email_and_created_at", ["email", "createdAt"]),
 });

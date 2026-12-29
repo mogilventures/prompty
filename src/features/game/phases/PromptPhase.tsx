@@ -1,12 +1,11 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/8bit/button";
 import { Input } from "@/components/ui/8bit/input";
 import { Label } from "@/components/ui/8bit/label";
 import { Card } from "@/components/ui/8bit/card";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lightbulb, AlertTriangle, CheckCircle } from "lucide-react";
-
-import { Id } from "../../../../convex/_generated/dataModel";
+import { getConvexErrorMessage } from "@/lib/errors";
 
 interface PromptPhaseProps {
   roomId: string;
@@ -73,7 +72,7 @@ const AI_SUGGESTIONS = [
   "A winter festival with dancing snowmen"
 ];
 
-const PROFANITY_WORDS = ["damn", "hell", "stupid", "hate"]; // Basic filter
+const PROFANITY_WORDS = ["damn", "hell", "stupid", "hate"];
 
 const PromptPhase: React.FC<PromptPhaseProps> = ({
   gameState,
@@ -89,9 +88,19 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [currentSuggestions, setCurrentSuggestions] = useState<string[]>([]);
   const [showSubmitted, setShowSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [hasProfanity, setHasProfanity] = useState(false);
   const [characterCount, setCharacterCount] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const submittedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (submittedTimeoutRef.current) {
+        clearTimeout(submittedTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const submittedCount = players.filter(p => p.hasSubmitted).length;
   const totalPlayers = players.length;
@@ -123,21 +132,29 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
     validatePrompt(value);
   }, [validatePrompt]);
 
-  const onSubmitPrompt = useCallback(async (prompt: string) => {
-    if (!validatePrompt(prompt)) {
-      return; // Don't submit if validation fails
+  const onSubmitPrompt = useCallback(async (promptText: string) => {
+    if (!validatePrompt(promptText) || isSubmitting) {
+      return;
     }
 
+    setIsSubmitting(true);
     try {
       if (handleSubmitPrompt) {
-        await handleSubmitPrompt(prompt.trim());
+        await handleSubmitPrompt(promptText.trim());
         setShowSubmitted(true);
+        if (submittedTimeoutRef.current) {
+          clearTimeout(submittedTimeoutRef.current);
+        }
+        submittedTimeoutRef.current = setTimeout(() => setShowSubmitted(false), 3000);
       }
     } catch (error) {
-      console.error('Failed to submit prompt:', error);
-      setValidationError(error instanceof Error ? error.message : 'Failed to submit prompt');
+      console.error("Failed to submit prompt:", error);
+      setShowSubmitted(false);
+      setValidationError(getConvexErrorMessage(error, "Failed to submit prompt"));
+    } finally {
+      setIsSubmitting(false);
     }
-  }, [validatePrompt, handleSubmitPrompt]);
+  }, [validatePrompt, isSubmitting, handleSubmitPrompt]);
 
   useEffect(() => {
     if (myPrompt && !prompt) {
@@ -159,10 +176,9 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
   }, []);
 
   const handleSubmit = useCallback(() => {
-    if (!prompt.trim() || hasSubmitted || hasProfanity || validationError) return;
-    onSubmitPrompt(prompt.trim());
-    setTimeout(() => setShowSubmitted(false), 3000);
-  }, [prompt, hasSubmitted, hasProfanity, validationError, onSubmitPrompt]);
+    if (!prompt.trim() || hasSubmitted || hasProfanity || validationError || isSubmitting) return;
+    void onSubmitPrompt(prompt.trim());
+  }, [prompt, hasSubmitted, hasProfanity, validationError, isSubmitting, onSubmitPrompt]);
 
   useEffect(() => {
     const containsProfanity = PROFANITY_WORDS.some(word => 
@@ -284,12 +300,12 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={!prompt.trim() || hasProfanity || !!validationError}
+              disabled={!prompt.trim() || hasProfanity || !!validationError || isSubmitting}
               data-testid="submit-prompt-button"
               className="flex items-center gap-2"
             >
-              Submit
-              <span className="text-xs opacity-60">(Ctrl+Enter)</span>
+              {isSubmitting ? "Submitting..." : "Submit"}
+              {!isSubmitting && <span className="text-xs opacity-60">(Ctrl+Enter)</span>}
             </Button>
           </div>
 

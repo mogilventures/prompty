@@ -1,9 +1,11 @@
 import { mutation } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_INQUIRIES_PER_EMAIL_PER_WINDOW = 5;
+const MIN_GROUP_SIZE = 2;
+const MAX_GROUP_SIZE = 500;
 
 export const submitEventInquiry = mutation({
   args: {
@@ -27,36 +29,40 @@ export const submitEventInquiry = mutation({
   handler: async (ctx, args) => {
     const name = args.name.replace(/\s+/g, " ").trim();
     if (name.length < 2 || name.length > 100) {
-      throw new Error("Please enter your name (2–100 characters).");
+      throw new ConvexError("Please enter your name (2–100 characters).");
     }
 
     const email = args.email.trim().toLowerCase();
     if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
-      throw new Error("Please enter a valid email address.");
+      throw new ConvexError("Please enter a valid email address.");
     }
 
     const companyOrOccasion = args.companyOrOccasion.replace(/\s+/g, " ").trim();
     if (companyOrOccasion.length < 2 || companyOrOccasion.length > 120) {
-      throw new Error("Please tell us the company or occasion (2–120 characters).");
+      throw new ConvexError(
+        "Please tell us the company or occasion (2–120 characters)."
+      );
     }
 
     if (
       !Number.isFinite(args.groupSize) ||
       !Number.isInteger(args.groupSize) ||
-      args.groupSize < 2 ||
-      args.groupSize > 10000
+      args.groupSize < MIN_GROUP_SIZE ||
+      args.groupSize > MAX_GROUP_SIZE
     ) {
-      throw new Error("Group size must be a whole number between 2 and 10,000.");
+      throw new ConvexError(
+        `Group size must be a whole number between ${MIN_GROUP_SIZE} and ${MAX_GROUP_SIZE}.`
+      );
     }
 
     const eventDate = args.eventDate?.trim();
     if (eventDate && eventDate.length > 40) {
-      throw new Error("Event date must be 40 characters or less.");
+      throw new ConvexError("Event date must be 40 characters or less.");
     }
 
     const notes = args.notes?.trim();
     if (notes && notes.length > 1000) {
-      throw new Error("Notes must be 1,000 characters or less.");
+      throw new ConvexError("Notes must be 1,000 characters or less.");
     }
 
     const now = Date.now();
@@ -68,7 +74,7 @@ export const submitEventInquiry = mutation({
       .take(MAX_INQUIRIES_PER_EMAIL_PER_WINDOW);
 
     if (recentInquiries.length >= MAX_INQUIRIES_PER_EMAIL_PER_WINDOW) {
-      throw new Error(
+      throw new ConvexError(
         "You have submitted several requests recently. Please try again in an hour."
       );
     }

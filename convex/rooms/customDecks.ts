@@ -1,5 +1,5 @@
 import { mutation, query } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import {
   CUSTOM_DECK_LIMITS,
@@ -30,31 +30,31 @@ export const createCustomDeck = mutation({
   }),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const user = await ctx.db.get(userId);
-    if (!user) throw new Error("User not found");
+    if (!user) throw new ConvexError("User not found");
     if (user.isAnonymous) {
-      throw new Error("Please sign in with email to create a custom deck.");
+      throw new ConvexError("Please sign in with email to create a custom deck.");
     }
 
     const title = args.title.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
     if (title.length < CUSTOM_DECK_LIMITS.MIN_TITLE_LENGTH) {
-      throw new Error("Deck title must be at least 2 characters");
+      throw new ConvexError("Deck title must be at least 2 characters");
     }
     if (title.length > CUSTOM_DECK_LIMITS.MAX_TITLE_LENGTH) {
-      throw new Error("Deck title must be 80 characters or less");
+      throw new ConvexError("Deck title must be 80 characters or less");
     }
 
     let room = null;
     if (args.roomId) {
       room = await ctx.db.get(args.roomId);
-      if (!room) throw new Error("Room not found");
+      if (!room) throw new ConvexError("Room not found");
       if (room.hostId !== user._id) {
-        throw new Error("Only the host can attach a custom deck");
+        throw new ConvexError("Only the host can attach a custom deck");
       }
       if (room.status !== "waiting") {
-        throw new Error("Cannot change custom deck after game starts");
+        throw new ConvexError("Cannot change custom deck after game starts");
       }
     }
 
@@ -117,18 +117,24 @@ export const updateCustomDeck = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const deck = await ctx.db.get(args.deckId);
-    if (!deck) throw new Error("Custom deck not found");
+    if (!deck) throw new ConvexError("Custom deck not found");
     if (deck.ownerUserId !== userId) {
-      throw new Error("Only the deck owner can update this deck");
+      throw new ConvexError("Only the deck owner can update this deck");
     }
 
     const occasion = args.occasion ?? deck.occasion;
-    const linkedRoom = deck.roomId ? await ctx.db.get(deck.roomId) : null;
-    const workSafeStrict =
-      occasion === "corporate" || isRoomWorkSafe(linkedRoom?.settings);
+    const attachedRooms = await ctx.db
+      .query("rooms")
+      .withIndex("by_custom_deck", (q) => q.eq("customDeckId", args.deckId))
+      .collect();
+
+    const anyAttachedRoomWorkSafe = attachedRooms.some((room) =>
+      isRoomWorkSafe(room.settings)
+    );
+    const workSafeStrict = occasion === "corporate" || anyAttachedRoomWorkSafe;
 
     const patch: {
       title?: string;
@@ -137,41 +143,78 @@ export const updateCustomDeck = mutation({
       prompts?: Array<string>;
     } = {};
 
+    const nextTitle =
+      args.title !== undefined
+        ? args.title.replace(/[<>]/g, "").replace(/\s+/g, " ").trim()
+        : deck.title;
+    if (nextTitle.length < CUSTOM_DECK_LIMITS.MIN_TITLE_LENGTH) {
+      throw new ConvexError("Deck title must be at least 2 characters");
+    }
+    if (nextTitle.length > CUSTOM_DECK_LIMITS.MAX_TITLE_LENGTH) {
+      throw new ConvexError("Deck title must be 80 characters or less");
+    }
+    assertModeratedPrompt(nextTitle, { workSafeStrict });
     if (args.title !== undefined) {
-      const cleanedTitle = args.title.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
-      if (cleanedTitle.length < CUSTOM_DECK_LIMITS.MIN_TITLE_LENGTH) {
-        throw new Error("Deck title must be at least 2 characters");
-      }
-      if (cleanedTitle.length > CUSTOM_DECK_LIMITS.MAX_TITLE_LENGTH) {
-        throw new Error("Deck title must be 80 characters or less");
-      }
-      assertModeratedPrompt(cleanedTitle, { workSafeStrict });
-      patch.title = cleanedTitle;
+      patch.title = nextTitle;
     }
 
     if (args.occasion !== undefined) {
       patch.occasion = args.occasion;
     }
 
+    const nextHonoree =
+      args.honoreeName !== undefined
+        ? args.honoreeName
+            .replace(/[<>]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 64)
+        : deck.honoreeName;
+    if (nextHonoree) {
+      assertModeratedPrompt(nextHonoree, { workSafeStrict });
+    }
     if (args.honoreeName !== undefined) {
-      const cleanedHonoree = args.honoreeName
-        .replace(/[<>]/g, "")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 64);
-      if (cleanedHonoree) {
-        assertModeratedPrompt(cleanedHonoree, { workSafeStrict });
-      }
-      patch.honoreeName = cleanedHonoree;
+      patch.honoreeName = nextHonoree;
     }
 
+    const validatedPrompts = validateAndSanitizeDeckPrompts(
+      args.prompts ?? deck.prompts,
+      { workSafeStrict }
+    );
     if (args.prompts !== undefined) {
-      patch.prompts = validateAndSanitizeDeckPrompts(args.prompts, {
-        workSafeStrict,
-      });
+      patch.prompts = validatedPrompts;
     }
 
     await ctx.db.patch(args.deckId, patch);
+    return null;
+  },
+});
+
+export const deleteCustomDeck = mutation({
+  args: {
+    deckId: v.id("customDecks"),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new ConvexError("Not authenticated");
+
+    const deck = await ctx.db.get(args.deckId);
+    if (!deck) throw new ConvexError("Custom deck not found");
+    if (deck.ownerUserId !== userId) {
+      throw new ConvexError("Only the deck owner can delete this deck");
+    }
+
+    const attachedRooms = await ctx.db
+      .query("rooms")
+      .withIndex("by_custom_deck", (q) => q.eq("customDeckId", args.deckId))
+      .collect();
+
+    for (const room of attachedRooms) {
+      await ctx.db.patch(room._id, { customDeckId: undefined });
+    }
+
+    await ctx.db.delete(args.deckId);
     return null;
   },
 });
@@ -184,15 +227,15 @@ export const attachCustomDeckToRoom = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const room = await ctx.db.get(args.roomId);
-    if (!room) throw new Error("Room not found");
+    if (!room) throw new ConvexError("Room not found");
     if (room.hostId !== userId) {
-      throw new Error("Only the host can attach a custom deck");
+      throw new ConvexError("Only the host can attach a custom deck");
     }
     if (room.status !== "waiting") {
-      throw new Error("Cannot change custom deck after game starts");
+      throw new ConvexError("Cannot change custom deck after game starts");
     }
 
     if (args.customDeckId === null) {
@@ -201,9 +244,20 @@ export const attachCustomDeckToRoom = mutation({
     }
 
     const deck = await ctx.db.get(args.customDeckId);
-    if (!deck) throw new Error("Custom deck not found");
+    if (!deck) throw new ConvexError("Custom deck not found");
     if (deck.ownerUserId !== userId) {
-      throw new Error("You can only attach your own private decks");
+      throw new ConvexError("You can only attach your own private decks");
+    }
+
+    const workSafeStrict =
+      deck.occasion === "corporate" || isRoomWorkSafe(room.settings);
+
+    assertModeratedPrompt(deck.title, { workSafeStrict });
+    if (deck.honoreeName) {
+      assertModeratedPrompt(deck.honoreeName, { workSafeStrict });
+    }
+    for (const card of deck.prompts) {
+      assertModeratedPrompt(card, { workSafeStrict });
     }
 
     await ctx.db.patch(args.roomId, {
@@ -271,14 +325,24 @@ export const getRoomCustomDeck = query({
     })
   ),
   handler: async (ctx, args) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+
+    const membership = await ctx.db
+      .query("players")
+      .withIndex("by_room_and_user", (q) =>
+        q.eq("roomId", args.roomId).eq("userId", userId)
+      )
+      .unique();
+    if (!membership || membership.status === "kicked") return null;
+
     const room = await ctx.db.get(args.roomId);
     if (!room || !room.customDeckId) return null;
 
     const deck = await ctx.db.get(room.customDeckId);
     if (!deck) return null;
 
-    const userId = await getAuthUserId(ctx);
-    const canViewPrompts = userId !== null && (userId === room.hostId || userId === deck.ownerUserId);
+    const isOwner = userId === deck.ownerUserId;
 
     return {
       _id: deck._id,
@@ -286,7 +350,7 @@ export const getRoomCustomDeck = query({
       occasion: deck.occasion,
       ...(deck.honoreeName !== undefined ? { honoreeName: deck.honoreeName } : {}),
       promptCount: deck.prompts.length,
-      ...(canViewPrompts ? { prompts: deck.prompts } : {}),
+      ...(isOwner ? { prompts: deck.prompts } : {}),
     };
   },
 });

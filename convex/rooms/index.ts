@@ -12,6 +12,7 @@ export { ensureDisplayToken, getDisplayRoomState } from "./display";
 export {
   createCustomDeck,
   updateCustomDeck,
+  deleteCustomDeck,
   attachCustomDeckToRoom,
   listMyCustomDecks,
   getRoomCustomDeck,

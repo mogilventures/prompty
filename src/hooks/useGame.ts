@@ -4,6 +4,7 @@ import { Id } from "../../convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "./useToast";
+import { getConvexErrorMessage } from "@/lib/errors";
 
 export function useGame(roomId: string | undefined) {
   const navigate = useNavigate();
@@ -26,7 +27,6 @@ export function useGame(roomId: string | undefined) {
   const submitVote = useMutation(api.game.submitVote);
   const playAgain = useMutation(api.game.playAgain);
   
-  // Handle prompt submission
   const handleSubmitPrompt = useCallback(async (prompt: string) => {
     if (!roomId) return;
     
@@ -40,16 +40,16 @@ export function useGame(roomId: string | undefined) {
         description: "Waiting for other players...",
       });
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : "Please try again";
+      const errorMessage = getConvexErrorMessage(error, "Please try again");
       toast({
         title: "Failed to submit prompt",
         description: errorMessage,
         variant: "destructive"
       });
+      throw error;
     }
   }, [roomId, submitPrompt]);
   
-  // Handle vote submission
   const handleSubmitVote = useCallback(async (imageId: Id<"generatedImages">) => {
     if (!roomId) return;
     
@@ -63,7 +63,7 @@ export function useGame(roomId: string | undefined) {
         description: "Waiting for results...",
       });
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : "Please try again";
+      const errorMessage = getConvexErrorMessage(error, "Please try again");
       toast({
         title: "Failed to submit vote",
         description: errorMessage,

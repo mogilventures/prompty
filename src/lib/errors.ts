@@ -1,3 +1,5 @@
+import { ConvexError } from "convex/values";
+
 export class AppError extends Error {
   constructor(
     message: string,
@@ -48,12 +50,29 @@ export function isAppError(error: unknown): error is AppError {
   return error instanceof AppError;
 }
 
-export function getUserMessage(error: unknown): string {
+export function getConvexErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ConvexError) {
+    if (typeof error.data === "string" && error.data.trim().length > 0) {
+      return error.data;
+    }
+    if (
+      typeof error.data === "object" &&
+      error.data !== null &&
+      "message" in error.data &&
+      typeof (error.data as { message?: unknown }).message === "string"
+    ) {
+      return (error.data as { message: string }).message;
+    }
+  }
   if (isAppError(error)) {
     return error.userMessage;
   }
-  if (error instanceof Error) {
+  if (error instanceof Error && error.message) {
     return error.message;
   }
-  return "An unexpected error occurred";
+  return fallback;
+}
+
+export function getUserMessage(error: unknown): string {
+  return getConvexErrorMessage(error, "An unexpected error occurred");
 }

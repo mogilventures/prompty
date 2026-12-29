@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import {
   GAME_CONFIG,
   ROOM_CODE_CHARS,
@@ -29,7 +30,7 @@ export function assertValidRoomLimits(settings: {
     maxPlayers !== undefined &&
     !isIntegerBetween(maxPlayers, MIN_PLAYERS, MAX_PLAYERS)
   ) {
-    throw new Error(
+    throw new ConvexError(
       `Max players must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}`
     );
   }
@@ -37,12 +38,12 @@ export function assertValidRoomLimits(settings: {
     roundsPerGame !== undefined &&
     !isIntegerBetween(roundsPerGame, MIN_ROUNDS_PER_GAME, MAX_ROUNDS_PER_GAME)
   ) {
-    throw new Error(
+    throw new ConvexError(
       `Rounds must be between ${MIN_ROUNDS_PER_GAME} and ${MAX_ROUNDS_PER_GAME}`
     );
   }
   if (timePerRound !== undefined && !(timePerRound >= 30 && timePerRound <= 300)) {
-    throw new Error("Time per round must be between 30 and 300 seconds");
+    throw new ConvexError("Time per round must be between 30 and 300 seconds");
   }
 }
 

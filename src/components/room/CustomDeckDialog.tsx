@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -21,10 +21,12 @@ import { Input } from "@/components/ui/8bit/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getConvexErrorMessage } from "@/lib/errors";
 import { toast } from "sonner";
 import {
   Check,
   Library,
+  Pencil,
   Plus,
   ShieldCheck,
   Sparkles,
@@ -49,12 +51,23 @@ export function CustomDeckDialog({
   onClose,
 }: CustomDeckDialogProps) {
   const myDecks = useQuery(api.rooms.customDecks.listMyCustomDecks);
+  const attachedDeck = useQuery(
+    api.rooms.customDecks.getRoomCustomDeck,
+    attachedDeckId ? { roomId } : "skip"
+  );
   const createCustomDeck = useMutation(api.rooms.customDecks.createCustomDeck);
+  const updateCustomDeck = useMutation(api.rooms.customDecks.updateCustomDeck);
+  const deleteCustomDeck = useMutation(api.rooms.customDecks.deleteCustomDeck);
   const attachCustomDeck = useMutation(
     api.rooms.customDecks.attachCustomDeckToRoom
   );
 
-  const [tab, setTab] = useState<DialogTab>("builder");
+  const [tab, setTab] = useState<DialogTab>(attachedDeckId ? "editor" : "builder");
+  const [editingDeckId, setEditingDeckId] = useState<Id<"customDecks"> | null>(
+    attachedDeckId ?? null
+  );
+  const hydratedAttachedIdRef = useRef<Id<"customDecks"> | null>(null);
+
   const [occasion, setOccasion] = useState<CustomDeckOccasion>("birthday");
   const [honoreeName, setHonoreeName] = useState("");
   const [insideJoke1, setInsideJoke1] = useState("");
@@ -71,6 +84,22 @@ export function CustomDeckDialog({
   const [newCardText, setNewCardText] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (
+      attachedDeckId &&
+      attachedDeck &&
+      attachedDeck._id === attachedDeckId &&
+      hydratedAttachedIdRef.current !== attachedDeck._id
+    ) {
+      hydratedAttachedIdRef.current = attachedDeck._id;
+      setEditingDeckId(attachedDeck._id);
+      setDeckTitle(attachedDeck.title);
+      setOccasion(attachedDeck.occasion);
+      setHonoreeName(attachedDeck.honoreeName ?? "");
+      setCards(attachedDeck.prompts ?? []);
+    }
+  }, [attachedDeckId, attachedDeck]);
+
   const activeOccasionMeta = useMemo(
     () =>
       OCCASION_METADATA.find((item) => item.id === occasion) ??
@@ -79,6 +108,29 @@ export function CustomDeckDialog({
   );
 
   const effectiveWorkSafe = workSafeStrict || occasion === "corporate";
+
+  const handleStartFreshDeck = () => {
+    setEditingDeckId(null);
+    setDeckTitle("");
+    setCards([]);
+    setNewCardText("");
+    setTab("builder");
+  };
+
+  const handleEditSavedDeck = (deck: {
+    _id: Id<"customDecks">;
+    title: string;
+    occasion: CustomDeckOccasion;
+    honoreeName?: string;
+    prompts: string[];
+  }) => {
+    setEditingDeckId(deck._id);
+    setDeckTitle(deck.title);
+    setOccasion(deck.occasion);
+    setHonoreeName(deck.honoreeName ?? "");
+    setCards(deck.prompts);
+    setTab("editor");
+  };
 
   const handleGenerateCards = () => {
     const built = buildInsideJokeDeck({
@@ -147,19 +199,36 @@ export function CustomDeckDialog({
 
     setSaving(true);
     try {
-      await createCustomDeck({
-        roomId,
-        title: finalTitle,
-        occasion,
-        honoreeName: honoreeName.trim() || undefined,
-        prompts: cleanedCards,
-        attachToRoom: true,
-      });
-      toast.success("Private inside-joke deck attached to this room!");
+      if (editingDeckId) {
+        await updateCustomDeck({
+          deckId: editingDeckId,
+          title: finalTitle,
+          occasion,
+          honoreeName: honoreeName.trim(),
+          prompts: cleanedCards,
+        });
+        if (editingDeckId !== attachedDeckId) {
+          await attachCustomDeck({
+            roomId,
+            customDeckId: editingDeckId,
+          });
+        }
+        toast.success("Custom deck updated!");
+      } else {
+        await createCustomDeck({
+          roomId,
+          title: finalTitle,
+          occasion,
+          honoreeName: honoreeName.trim() || undefined,
+          prompts: cleanedCards,
+          attachToRoom: true,
+        });
+        toast.success("Private inside-joke deck attached to this room!");
+      }
       onClose();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not save custom deck."
+        getConvexErrorMessage(error, "Could not save custom deck.")
       );
     } finally {
       setSaving(false);
@@ -181,7 +250,29 @@ export function CustomDeckDialog({
       onClose();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not update room deck."
+        getConvexErrorMessage(error, "Could not update room deck.")
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteDeck = async (deckId: Id<"customDecks">) => {
+    setSaving(true);
+    try {
+      await deleteCustomDeck({ deckId });
+      if (editingDeckId === deckId) {
+        setEditingDeckId(null);
+        setDeckTitle("");
+        setCards([]);
+      }
+      toast.success("Custom deck deleted.");
+      if (attachedDeckId === deckId) {
+        onClose();
+      }
+    } catch (error) {
+      toast.error(
+        getConvexErrorMessage(error, "Could not delete custom deck.")
       );
     } finally {
       setSaving(false);
@@ -197,7 +288,7 @@ export function CustomDeckDialog({
             Private Inside-Joke Deck
           </DialogTitle>
           <DialogDescription>
-            Build 12 tailored prompt cards for your Guest of Honor or team in 60 seconds. Only players in this room see them.
+            Build or edit tailored prompt cards for your Guest of Honor or team. Only players in this room see them.
           </DialogDescription>
         </DialogHeader>
 
@@ -256,7 +347,18 @@ export function CustomDeckDialog({
         {tab === "builder" && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label className="text-xs font-display">1. Occasion</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs font-display">1. Occasion</Label>
+                {editingDeckId && (
+                  <button
+                    type="button"
+                    onClick={handleStartFreshDeck}
+                    className="text-xs font-mono text-primary hover:underline"
+                  >
+                    Create a new deck instead
+                  </button>
+                )}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {OCCASION_METADATA.map((item) => {
                   const selected = occasion === item.id;
@@ -403,11 +505,11 @@ export function CustomDeckDialog({
                 type="button"
                 variant="neon"
                 onClick={handleGenerateCards}
-                className="flex-1"
+                className="flex-1 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
                 data-testid="generate-custom-deck-btn"
               >
-                <Wand2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
-                Generate 12 Cards Instantly
+                <Wand2 className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                Generate 12 Cards
               </Button>
               {attachedDeckId && (
                 <Button
@@ -416,7 +518,7 @@ export function CustomDeckDialog({
                   onClick={() => handleAttachExisting(null)}
                   disabled={saving}
                 >
-                  <Unlink className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                  <Unlink className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
                   Detach Deck
                 </Button>
               )}
@@ -427,7 +529,18 @@ export function CustomDeckDialog({
         {tab === "editor" && (
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="custom-deck-title">Deck Title</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="custom-deck-title">Deck Title</Label>
+                {editingDeckId && (
+                  <button
+                    type="button"
+                    onClick={handleStartFreshDeck}
+                    className="text-xs font-mono text-primary hover:underline"
+                  >
+                    + New deck
+                  </button>
+                )}
+              </div>
               <Input
                 id="custom-deck-title"
                 value={deckTitle}
@@ -436,6 +549,13 @@ export function CustomDeckDialog({
                 maxLength={CUSTOM_DECK_LIMITS.MAX_TITLE_LENGTH}
               />
             </div>
+
+            {effectiveWorkSafe && (
+              <div className="flex items-center gap-2 border border-primary/50 bg-primary/10 px-3 py-2 text-xs">
+                <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+                <span>Work-Safe strict moderation is active for this room.</span>
+              </div>
+            )}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -509,17 +629,32 @@ export function CustomDeckDialog({
               </div>
             </div>
 
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
                 variant="neon"
                 onClick={handleSaveAndAttach}
                 disabled={saving || cards.length === 0}
-                className="flex-1"
+                className="flex-1 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
                 data-testid="save-attach-deck-btn"
               >
-                {saving ? "Saving..." : "Save & Attach to Room"}
+                {saving
+                  ? "Saving..."
+                  : editingDeckId
+                    ? "Save Changes"
+                    : "Save & Attach"}
               </Button>
+              {attachedDeckId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleAttachExisting(null)}
+                  disabled={saving}
+                >
+                  <Unlink className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                  Detach
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -543,7 +678,7 @@ export function CustomDeckDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setTab("builder")}
+                  onClick={handleStartFreshDeck}
                 >
                   Build Your First Deck
                 </Button>
@@ -582,6 +717,16 @@ export function CustomDeckDialog({
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleEditSavedDeck(deck)}
+                          disabled={saving}
+                          aria-label={`Edit ${deck.title}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
                         {isAttached ? (
                           <Button
                             type="button"
@@ -603,6 +748,16 @@ export function CustomDeckDialog({
                             Attach
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDeleteDeck(deck._id)}
+                          disabled={saving}
+                          aria-label={`Delete ${deck.title}`}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        </Button>
                       </div>
                     </div>
                   );

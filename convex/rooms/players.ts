@@ -56,6 +56,7 @@ export const leaveRoom = mutation({
         await ctx.db.patch(room._id, {
           hostId: nextHostPlayer.userId,
           displayToken: createDisplayToken(),
+          customDeckId: undefined,
         });
       } else {
         await ctx.db.patch(room._id, { status: "finished", finishedAt: Date.now() });

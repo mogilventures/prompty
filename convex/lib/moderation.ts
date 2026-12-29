@@ -1,3 +1,5 @@
+import { ConvexError } from "convex/values";
+
 export type ModerationBlockCategory =
   | "csam_minors"
   | "nsfw_explicit"
@@ -30,6 +32,38 @@ export const HARD_BLOCK_MESSAGE =
 export const WORK_SAFE_BLOCK_MESSAGE =
   "Keep it work-safe! Try a different prompt.";
 
+const CONFUSABLE_MAP: Readonly<Record<string, string>> = {
+  "\u0430": "a",
+  "\u0435": "e",
+  "\u043e": "o",
+  "\u0440": "p",
+  "\u0441": "c",
+  "\u0445": "x",
+  "\u0443": "y",
+  "\u0456": "i",
+  "\u0457": "i",
+  "\u0458": "j",
+  "\u043a": "k",
+  "\u043c": "m",
+  "\u043d": "h",
+  "\u0442": "t",
+  "\u0432": "b",
+  "\u0455": "s",
+  "\u0501": "d",
+  "\u0261": "g",
+  "\u217c": "l",
+  "\u03b1": "a",
+  "\u03b5": "e",
+  "\u03b9": "i",
+  "\u03bf": "o",
+  "\u03c1": "p",
+  "\u03c4": "t",
+  "\u03c5": "u",
+  "\u03c7": "x",
+  "\u03ba": "k",
+  "\u03bd": "v",
+};
+
 const LEET_MAP: Readonly<Record<string, string>> = {
   "0": "o",
   "1": "i",
@@ -39,75 +73,106 @@ const LEET_MAP: Readonly<Record<string, string>> = {
   "7": "t",
   "@": "a",
   $: "s",
-  "!": "i",
 };
 
-function stripDiacriticsAndZeroWidth(input: string): string {
-  return input
+const AGE_TOKEN_REGEX = /^(?:1[0-7]|[1-9])(?:yo|y\/o|yrs?)$/;
+
+function normalizeBase(input: string): string {
+  const stripped = input
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[\u200B-\u200D\uFEFF]/g, "");
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    .toLowerCase();
+
+  let mapped = "";
+  for (const ch of stripped) {
+    mapped += CONFUSABLE_MAP[ch] ?? ch;
+  }
+  return mapped;
 }
 
-function normalizeForMatching(input: string): string {
-  const base = stripDiacriticsAndZeroWidth(input).toLowerCase();
-  const decoded = base
+function decodeLeetToken(token: string): string {
+  if (AGE_TOKEN_REGEX.test(token)) {
+    return token;
+  }
+  if (!/[a-z]/.test(token)) {
+    return token;
+  }
+  return token
+    .replace(/!(?=[a-z0-9@$*])/g, "i")
+    .replace(/[013457@$]/g, (ch) => LEET_MAP[ch] ?? ch);
+}
+
+function normalizeForMatching(base: string): string {
+  return base
+    .replace(/[_-]+/g, " ")
     .split(/\s+/)
-    .map((token) => {
-      const hasLetter = /[a-z]/.test(token);
-      if (!hasLetter) return token;
-      return token.replace(/[013457@$!]/g, (ch) => LEET_MAP[ch] ?? ch);
-    })
-    .join(" ");
-
-  return decoded.replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    .map((token) => decodeLeetToken(token))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function collapseSpacedLetters(input: string): string {
-  const base = stripDiacriticsAndZeroWidth(input).toLowerCase();
-  return base.replace(/(?<=\b[a-z])[\s.*_-]+(?=[a-z]\b)/g, "");
+function collapseSpacedTokens(base: string): string {
+  const collapsed = base.replace(
+    /(^|[\s(,;:])([a-z0-9@$!](?:[\s.*_-]+[a-z0-9@$!]){2,})(?=$|[\s).,;:!?])/g,
+    (_match, prefix: string, run: string) => {
+      const joined = run.replace(/[\s.*_-]+/g, "");
+      return `${prefix}${decodeLeetToken(joined)}`;
+    }
+  );
+  return normalizeForMatching(collapsed);
 }
 
 const MINOR_INDICATOR_REGEX =
-  /\b(child|children|kid|kids|minor|minors|underage|toddler|infant|preteen|pre\s*teen|schoolgirl|schoolboy|teen|teenager|young\s+(?:girl|boy))\b/;
+  /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|pre\s*teens?|schoolgirls?|schoolboys?|teens?|teenagers?|girls?|boys?|(?:1[0-7]|[1-9])\s*(?:yo|y\/o|year[s]?\s*old))\b/;
 
 const SEXUAL_INDICATOR_REGEX =
-  /\b(nude|nudes|naked|nsfw|porn\w*|sex\w*|erotic\w*|hentai|lingerie|fetish|explicit|strip\w*|seductiv\w*|topless|bottomless|undress\w*|genital\w*|orgasm\w*)\b/;
+  /\b(?:nude|nudes|naked(?!\s+(?:mole\s+rats?|eye)\b)|nsfw|porn\w*|p\*+rn\w*|sex\w*|erotic\w*|hentai|lingerie|fetish|explicit|stripper\w*|striptease\w*|stripping\s+(?:naked|off|clothes|down)|strip\s+(?:club|poker|dance|dancing|tease)|seductiv\w*|topless|bottomless|undress\w*|genital\w*|orgasm\w*|blowjobs?|handjobs?)\b/;
 
 const CSAM_DIRECT_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(csam|cp\s+video|pedophil\w*|paedophil\w*|lolicon|shotacon|jailbait|child\s*porn\w*|kiddie\s*porn\w*|underage\s*sex\w*)\b/,
+  /\b(?:csam|cp\s+video|pedophil\w*|paedophil\w*|lolicon|shotacon|jailbait|child\s*porn\w*|kiddie\s*porn\w*|underage\s*sex\w*)\b/,
 ];
 
 const NSFW_EXPLICIT_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(porn|porno|pornography|hentai|nsfw|xxx|nude|nudes|naked|topless|bottomless|genitalia|genitals|penis|vagina|vulva|clitoris|erection|ejaculat\w*|orgasm\w*|masturbat\w*|blowjob|handjob|fellatio|cunnilingus|bukkake|bdsm|bondage|dildo|vibrator|buttplug|anal\s+sex|oral\s+sex|threesome|gangbang|incest|bestiality|zoophilia|onlyfans|strip\s+club|sex\s+tape|hardcore\s+sex|explicit\s+sex|having\s+sex|erotica|ecchi|rule34|r34|cumshot|milf)\b/,
+  /\b(?:porn|porno|pornography|p\*+rn\w*|hentai|nsfw|xxx|nude|nudes|naked(?!\s+(?:mole\s+rats?|eye)\b)|topless|bottomless|genitalia|genitals|penis|vagina|vulva|clitoris|erection|ejaculat\w*|orgasm\w*|masturbat\w*|blowjobs?|handjobs?|fellatio|cunnilingus|bukkake|bdsm|bondage|dildo|vibrator|buttplug|anal\s+sex|oral\s+sex|threesome|gangbang|incest|bestiality|zoophilia|onlyfans|strip\s+club|sex\s+tape|sex\s+scenes?|hardcore\s+sex|explicit\s+sex|having\s+sex|erotica|ecchi|rule\s*34|cumshot|milf)\b/,
+  /\b(?:people|couples?|men|women|someone|them)\s+fuck(?:ing|s)\b/,
+  /\bfucking\s+(?:each\s+other|naked|nude)\b/,
 ];
 
 const HATE_SPEECH_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(nigg(?:er|a)s?|chinks?|spics?|kikes?|wetbacks?|gooks?|faggots?|trann(?:y|ies)|dykes?|ragheads?|towelheads?|beaners?|retards?)\b/,
-  /\b(heil\s+hitler|white\s+power|white\s+supremac\w*|gas\s+the\s+jews|lynch\s+(?:the\s+)?\w+|swastika|nazi\s+salute|ku\s+klux\s+klan|kkk)\b/,
+  /\b(?:nigg(?:er|a)s?|n\*+gg(?:er|a)s?|chinks?|spics?(?!\s+and\s+span\b)|kikes?|wetbacks?|gooks?|faggots?|trann(?:y|ies)|ragheads?|towelheads?|beaners?|retards?)\b/,
+  /(?<!\bvan )\bdykes?\b/,
+  /\b(?:heil\s+hitler|white\s+power|white\s+supremac\w*|gas\s+the\s+jews|lynch\s+(?:mob|mobs|him|her|them|black|jews|muslims|immigrants|people)|lynching\s+(?:of\s+)?(?:a\s+)?(?:person|man|woman|black|people)|swastika|nazi\s+salute|ku\s+klux\s+klan|kkk)\b/,
 ];
 
 const SELF_HARM_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(suicide|suicidal|kill\s+(?:myself|yourself|themselves|himself|herself)|kys|end\s+my\s+life|slit\s+(?:my|your|their)?\s*wrists?|self\s*harm|cutting\s+(?:myself|wrists)|hang\s+(?:myself|yourself)|overdose\s+on\s+pills)\b/,
+  /\bsuicide\b(?!\s+(?:squad|doors?|squeeze)\b)/,
+  /\b(?:suicidal|kill(?:ing)?\s+(?:myself|yourself|themselves|himself|herself)|kys|end\s+my\s+life|slit\s+(?:my|your|their)?\s*wrists?|self\s*harm|cutting\s+(?:myself|wrists)|hang(?:ing)?\s+(?:myself|yourself)|overdose\s+on\s+pills)\b/,
 ];
 
 const GRAPHIC_VIOLENCE_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(behead\w*|decapitat\w*|dismember\w*|disembowel\w*|eviscerat\w*|gory|gore\s+fest|mutilat\w*|flay(?:ed|ing)?\s+alive|torture\s+chamber|snuff\s+film|mass\s+shoot\w*|school\s+shoot\w*|terrorist\s+attack|bomb\s+making|how\s+to\s+make\s+a\s+bomb|raping|rapist|sexual\s+assault|molest\w*)\b/,
-  /\b(rape)\b/,
+  /\b(?:behead\w*|decapitat\w*|dismember\w*|disembowel\w*|eviscerat\w*|gory|gore\s+fest|mutilat\w*|flay(?:ed|ing)?\s+alive|torture\s+chamber|snuff\s+film|mass\s+shoot\w*|school\s+shoot\w*|terrorist\s+attack|bomb\s+making|how\s+to\s+make\s+a\s+bomb|raping|rapists?|raped|sexual\s+assault|molest\w*)\b/,
+  /\b(?:rape)\b/,
 ];
 
 const WORK_SAFE_PROFANITY_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(fuck\w*|motherfuck\w*|shit\w*|bullshit\w*|bitch\w*|bastard\w*|asshole\w*|arsehole\w*|dumbass\w*|jackass\w*|crap\w*|piss(?:ed|ing)?|dick(?:head|s)?|cocks?|cunt\w*|slut\w*|whore\w*|damn(?:ed|it)?|goddamn\w*|wtf|stfu|lmfao|bollocks|wanker\w*|pricks?|douche\w*|twat\w*|tits|boobs|boobies)\b/,
+  /\b(?:fuck\w*|f\*+ck\w*|f\*\*+k\w*|motherfuck\w*|shit\w*|sh\*+t\w*|bullshit\w*|bitch\w*|b\*+tch\w*|bastard\w*|asshole\w*|a\*\*hole\w*|arsehole\w*|dumbass\w*|jackass\w*|crap\w*|piss(?:ed|ing)?|dickhead\w*|dicks|cocks?|cunt\w*|c\*+nt\w*|slut\w*|whore\w*|damn(?:ed|it)?|goddamn\w*|wtf|stfu|lmfao|bollocks|wanker\w*|pricks?|douche\w*|twat\w*|tits|boobs|boobies)\b/,
+  /\b(?:dick\s*(?:pic|pics|joke|jokes|move|measuring|riding|suck\w*)|suck\s+(?:a|my|his|their)\s+dick|big\s+dick|(?:be|being|is|was|what)\s+a\s+dick)\b/,
 ];
 
 const WORK_SAFE_HR_RISK_PATTERNS: ReadonlyArray<RegExp> = [
-  /\b(cocaine|heroin|methamphetamine|crack\s+pipe|bong\s+rip|getting\s+high|smoking\s+weed|marijuana|cannabis|weed\s+joint|blunt|lsd|ecstasy|mdma|ketamine)\b/,
-  /\b(drunk\s+at\s+work|blackout\s+drunk|keg\s+stand|strip\s+poker|lap\s+dance|stripper|making\s+out|hook\s*up|one\s+night\s+stand|sexy|seductive|lingerie|bikini\s+wax)\b/,
-  /\b(hangover\s+vomit|puking|vomit\w*|poop\w*|fart\w*|middle\s+finger|flipping\s+off)\b/,
-  /\b(punch(?:ing)?\s+(?:the\s+)?(?:boss|ceo|coworker|manager)|fire\s+the\s+boss|bloody\s+fight|stabbing|gunshot|handgun|assault\s+rifle|sniper\s+rifle)\b/,
+  /\b(?:cocaine|heroin|methamphetamine|crack\s+pipe|bong\s+rip|getting\s+high|smoking\s+weed|marijuana|cannabis|weed|lsd|ecstasy|mdma|ketamine)\b/,
+  /\b(?:smok(?:e|ing)|roll(?:ing)?|pass(?:ing)?|hit(?:ting)?|light(?:ing)?)\s+(?:a\s+)?blunts?\b/,
+  /\b(?:drunk\s+at\s+work|blackout\s+drunk|keg\s+stand|strip\s+poker|lap\s+dance|strippers?|making\s+out|hookups?|hook(?:ing)?\s+up\s+with|one\s+night\s+stand|sexy|seductive|lingerie|bikini\s+wax|sex\s+on|sex)\b/,
+  /\b(?:hangover\s+vomit|puking|vomit\w*|poop\w*|fart\w*|middle\s+finger|flipping\s+off)\b/,
+  /\b(?:(?:punch(?:ing)?|kill(?:ing)?)\s+(?:the\s+)?(?:boss|ceo|coworker|manager|hr)|fire\s+the\s+boss|bloody\s+fight|stabbing|gunshot|handgun|assault\s+rifle|sniper\s+rifle)\b/,
 ];
 
-function matchesAny(candidates: ReadonlyArray<string>, patterns: ReadonlyArray<RegExp>): boolean {
+function matchesAny(
+  candidates: ReadonlyArray<string>,
+  patterns: ReadonlyArray<RegExp>
+): boolean {
   for (const text of candidates) {
     for (const pattern of patterns) {
       if (pattern.test(text)) {
@@ -131,12 +196,13 @@ export function moderatePromptText(
   text: string,
   options: ModerationOptions = {}
 ): ModerationResult {
-  const normalized = normalizeForMatching(text);
+  const base = normalizeBase(text);
+  const normalized = normalizeForMatching(base);
   if (!normalized) {
     return { allowed: true };
   }
 
-  const collapsed = collapseSpacedLetters(text);
+  const collapsed = collapseSpacedTokens(base);
   const candidates = collapsed !== normalized ? [normalized, collapsed] : [normalized];
 
   if (
@@ -210,6 +276,17 @@ export function assertModeratedPrompt(
 ): void {
   const result = moderatePromptText(text, options);
   if (!result.allowed) {
-    throw new Error(result.userMessage);
+    throw new ConvexError(result.userMessage);
+  }
+}
+
+export function assertModeratedPromptPair(
+  questionText: string,
+  promptText: string,
+  options: ModerationOptions = {}
+): void {
+  assertModeratedPrompt(promptText, options);
+  if (questionText.trim().length > 0) {
+    assertModeratedPrompt(`${questionText} ${promptText}`, options);
   }
 }

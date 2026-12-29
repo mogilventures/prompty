@@ -26,6 +26,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { getSafeStripeUrl } from "@/lib/externalUrls";
+import { getConvexErrorMessage } from "@/lib/errors";
 
 type TeamInquiryKind =
   | "corporate_event"
@@ -54,11 +56,12 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
     summary:
       "Turnkey 30–60 minute icebreaker for all-hands, offsites, and quarterly socials.",
     features: [
-      "Work-Safe strict moderation locked on",
+      "Work-Safe strict moderation included",
       "Zero logins or downloads for teammates",
+      "Up to 12 players per room (multi-room for 13+)",
       "Custom 12-card company inside-joke deck",
-      "Instant expensable Stripe receipt / invoice",
-      "Shareable branded recap gallery for Slack",
+      "Expensable receipt or invoice",
+      "Shareable recap gallery for Slack",
     ],
     ctaLabel: "Book Event Pass — $149",
     stripeEnvKey: "event",
@@ -73,11 +76,11 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
     features: [
       "Unlimited weekly team sessions & rooms",
       "Reusable private company prompt decks",
-      "Work-Safe strict filter enforced by default",
+      "Work-Safe strict moderation included",
       "Priority host support & invoice billing",
       "Cancel anytime — zero seat bloat",
     ],
-    ctaLabel: "Start Team Monthly — $99/mo",
+    ctaLabel: "Team Monthly — $99/mo",
     stripeEnvKey: "monthly",
   },
   {
@@ -90,10 +93,10 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
     features: [
       "Multi-host accounts & white-glove onboarding",
       "Custom client deck templates in 60 seconds",
-      "Dedicated Work-Safe policy guarantees",
+      "Work-Safe strict moderation included",
       "Net-30 invoicing & partner revenue terms",
     ],
-    ctaLabel: "Request Partner Pricing",
+    ctaLabel: "Partner Pricing",
   },
 ];
 
@@ -108,7 +111,7 @@ const OPS_PILLARS = [
     icon: QrCode,
     title: "Zero Logins or IT Tickets",
     description:
-      "Drop a link in Zoom/Meet chat or show a QR code on the conference TV. Teammates join from phone or laptop in seconds.",
+      "Drop a link in Zoom/Meet chat or show a QR code on the conference TV. Up to 12 teammates per room join from phone or laptop in seconds.",
   },
   {
     icon: Sparkles,
@@ -118,33 +121,21 @@ const OPS_PILLARS = [
   },
   {
     icon: FileText,
-    title: "Instant Receipt & Branded Recap",
+    title: "Expensable Invoice & Recap Gallery",
     description:
-      "Clean receipt for corporate cards plus a shareable highlight gallery of winning creations to drop in #general after the session.",
+      "Clean invoice for corporate cards plus a highlight gallery of winning creations to share in #general after the session.",
   },
 ] as const;
-
-function getSafeExternalUrl(raw?: string): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("https://")) return null;
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
-}
 
 const TeamsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
   const intakeRef = useRef<HTMLElement | null>(null);
 
-  const stripeEventUrl = getSafeExternalUrl(
+  const stripeEventUrl = getSafeStripeUrl(
     import.meta.env.VITE_STRIPE_TEAM_EVENT_URL
   );
-  const stripeMonthlyUrl = getSafeExternalUrl(
+  const stripeMonthlyUrl = getSafeStripeUrl(
     import.meta.env.VITE_STRIPE_TEAM_MONTHLY_URL
   );
 
@@ -154,7 +145,7 @@ const TeamsPage = () => {
   const [email, setEmail] = useState("");
   const [companyOrOccasion, setCompanyOrOccasion] = useState("");
   const [eventDate, setEventDate] = useState("");
-  const [groupSize, setGroupSize] = useState("25");
+  const [groupSize, setGroupSize] = useState("8");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
@@ -177,8 +168,8 @@ const TeamsPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedSize = Number.parseInt(groupSize, 10);
-    if (!Number.isFinite(parsedSize) || parsedSize < 2) {
-      toast.error("Please enter a team size of at least 2.");
+    if (!Number.isFinite(parsedSize) || parsedSize < 2 || parsedSize > 500) {
+      toast.error("Please enter a team size between 2 and 500.");
       return;
     }
 
@@ -194,10 +185,12 @@ const TeamsPage = () => {
         notes: notes.trim() || undefined,
       });
       setSubmittedRef(result.inquiryId);
-      toast.success("Team event request received! We'll send your setup details shortly.");
+      toast.success(
+        "Request received — we'll follow up by email with your setup details and invoice."
+      );
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Could not submit your request."
+        getConvexErrorMessage(error, "Could not submit your request.")
       );
     } finally {
       setSubmitting(false);
@@ -210,7 +203,7 @@ const TeamsPage = () => {
         <title>Corporate Team Events ($149) — Prompty</title>
         <meta
           name="description"
-          content="Work-Safe AI art party game for remote offsites, all-hands warmups, and Friday team rituals. Zero teammate logins, custom company prompt decks, and instant invoices."
+          content="Work-Safe AI art party game for remote offsites, all-hands warmups, and Friday team rituals. Zero teammate logins, custom company prompt decks, and expensable invoices."
         />
       </Helmet>
 
@@ -230,7 +223,7 @@ const TeamsPage = () => {
                 variant="secondary"
                 className="rounded-none border-2 border-primary/50 bg-primary/10 text-foreground font-mono text-xs uppercase tracking-[0.16em] px-3 py-1"
               >
-                Corporate Team Events · Work-Safe Built In
+                Corporate Team Events · Work-Safe Included
               </Badge>
 
               <h1 className="font-display text-2xl sm:text-4xl md:text-5xl leading-tight max-w-4xl mx-auto">
@@ -238,19 +231,24 @@ const TeamsPage = () => {
               </h1>
 
               <p className="mx-auto max-w-2xl text-lg md:text-xl text-muted-foreground">
-                Designed for People-Ops, team leads, and remote companies. Launch a Work-Safe AI art showdown in 60 seconds with your own company prompt deck — zero downloads, zero guest accounts, instant invoice.
+                Designed for People-Ops, team leads, and remote companies. Launch a Work-Safe AI art showdown in 60 seconds with your own company prompt deck — zero downloads, zero guest accounts, expensable invoice on request.
               </p>
 
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
                 {stripeEventUrl ? (
-                  <Button asChild size="xl" variant="neon" className="w-full sm:w-auto">
+                  <Button
+                    asChild
+                    size="xl"
+                    variant="neon"
+                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                  >
                     <a
                       href={stripeEventUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
                       Book Event Pass — $149
-                      <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                      <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                     </a>
                   </Button>
                 ) : (
@@ -259,10 +257,10 @@ const TeamsPage = () => {
                     size="xl"
                     variant="neon"
                     onClick={() => scrollToIntake("corporate_event")}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
                   >
                     Book Team Event — $149
-                    <ArrowRight className="h-4 w-4 ml-1" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                   </Button>
                 )}
 
@@ -275,7 +273,7 @@ const TeamsPage = () => {
                       .getElementById("team-pricing")
                       ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
                   }}
-                  className="w-full sm:w-auto"
+                  className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
                 >
                   Compare Plans
                 </Button>
@@ -284,11 +282,11 @@ const TeamsPage = () => {
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm font-mono text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Pre-generation Work-Safe moderation
+                  Work-Safe strict moderation included
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Zero logins for teammates
+                  Up to 12 per room · Zero logins
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Images className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -374,7 +372,7 @@ const TeamsPage = () => {
                         <Button
                           asChild
                           variant={isHighlighted ? "neon" : "default"}
-                          className="w-full"
+                          className="w-full h-auto min-h-10 py-2.5 whitespace-normal text-center leading-snug"
                         >
                           <a
                             href={directUrl}
@@ -382,7 +380,7 @@ const TeamsPage = () => {
                             rel="noopener noreferrer"
                           >
                             {tier.ctaLabel}
-                            <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                         <button
@@ -398,7 +396,7 @@ const TeamsPage = () => {
                         type="button"
                         variant={isHighlighted ? "neon" : "outline"}
                         onClick={() => scrollToIntake(tier.kind)}
-                        className="w-full"
+                        className="w-full h-auto min-h-10 py-2.5 whitespace-normal text-center leading-snug"
                       >
                         {tier.ctaLabel}
                       </Button>
@@ -450,13 +448,13 @@ const TeamsPage = () => {
           <div className="container mx-auto px-4 max-w-3xl space-y-6">
             <div className="text-center space-y-2">
               <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
-                Instant Booking &amp; Invoice Request
+                Concierge Booking &amp; Invoice Request
               </p>
               <h2 className="font-display text-xl sm:text-3xl">
                 Set Up Your Next Team Session
               </h2>
               <p className="text-muted-foreground">
-                Pick your plan, tell us your team size and target date, and we&apos;ll send your Work-Safe room access and receipt/invoice immediately.
+                Pick your plan, tell us your team size and target date, and we&apos;ll follow up by email with your setup details and invoice.
               </p>
             </div>
 
@@ -467,23 +465,27 @@ const TeamsPage = () => {
                     <div className="mx-auto inline-flex h-12 w-12 items-center justify-center border-2 border-success bg-success/15 text-success">
                       <Check className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
                     </div>
-                    <h3 className="font-display text-lg">Request Received!</h3>
+                    <h3 className="font-display text-lg">Request Received</h3>
                     <p className="text-muted-foreground max-w-md mx-auto">
-                      Your team event request (ref{" "}
+                      Request received (ref{" "}
                       <span className="font-mono text-foreground">{submittedRef.slice(0, 12)}</span>
-                      ) is confirmed. We&apos;ll follow up at{" "}
-                      <span className="font-mono text-foreground">{email}</span> with your Work-Safe room setup and invoice link.
+                      ) — we&apos;ll follow up by email at{" "}
+                      <span className="font-mono text-foreground">{email}</span> with your setup details and invoice.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                       {stripeEventUrl && selectedKind === "corporate_event" && (
-                        <Button asChild variant="neon">
+                        <Button
+                          asChild
+                          variant="neon"
+                          className="h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                        >
                           <a
                             href={stripeEventUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Pay $149 Event Pass Now
-                            <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                            Pay $149 Now
+                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}
@@ -573,7 +575,7 @@ const TeamsPage = () => {
                           id="team-size"
                           type="number"
                           min={2}
-                          max={10000}
+                          max={500}
                           required
                           value={groupSize}
                           onChange={(e) => setGroupSize(e.target.value)}
@@ -581,6 +583,10 @@ const TeamsPage = () => {
                         />
                       </div>
                     </div>
+
+                    <p className="text-xs text-muted-foreground -mt-2">
+                      Up to 12 players per room. For 13–500 teammates, we coordinate multi-room setup.
+                    </p>
 
                     <div className="space-y-1.5">
                       <Label htmlFor="team-date">Target Event Date (Optional)</Label>
@@ -610,7 +616,7 @@ const TeamsPage = () => {
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Building2 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                       <span>
-                        100% text-prompt Work-Safe experience — pre-generation moderation enabled by default.
+                        100% text-prompt Work-Safe experience — strict pre-generation moderation included.
                       </span>
                     </div>
 
@@ -620,20 +626,25 @@ const TeamsPage = () => {
                         variant="neon"
                         size="lg"
                         disabled={submitting}
-                        className="flex-1"
+                        className="flex-1 h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
                         data-testid="submit-team-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : "Request Team Setup & Invoice"}
+                        {submitting ? "Sending Request..." : "Request Team Setup"}
                       </Button>
                       {stripeEventUrl && selectedKind === "corporate_event" && (
-                        <Button asChild variant="outline" size="lg">
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="lg"
+                          className="h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                        >
                           <a
                             href={stripeEventUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                           >
                             Pay $149 Now
-                            <ExternalLink className="h-4 w-4 ml-1" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}

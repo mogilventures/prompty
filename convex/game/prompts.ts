@@ -1,5 +1,5 @@
 import { mutation, internalMutation } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import {
@@ -11,7 +11,11 @@ import {
   computeEarlyTransitionDelayMs,
   getPromptPhaseDurationMs,
 } from "./phases";
-import { assertModeratedPrompt, isRoomWorkSafe } from "../lib/moderation";
+import {
+  assertModeratedPrompt,
+  assertModeratedPromptPair,
+  isRoomWorkSafe,
+} from "../lib/moderation";
 
 const log = gameLog.prompts;
 
@@ -25,29 +29,31 @@ export const submitPrompt = mutation({
     log.info("submission_started", { roomId: args.roomId });
 
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const trimmedPrompt = args.prompt.trim();
 
     if (trimmedPrompt.length < 3) {
-      throw new Error("Prompt must be at least 3 characters long");
+      throw new ConvexError("Prompt must be at least 3 characters long");
     }
     if (trimmedPrompt.length > 200) {
-      throw new Error("Prompt must be less than 200 characters");
+      throw new ConvexError("Prompt must be less than 200 characters");
     }
 
     const promptToUse = trimmedPrompt;
 
     const user = await ctx.db.get(userId);
-    if (!user) throw new Error("User not found");
+    if (!user) throw new ConvexError("User not found");
 
     const room = await ctx.db.get(args.roomId);
     if (!room || !room.currentRound) {
-      throw new Error("No active round");
+      throw new ConvexError("No active round");
     }
 
+    const workSafeStrict = isRoomWorkSafe(room.settings);
+
     assertModeratedPrompt(promptToUse, {
-      workSafeStrict: isRoomWorkSafe(room.settings),
+      workSafeStrict,
     });
 
     const currentRoundNumber = room.currentRound;
@@ -61,8 +67,14 @@ export const submitPrompt = mutation({
       .first();
 
     if (!round || round.status !== "prompt") {
-      throw new Error("Not in prompt phase");
+      throw new ConvexError("Not in prompt phase");
     }
+
+    const questionCard = await ctx.db.get(round.questionCardId);
+    const questionText = round.customPromptText ?? questionCard?.text ?? "";
+    assertModeratedPromptPair(questionText, promptToUse, {
+      workSafeStrict,
+    });
 
     const player = await ctx.db
       .query("players")
@@ -71,7 +83,7 @@ export const submitPrompt = mutation({
       )
       .unique();
 
-    if (!player) throw new Error("Player not in room");
+    if (!player) throw new ConvexError("Player not in room");
 
     const now = Date.now();
     const existing = await ctx.db

@@ -1,7 +1,7 @@
 "use node";
 
 import { internalAction, type ActionCtx } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { generateWithGoogle } from "./google";
@@ -23,7 +23,10 @@ import {
   type ProviderGenerationOutput,
 } from "./providers";
 import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
-import { moderatePromptText } from "../lib/moderation";
+import {
+  assertModeratedPromptPair,
+  moderatePromptText,
+} from "../lib/moderation";
 
 export const MAX_CONCURRENT_GENERATIONS = 6;
 
@@ -155,13 +158,21 @@ export const generateDecoratedImages = internalAction({
       const promptsToProcess: Array<{ id: Id<"prompts">; text: string }> = [];
       for (const rawPrompt of prompts as Array<{ _id: Id<"prompts">; text: string }>) {
         const sanitized = sanitizePrompt(rawPrompt.text);
-        const moderation = moderatePromptText(sanitized, {
-          workSafeStrict: round.workSafeStrict,
-        });
-        if (!moderation.allowed) {
+        try {
+          assertModeratedPromptPair(round.questionText, sanitized, {
+            workSafeStrict: round.workSafeStrict,
+          });
+        } catch (moderationError) {
+          const message =
+            moderationError instanceof ConvexError &&
+            typeof moderationError.data === "string"
+              ? moderationError.data
+              : moderationError instanceof Error
+                ? moderationError.message
+                : "Prompt blocked by moderation";
           await ctx.runMutation(internal.game.storeImageError, {
             promptId: rawPrompt._id,
-            error: moderation.userMessage,
+            error: message,
           });
           handledPromptIds.add(rawPrompt._id);
           failed++;

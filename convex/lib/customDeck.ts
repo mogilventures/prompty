@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { moderatePromptText } from "./moderation";
 
 export const CUSTOM_DECK_OCCASIONS = [
@@ -17,7 +18,6 @@ export interface OccasionMetadata {
   readonly honoreeLabel: string;
   readonly honoreePlaceholder: string;
   readonly description: string;
-  readonly workSafeDefault: boolean;
 }
 
 export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
@@ -28,7 +28,6 @@ export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
     honoreeLabel: "Guest of Honor",
     honoreePlaceholder: "e.g. Maya",
     description: "Weekend trip legends, group-chat lore & VIP roast cards",
-    workSafeDefault: false,
   },
   {
     id: "wedding",
@@ -37,7 +36,6 @@ export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
     honoreeLabel: "Couple or Honoree",
     honoreePlaceholder: "e.g. Alex & Jordan",
     description: "Rehearsal dinner laughs, how-they-met myths & future milestones",
-    workSafeDefault: true,
   },
   {
     id: "birthday",
@@ -46,7 +44,6 @@ export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
     honoreeLabel: "Birthday Star",
     honoreePlaceholder: "e.g. Marcus",
     description: "Iconic habits, signature catchphrases & hall-of-fame tributes",
-    workSafeDefault: false,
   },
   {
     id: "corporate",
@@ -55,7 +52,6 @@ export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
     honoreeLabel: "Team or Company",
     honoreePlaceholder: "e.g. Acme Product Team",
     description: "Work-safe Slack memes, sprint lore & remote-work comedy",
-    workSafeDefault: true,
   },
   {
     id: "custom",
@@ -64,7 +60,6 @@ export const OCCASION_METADATA: ReadonlyArray<OccasionMetadata> = [
     honoreeLabel: "Honoree or Group Name",
     honoreePlaceholder: "e.g. The Friday Crew",
     description: "Game nights, reunions, farewells & housewarmings",
-    workSafeDefault: false,
   },
 ] as const;
 
@@ -99,97 +94,6 @@ export interface BuiltInsideJokeDeck {
   readonly prompts: Array<string>;
   readonly filteredCount: number;
 }
-
-export interface DeckBuilderQuestion {
-  readonly id:
-    | "occasion"
-    | "honoreeName"
-    | "insideJoke1"
-    | "insideJoke2"
-    | "quirk1"
-    | "quirk2"
-    | "favoritePlace"
-    | "catchphrase"
-    | "guiltyPleasure"
-    | "unforgettableMoment";
-  readonly step: number;
-  readonly label: string;
-  readonly placeholder: string;
-  readonly required: boolean;
-}
-
-export const CUSTOM_DECK_BUILDER_QUESTIONS: ReadonlyArray<DeckBuilderQuestion> = [
-  {
-    id: "occasion",
-    step: 1,
-    label: "What's the occasion?",
-    placeholder: "Bachelorette, Birthday, Team Offsite...",
-    required: true,
-  },
-  {
-    id: "honoreeName",
-    step: 2,
-    label: "Who is the star of the deck?",
-    placeholder: "e.g. Maya, Alex & Jordan, or Acme Product Team",
-    required: true,
-  },
-  {
-    id: "insideJoke1",
-    step: 3,
-    label: "Inside joke #1 everyone instantly gets",
-    placeholder: "e.g. the 2am Taco Bell detour",
-    required: false,
-  },
-  {
-    id: "insideJoke2",
-    step: 4,
-    label: "Inside joke #2 or running bit",
-    placeholder: "e.g. always claiming '5 minutes away'",
-    required: false,
-  },
-  {
-    id: "quirk1",
-    step: 5,
-    label: "Signature quirk or habit #1",
-    placeholder: "e.g. iced coffee in freezing rain",
-    required: false,
-  },
-  {
-    id: "quirk2",
-    step: 6,
-    label: "Signature quirk or obsession #2",
-    placeholder: "e.g. color-coded spreadsheets for brunch",
-    required: false,
-  },
-  {
-    id: "favoritePlace",
-    step: 7,
-    label: "Favorite hangout, city, or venue",
-    placeholder: "e.g. Cabo, the corner karaoke bar, or Slack #random",
-    required: false,
-  },
-  {
-    id: "catchphrase",
-    step: 8,
-    label: "Iconic catchphrase or motto",
-    placeholder: "e.g. 'Let's circle back after snacks'",
-    required: false,
-  },
-  {
-    id: "guiltyPleasure",
-    step: 9,
-    label: "Guilty pleasure or comfort obsession",
-    placeholder: "e.g. reality TV marathons & truffle fries",
-    required: false,
-  },
-  {
-    id: "unforgettableMoment",
-    step: 10,
-    label: "One unforgettable group moment",
-    placeholder: "e.g. getting lost on the golf cart",
-    required: false,
-  },
-] as const;
 
 function cleanFragment(value: string | undefined, maxLength = 64): string {
   if (!value) return "";
@@ -339,12 +243,6 @@ function getSafeFallbackCards(
   ];
 }
 
-export function isValidCustomDeckOccasion(
-  value: string
-): value is CustomDeckOccasion {
-  return (CUSTOM_DECK_OCCASIONS as ReadonlyArray<string>).includes(value);
-}
-
 export function buildInsideJokeDeck(
   input: InsideJokeDeckInput
 ): BuiltInsideJokeDeck {
@@ -453,12 +351,12 @@ export function validateAndSanitizeDeckPrompts(
     if (!cleaned) continue;
 
     if (cleaned.length < CUSTOM_DECK_LIMITS.MIN_PROMPT_LENGTH) {
-      throw new Error(
+      throw new ConvexError(
         `Each custom card must be at least ${CUSTOM_DECK_LIMITS.MIN_PROMPT_LENGTH} characters`
       );
     }
     if (cleaned.length > CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH) {
-      throw new Error(
+      throw new ConvexError(
         `Each custom card must be ${CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH} characters or less`
       );
     }
@@ -467,7 +365,7 @@ export function validateAndSanitizeDeckPrompts(
       workSafeStrict: options.workSafeStrict,
     });
     if (!moderation.allowed) {
-      throw new Error(moderation.userMessage);
+      throw new ConvexError(moderation.userMessage);
     }
 
     const key = cleaned.toLowerCase();
@@ -478,10 +376,10 @@ export function validateAndSanitizeDeckPrompts(
   }
 
   if (sanitized.length < CUSTOM_DECK_LIMITS.MIN_PROMPTS) {
-    throw new Error("Add at least 1 prompt card to save your deck");
+    throw new ConvexError("Add at least 1 prompt card to save your deck");
   }
   if (sanitized.length > CUSTOM_DECK_LIMITS.MAX_PROMPTS) {
-    throw new Error(
+    throw new ConvexError(
       `Custom decks can have at most ${CUSTOM_DECK_LIMITS.MAX_PROMPTS} prompt cards`
     );
   }
