@@ -18,10 +18,10 @@ const Signup = () => {
   return (
     <>
       <Helmet>
-        <title>Sign Up | AI Image Party</title>
+        <title>Sign Up | Prompty</title>
         <meta
           name="description"
-          content="Create your AI Image Party account to start hosting and joining rooms. Secure sign-in with OTP email verification."
+          content="Create your Prompty account to start hosting and joining rooms. Secure sign-in with OTP email verification."
         />
         <link rel="canonical" href={canonical} />
       </Helmet>

@@ -1,14 +1,8 @@
-/**
- * Room joining functionality and public lobby previews
- */
 import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { attributionValidator, recordEvent } from "../lib/events";
 
-/**
- * Public non-sensitive room preview by join code.
- * Used by `/join/:code` before guests authenticate.
- */
 export const getRoomPreviewByCode = query({
   args: {
     code: v.string(),
@@ -66,12 +60,10 @@ export const getRoomPreviewByCode = query({
   },
 });
 
-/**
- * Join a room by code
- */
 export const joinRoom = mutation({
   args: {
     code: v.string(),
+    attribution: v.optional(attributionValidator),
   },
   returns: v.object({
     roomId: v.id("rooms"),
@@ -81,7 +73,6 @@ export const joinRoom = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Get current user
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
 
@@ -95,7 +86,6 @@ export const joinRoom = mutation({
 
     const normalizedCode = args.code.trim().toUpperCase();
 
-    // Find room by code (case-insensitive)
     const room = await ctx.db
       .query("rooms")
       .withIndex("by_code", (q) => q.eq("code", normalizedCode))
@@ -105,7 +95,6 @@ export const joinRoom = mutation({
       throw new Error("Room not found");
     }
 
-    // Check room status
     if (room.status === "finished") {
       throw new Error("Game has ended");
     }
@@ -114,7 +103,6 @@ export const joinRoom = mutation({
       throw new Error("Game already started");
     }
 
-    // Check if already in room
     const existingPlayer = await ctx.db
       .query("players")
       .withIndex("by_room_and_user", (q) =>
@@ -127,13 +115,11 @@ export const joinRoom = mutation({
         throw new Error("You have been kicked from this room");
       }
 
-      // Reconnect existing player
       await ctx.db.patch(existingPlayer._id, {
         status: "connected",
         lastSeenAt: Date.now(),
       });
     } else {
-      // Check room capacity
       const roomPlayers = await ctx.db
         .query("players")
         .withIndex("by_room", (q) => q.eq("roomId", room._id))
@@ -144,7 +130,6 @@ export const joinRoom = mutation({
         throw new Error("Room is full");
       }
 
-      // Add as new player
       await ctx.db.insert("players", {
         roomId: room._id,
         userId: user._id,
@@ -153,6 +138,17 @@ export const joinRoom = mutation({
         score: 0,
         joinedAt: Date.now(),
         lastSeenAt: Date.now(),
+      });
+
+      await recordEvent(ctx, {
+        name: "player_joined",
+        userId: user._id,
+        roomId: room._id,
+        attribution: args.attribution,
+        props: {
+          isGuest: user.isAnonymous === true,
+          isLateJoin: room.status !== "waiting",
+        },
       });
     }
 

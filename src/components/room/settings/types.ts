@@ -20,7 +20,7 @@ export interface Preset {
 
 export const defaultSettings: RoomSettings = {
   timer: 45,
-  rounds: 10,
+  rounds: 3,
   maxPlayers: 8,
   aiModel: "flux.dev",
   contentFilter: true,
@@ -36,7 +36,7 @@ export const presets: Preset[] = [
     description: "Fast-paced fun for busy gamers",
     settings: {
       timer: 30,
-      rounds: 5,
+      rounds: 3,
       maxPlayers: 6,
       aiModel: "flux.schnell",
       contentFilter: true,
@@ -51,7 +51,7 @@ export const presets: Preset[] = [
     description: "Classic balanced gameplay",
     settings: {
       timer: 45,
-      rounds: 10,
+      rounds: 5,
       maxPlayers: 8,
       aiModel: "flux.dev",
       contentFilter: true,
@@ -66,7 +66,7 @@ export const presets: Preset[] = [
     description: "Extended epic gaming session",
     settings: {
       timer: 60,
-      rounds: 20,
+      rounds: 10,
       maxPlayers: 12,
       aiModel: "flux.dev",
       contentFilter: false,

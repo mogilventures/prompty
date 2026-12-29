@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "@/components/layout/Header";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/8bit/button";
@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   DoorOpen,
   Grid3X3,
@@ -36,6 +36,9 @@ import { useCreateRoom, useJoinRoom } from "@/hooks/useRoom";
 import { toast } from "sonner";
 import { motion, useReducedMotion } from "framer-motion";
 import CountUp from "@/components/animation/CountUp";
+import { HostBillingPanel } from "@/components/billing/HostBillingPanel";
+import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
+import { hasCreateRoomIntent } from "@/lib/postLogin";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -72,6 +75,7 @@ const quickActions = [
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, isLoading } = useAuth();
   const { signOut } = useAuthActions();
   const { handleCreateRoom } = useCreateRoom();
@@ -97,18 +101,33 @@ const Dashboard = () => {
     []
   );
 
-  const handleCreateRoomClick = async () => {
-    const result = await handleCreateRoom("New Game Room", {
-      maxPlayers: 8,
-      roundsPerGame: 5,
-      timePerRound: 90,
-      isPrivate: false,
-    });
+  const isCreatingRoom = useRef(false);
+  const handleCreateRoomClick = useCallback(async () => {
+    if (isCreatingRoom.current) return;
+    isCreatingRoom.current = true;
+    const result = await handleCreateRoom();
+    if (result.success) return;
 
-    if (!result.success && result.error) {
-      toast.error(result.error);
+    isCreatingRoom.current = false;
+    toast.error(result.error);
+  }, [handleCreateRoom]);
+
+  useCheckoutSuccessToast();
+
+  const hasOpenedPendingRoom = useRef(false);
+  const [isOpeningRoom, setIsOpeningRoom] = useState(false);
+  const isReadyToHost = Boolean(user?.username && user.onboardingCompleted);
+  const hasPendingRoom = hasCreateRoomIntent(location.state);
+
+  useEffect(() => {
+    if (!hasPendingRoom || !isReadyToHost || hasOpenedPendingRoom.current) {
+      return;
     }
-  };
+    hasOpenedPendingRoom.current = true;
+    setIsOpeningRoom(true);
+    navigate("/app/dashboard", { replace: true, state: null });
+    void handleCreateRoomClick().finally(() => setIsOpeningRoom(false));
+  }, [hasPendingRoom, isReadyToHost, navigate, handleCreateRoomClick]);
 
   const handleJoinRoomClick = async () => {
     if (!/^[A-Z0-9]{6}$/.test(roomCode)) {
@@ -181,10 +200,10 @@ const Dashboard = () => {
   return (
     <>
       <Helmet>
-        <title>Dashboard — AI Image Party</title>
+        <title>Dashboard — Prompty</title>
         <meta
           name="description"
-          content="User dashboard for AI Image Party. Create or join rooms, browse open public lobbies, and review your stats and recent matches."
+          content="User dashboard for Prompty. Create or join rooms, browse open public lobbies, and review your stats and recent matches."
         />
         <link rel="canonical" href={canonical} />
       </Helmet>
@@ -198,7 +217,6 @@ const Dashboard = () => {
           animate="visible"
           variants={containerVariants}
         >
-          {/* Page header with sign out */}
           <motion.section
             className="mb-6 flex items-center justify-between gap-4"
             variants={itemVariants}
@@ -232,7 +250,6 @@ const Dashboard = () => {
             </div>
           </motion.section>
 
-          {/* Quick Actions */}
           <motion.section aria-labelledby="quick-actions" className="mb-8" variants={itemVariants}>
             <h2 id="quick-actions" className="mb-3 text-xl font-semibold">
               Quick Actions
@@ -268,7 +285,16 @@ const Dashboard = () => {
             )}
           </motion.section>
 
-          {/* Stats */}
+          {isReadyToHost && !hasPendingRoom && !isOpeningRoom && (
+            <motion.div className="mb-8" variants={itemVariants}>
+              <HostBillingPanel
+                surface="dashboard"
+                returnPath="/app/dashboard"
+                defaultOpen
+              />
+            </motion.div>
+          )}
+
           <motion.section aria-labelledby="stats" className="mb-8" variants={itemVariants}>
             <h2 id="stats" className="mb-3 text-xl font-semibold">
               Your Stats
@@ -290,7 +316,6 @@ const Dashboard = () => {
             )}
           </motion.section>
 
-          {/* Recent Games */}
           <motion.section aria-labelledby="recent" className="mb-8" variants={itemVariants}>
             <div className="mb-3 flex items-center justify-between">
               <h2 id="recent" className="text-lg font-medium">
@@ -376,7 +401,6 @@ const Dashboard = () => {
         </motion.div>
       </main>
 
-      {/* Join Room Modal */}
       <Dialog open={showJoin} onOpenChange={setShowJoin}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
@@ -409,7 +433,6 @@ const Dashboard = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Public Rooms Modal */}
       <Dialog open={showPublicRooms} onOpenChange={setShowPublicRooms}>
         <DialogContent className="sm:max-w-lg" data-testid="public-rooms-dialog">
           <DialogHeader>
@@ -520,7 +543,6 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
       }}
     >
       <Card className="group relative overflow-hidden transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
-        {/* Corner pixel decorations */}
         <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
         <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
         <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
@@ -575,7 +597,6 @@ function QuickActionCard({
       }}
     >
       <Card className="relative transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
-        {/* Step number badge */}
         <div
           className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-sm flex items-center justify-center border-2 border-background shadow-md z-20"
           aria-hidden="true"

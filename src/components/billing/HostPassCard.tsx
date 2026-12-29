@@ -1,86 +1,99 @@
 import { useState } from "react";
 import { useAction, useQuery } from "convex/react";
-import {
-  Check,
-  Coins,
-  Crown,
-  Loader2,
-  Lock,
-  Sparkles,
-  Zap,
-} from "lucide-react";
+import { Check, Crown, Loader2, Lock, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
+import {
+  HOST_PASS_PERIOD_IMAGE_CREDITS,
+  PARTY_PACK_IMAGE_CREDITS,
+} from "../../../convex/lib/polarWebhook";
 import { Button } from "@/components/ui/8bit/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/8bit/card";
+import { getAttribution } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
-export type BillingProductKind = "host_pass" | "credits_100" | "credits_500";
+type OfferedProductKind = "credits_100" | "host_pass";
 
 export interface HostPassCardProps {
+  surface: string;
+  successUrl: string;
   className?: string;
-  successUrl?: string;
 }
 
 const BUTTON_MOTION_CLASSES =
-  "transition-[transform,border-color,background-color,color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-55";
+  "transition-[transform,border-color,background-color,color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-60";
 
-function formatRenewalDate(timestampMs: number): string {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(new Date(timestampMs));
-}
+const OFFERS = [
+  {
+    kind: "credits_100",
+    name: "Party Pack",
+    Icon: PartyPopper,
+    price: "$4.99",
+    cadence: "one-time",
+    games: "~7 full games",
+    perks: [
+      `${PARTY_PACK_IMAGE_CREDITS} images that never expire`,
+      "Used only after your free daily images",
+    ],
+    cta: "Get Party Pack",
+    isPrimary: true,
+  },
+  {
+    kind: "host_pass",
+    name: "Host Pass",
+    Icon: Crown,
+    price: "$9.99",
+    cadence: "per month",
+    games: "~17 full games a month",
+    perks: [
+      `${HOST_PASS_PERIOD_IMAGE_CREDITS} images every month`,
+      "For regular game nights. Cancel anytime",
+    ],
+    cta: "Get Host Pass",
+    isPrimary: false,
+  },
+] as const;
 
-export function HostPassCard({ className, successUrl }: HostPassCardProps) {
+export function HostPassCard({
+  surface,
+  successUrl,
+  className,
+}: HostPassCardProps) {
   const entitlement = useQuery(api.billingMutations.getMyEntitlement);
   const createCheckoutSession = useAction(api.billing.createCheckoutSession);
-
   const [pendingProduct, setPendingProduct] =
-    useState<BillingProductKind | null>(null);
+    useState<OfferedProductKind | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
-  const isLoadingEntitlement = entitlement === undefined;
-  const isBillingConfigured = entitlement?.isBillingConfigured ?? false;
-  const isGuest = entitlement === null || entitlement?.isAnonymous === true;
-  const currentPlan = entitlement?.plan ?? "free";
-  const creditBalance = entitlement?.creditBalance ?? 0;
-  const expiresAt = entitlement?.expiresAt ?? null;
-  const checkoutDisabled =
-    isLoadingEntitlement ||
-    !isBillingConfigured ||
-    isGuest ||
-    pendingProduct !== null;
+  if (entitlement === null) {
+    return null;
+  }
 
-  const handleCheckout = async (productKind: BillingProductKind) => {
-    if (checkoutDisabled) {
-      return;
-    }
+  const isLoading = entitlement === undefined;
+  const isAwaitingLaunch = !isLoading && !entitlement.isBillingConfigured;
+  const hasHostPass = entitlement?.plan === "host_pass";
+  const canCheckout =
+    entitlement?.isBillingConfigured === true && pendingProduct === null;
 
+  const handleCheckout = async (productKind: OfferedProductKind) => {
     setPendingProduct(productKind);
     setCheckoutError(null);
 
     try {
-      const resolvedSuccessUrl =
-        successUrl ??
-        (typeof window !== "undefined"
-          ? `${window.location.origin}/app/dashboard?checkout=success`
-          : undefined);
-
       const result = await createCheckoutSession({
         productKind,
-        successUrl: resolvedSuccessUrl,
+        successUrl,
+        surface,
+        attribution: getAttribution(),
       });
 
-      if (!result.ok) {
+      if (result.ok === false) {
         setCheckoutError(result.error);
         toast.error(result.error);
         return;
@@ -100,7 +113,7 @@ export function HostPassCard({ className, successUrl }: HostPassCardProps) {
   return (
     <section
       aria-labelledby="host-billing-heading"
-      className={cn("space-y-4", className)}
+      className={cn("space-y-4 text-left", className)}
     >
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -108,15 +121,14 @@ export function HostPassCard({ className, successUrl }: HostPassCardProps) {
             id="host-billing-heading"
             className="font-display text-sm tracking-wide text-foreground sm:text-base"
           >
-            HOST PLANS &amp; CREDITS
+            Keep the party going
           </h2>
           <p className="mt-1 text-base text-muted-foreground">
-            Only the room host needs allowance. Friends you invite always play
-            free.
+            Only the host pays. Friends you invite always play free.
           </p>
         </div>
 
-        {!isLoadingEntitlement && !isBillingConfigured && (
+        {isAwaitingLaunch && (
           <span className="inline-flex items-center gap-1.5 rounded-none border-2 border-warning bg-warning/15 px-3 py-1 font-display text-[10px] tracking-wide text-foreground">
             <Lock
               className="h-3 w-3 shrink-0"
@@ -128,300 +140,103 @@ export function HostPassCard({ className, successUrl }: HostPassCardProps) {
         )}
       </div>
 
-      {!isLoadingEntitlement && isGuest && (
-        <div
-          role="status"
-          className="rounded-none border-2 border-border bg-muted/60 px-4 py-2.5 text-sm text-foreground"
-        >
-          Sign in with email to purchase a Host Pass or credit pack.
-        </div>
-      )}
-
       {checkoutError && (
         <div
           role="alert"
-          aria-live="polite"
-          className="rounded-none border-2 border-destructive bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
+          className="rounded-none border-2 border-destructive bg-destructive/10 px-4 py-2.5 text-sm text-foreground"
         >
           {checkoutError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Tier 1: Free Host */}
-        <Card
-          className={cn(
-            "flex flex-col border-border",
-            currentPlan === "free" && "border-foreground",
-          )}
-        >
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-display text-xs text-foreground">
-                <Sparkles
-                  className="h-3.5 w-3.5 shrink-0"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                FREE HOST
-              </span>
-              {currentPlan === "free" && !isLoadingEntitlement && (
-                <span className="rounded-none border border-foreground px-2 py-0.5 font-display text-[9px] tracking-wider text-foreground">
-                  ACTIVE
-                </span>
-              )}
-            </div>
-            <CardTitle className="pt-2 font-display text-lg tabular-nums">
-              30 imgs/day
-            </CardTitle>
-            <CardDescription className="text-base">
-              Always free · resets daily at 00:00 UTC
-            </CardDescription>
-          </CardHeader>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {OFFERS.map(
+          ({ kind, name, Icon, price, cadence, games, perks, cta, isPrimary }) => {
+            const isOwned = kind === "host_pass" && hasHostPass;
+            return (
+              <Card
+                key={kind}
+                className={cn(
+                  "flex flex-col",
+                  isPrimary ? "border-foreground" : "border-border",
+                )}
+              >
+                <CardHeader className="pb-4">
+                  <CardTitle className="flex items-center gap-2 font-display text-sm font-normal tracking-wide">
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    {name}
+                  </CardTitle>
+                  <p className="flex flex-wrap items-baseline gap-x-2 pt-2">
+                    <span className="font-display text-2xl tabular-nums">
+                      {price}
+                    </span>
+                    <span className="text-base text-muted-foreground">
+                      {cadence}
+                    </span>
+                  </p>
+                  <p className="font-mono text-lg font-semibold tabular-nums">
+                    {games}
+                  </p>
+                </CardHeader>
 
-          <CardContent className="flex-1 space-y-2.5 text-base">
-            <ul className="space-y-2">
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>30 fresh AI images per day</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Invited friends join &amp; play free</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Cached prompts never use quota</span>
-              </li>
-            </ul>
-          </CardContent>
+                <CardContent className="flex-1 pb-4">
+                  <ul className="space-y-2 text-base">
+                    {perks.map((perk) => (
+                      <li key={perk} className="flex items-start gap-2">
+                        <Check
+                          className="mt-1 h-4 w-4 shrink-0"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </CardContent>
 
-          <CardFooter className="pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              disableAnimations
-              disabled
-              className={cn("w-full text-xs", BUTTON_MOTION_CLASSES)}
-            >
-              {currentPlan === "free" ? "Current Plan" : "Included Free"}
-            </Button>
-          </CardFooter>
-        </Card>
-
-        {/* Tier 2: Host Pass */}
-        <Card className="flex flex-col border-primary bg-card">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-display text-xs text-primary">
-                <Crown
-                  className="h-3.5 w-3.5 shrink-0"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                HOST PASS
-              </span>
-              <span className="rounded-none border border-primary bg-primary/15 px-2 py-0.5 font-display text-[9px] tracking-wider text-primary">
-                {currentPlan === "host_pass" ? "ACTIVE PASS" : "PARTY NIGHT"}
-              </span>
-            </div>
-            <CardTitle className="pt-2 font-display text-lg tabular-nums">
-              250 imgs/day
-            </CardTitle>
-            <CardDescription className="text-base">
-              {currentPlan === "host_pass" && expiresAt !== null
-                ? `Active · renews ${formatRenewalDate(expiresAt)}`
-                : "Monthly subscription via Polar.sh"}
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="flex-1 space-y-2.5 text-base">
-            <ul className="space-y-2">
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>250 fresh AI images every day</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Built for 8-player multi-round nights</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Cancel anytime; keeps unused credits</span>
-              </li>
-            </ul>
-          </CardContent>
-
-          <CardFooter className="pt-2">
-            <Button
-              type="button"
-              variant="neon"
-              disableAnimations
-              disabled={checkoutDisabled || currentPlan === "host_pass"}
-              onClick={() => handleCheckout("host_pass")}
-              className={cn(
-                "w-full border-primary ps-3.5 pe-4 text-xs",
-                BUTTON_MOTION_CLASSES,
-              )}
-            >
-              {pendingProduct === "host_pass" ? (
-                <>
-                  <Loader2
-                    className="h-3.5 w-3.5 animate-spin"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  Opening Checkout…
-                </>
-              ) : currentPlan === "host_pass" ? (
-                "Host Pass Active"
-              ) : !isBillingConfigured && !isLoadingEntitlement ? (
-                "Activates at Launch"
-              ) : (
-                <>
-                  <Zap
-                    className="h-3.5 w-3.5 shrink-0"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  Get Host Pass
-                </>
-              )}
-            </Button>
-          </CardFooter>
-        </Card>
-
-        {/* Tier 3: Credit Packs */}
-        <Card
-          className={cn(
-            "flex flex-col border-border",
-            currentPlan === "credits" && "border-accent",
-          )}
-        >
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-display text-xs text-accent">
-                <Coins
-                  className="h-3.5 w-3.5 shrink-0"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                CREDIT PACKS
-              </span>
-              {creditBalance > 0 && (
-                <span className="rounded-none border border-accent bg-accent/15 px-2 py-0.5 font-display text-[9px] tabular-nums tracking-wider text-foreground">
-                  {creditBalance} BAL
-                </span>
-              )}
-            </div>
-            <CardTitle className="pt-2 font-display text-lg tabular-nums">
-              100 / 500
-            </CardTitle>
-            <CardDescription className="text-base">
-              One-time packs · credits never expire
-            </CardDescription>
-          </CardHeader>
-
-          <CardContent className="flex-1 space-y-2.5 text-base">
-            <ul className="space-y-2">
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-accent"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Never expire across game nights</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-accent"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Used only after daily free quota</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check
-                  className="mt-1 h-4 w-4 shrink-0 text-accent"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Stacks cleanly with Host Pass</span>
-              </li>
-            </ul>
-          </CardContent>
-
-          <CardFooter className="grid grid-cols-2 gap-2 pt-2">
-            <Button
-              type="button"
-              variant="default"
-              disableAnimations
-              disabled={checkoutDisabled}
-              onClick={() => handleCheckout("credits_100")}
-              className={cn(
-                "w-full px-2 text-[11px] tabular-nums",
-                BUTTON_MOTION_CLASSES,
-              )}
-            >
-              {pendingProduct === "credits_100" ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              ) : (
-                "+100 Credits"
-              )}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              disableAnimations
-              disabled={checkoutDisabled}
-              onClick={() => handleCheckout("credits_500")}
-              className={cn(
-                "w-full px-2 text-[11px] tabular-nums",
-                BUTTON_MOTION_CLASSES,
-              )}
-            >
-              {pendingProduct === "credits_500" ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              ) : (
-                "+500 Credits"
-              )}
-            </Button>
-          </CardFooter>
-        </Card>
+                <CardFooter>
+                  <Button
+                    type="button"
+                    variant={isPrimary ? "default" : "outline"}
+                    disableAnimations
+                    disabled={!canCheckout || isOwned}
+                    onClick={() => handleCheckout(kind)}
+                    className={cn(
+                      "w-full text-xs",
+                      isPrimary && "bg-foreground text-background",
+                      BUTTON_MOTION_CLASSES,
+                    )}
+                    data-testid={`checkout-${kind}`}
+                  >
+                    {pendingProduct === kind && (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {pendingProduct === kind
+                      ? "Opening checkout"
+                      : isOwned
+                        ? "Active"
+                        : cta}
+                  </Button>
+                </CardFooter>
+              </Card>
+            );
+          },
+        )}
       </div>
+
+      <p className="text-sm text-muted-foreground">
+        A full game is about 40 images: 8 players for 5 rounds.
+        {entitlement &&
+          ` Every host also gets ${entitlement.dailyImageLimit} free images a day.`}
+      </p>
     </section>
   );
 }

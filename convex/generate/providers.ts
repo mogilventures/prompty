@@ -25,14 +25,33 @@ export type AcceptedImageModel = CanonicalImageModel | LegacyImageModel;
 
 export type ImageProviderName = "google" | "fal" | "openai";
 
-export const DEFAULT_IMAGE_MODEL: CanonicalImageModel =
-  "google/gemini-2.5-flash-image";
+export const DEFAULT_IMAGE_MODEL: CanonicalImageModel = "fal/flux-schnell";
 
 export const DEFAULT_PROVIDER_ORDER: readonly CanonicalImageModel[] = [
-  "google/gemini-2.5-flash-image",
   "fal/flux-schnell",
-  "openai/dall-e-3",
+  "google/gemini-2.5-flash-image",
 ] as const;
+
+export const IMAGE_MODEL_COST_USD: Readonly<
+  Record<CanonicalImageModel, number>
+> = {
+  "fal/flux-schnell": 0.003,
+  "google/gemini-2.5-flash-image": 0.039,
+  "openai/dall-e-3": 0.04,
+  "openai/gpt-4o-vision-edit": 0.018,
+};
+
+export const DEFAULT_MAX_IMAGE_COST_USD = 0.04;
+
+export const SAFETY_BLOCK_MESSAGE =
+  "The image safety filter blocked this prompt. Try a different idea.";
+
+export class ImageSafetyBlockError extends Error {
+  constructor(detail: string) {
+    super(detail);
+    this.name = "ImageSafetyBlockError";
+  }
+}
 
 export const IMAGE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -50,6 +69,7 @@ export interface ProviderEnv {
   FAL_KEY?: string;
   OPENAI_API_KEY?: string;
   IMAGE_PROVIDER_ORDER?: string;
+  MAX_IMAGE_COST_USD?: string;
 }
 
 export interface ProviderModelDescriptor {
@@ -183,6 +203,22 @@ export function parseProviderOrder(
   return parsed.length > 0 ? parsed : [...DEFAULT_PROVIDER_ORDER];
 }
 
+export function parseMaxImageCostUsd(raw: string | undefined): number {
+  const trimmed = raw?.trim() ?? "";
+  return /^\d+(\.\d+)?$/.test(trimmed)
+    ? Number(trimmed)
+    : DEFAULT_MAX_IMAGE_COST_USD;
+}
+
+export function isWithinImageCostCeiling(
+  model: CanonicalImageModel,
+  env: ProviderEnv,
+): boolean {
+  return (
+    IMAGE_MODEL_COST_USD[model] <= parseMaxImageCostUsd(env.MAX_IMAGE_COST_USD)
+  );
+}
+
 export function isProviderConfigured(
   model: CanonicalImageModel,
   env: ProviderEnv,
@@ -215,10 +251,6 @@ export function getMissingProviderKeyMessage(
   }
 }
 
-/**
- * Resolve the ordered candidate provider chain after applying an optional
- * preferred model, `IMAGE_PROVIDER_ORDER`, and API key availability filtering.
- */
 export function resolveAvailableProviderChain(options: {
   preferredModel?: string | null;
   env: ProviderEnv;
@@ -241,12 +273,13 @@ export function resolveAvailableProviderChain(options: {
     }
   }
 
-  return candidates.filter((model) => isProviderConfigured(model, options.env));
+  return candidates.filter(
+    (model) =>
+      isProviderConfigured(model, options.env) &&
+      isWithinImageCostCeiling(model, options.env),
+  );
 }
 
-/**
- * Inspect configuration status for all catalog models.
- */
 export function getProviderModelsStatus(env: ProviderEnv): {
   models: Array<{
     id: CanonicalImageModel;
@@ -260,12 +293,16 @@ export function getProviderModelsStatus(env: ProviderEnv): {
   const defaultModel = configuredOrder[0] ?? DEFAULT_IMAGE_MODEL;
 
   const models = PROVIDER_MODEL_CATALOG.map((descriptor) => {
-    const available = isProviderConfigured(descriptor.id, env);
+    const error = !isProviderConfigured(descriptor.id, env)
+      ? getMissingProviderKeyMessage(descriptor.id)
+      : !isWithinImageCostCeiling(descriptor.id, env)
+        ? "Estimated cost exceeds MAX_IMAGE_COST_USD"
+        : undefined;
     return {
       id: descriptor.id,
       name: descriptor.name,
-      available,
-      error: available ? undefined : getMissingProviderKeyMessage(descriptor.id),
+      available: error === undefined,
+      error,
     };
   });
 
@@ -308,11 +345,6 @@ export async function computeImageCacheKey(
   return hex;
 }
 
-/**
- * Attempt image generation across a fallback chain of configured providers.
- *
- * Propagates all provider failures explicitly instead of synthesizing a placeholder.
- */
 export async function executeWithProviderFallback(
   chain: readonly CanonicalImageModel[],
   executeProvider: (
@@ -323,7 +355,7 @@ export async function executeWithProviderFallback(
     return {
       ok: false,
       error:
-        "No image generation providers are configured. Set GEMINI_API_KEY, FAL_KEY, or OPENAI_API_KEY.",
+        "No image generation providers are available. Set FAL_KEY or GEMINI_API_KEY and check MAX_IMAGE_COST_USD.",
       attempts: [],
     };
   }
@@ -342,6 +374,9 @@ export async function executeWithProviderFallback(
       const message =
         error instanceof Error ? error.message : "Unknown provider error";
       attempts.push({ model, error: message });
+      if (error instanceof ImageSafetyBlockError) {
+        return { ok: false, error: SAFETY_BLOCK_MESSAGE, attempts };
+      }
     }
   }
 

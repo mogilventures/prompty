@@ -269,8 +269,7 @@ function paintCardToCanvas(
   const innerLeft = frameX + 36;
   const innerRight = frameX + frameW - 36;
 
-  // Top-left badge: AI IMAGE PARTY · ROUND N
-  const roundLabel = `AI IMAGE PARTY · ROUND ${Math.max(1, Math.floor(input.roundNumber || 1))}`;
+  const roundLabel = `PROMPTY · ROUND ${Math.max(1, Math.floor(input.roundNumber || 1))}`;
   ctx.font = '700 22px "Courier New", ui-monospace, monospace';
   const roundBadgeWidth = Math.ceil(ctx.measureText(roundLabel).width) + 36;
   const badgeHeight = 46;
@@ -501,7 +500,7 @@ export async function shareWinnerCard(
     const file = new File([blob], filename, { type: "image/png" });
     const shareData: ShareData = {
       files: [file],
-      title: `AI Image Party — Round ${input.roundNumber} Winner`,
+      title: `Prompty — Round ${input.roundNumber} Winner`,
       text: `"${input.promptText}" won Round ${input.roundNumber} with ${input.voteCount} ${input.voteCount === 1 ? "vote" : "votes"}!`,
     };
 

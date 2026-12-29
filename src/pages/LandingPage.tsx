@@ -3,15 +3,18 @@ import HeroSection from "@/components/landing/HeroSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import SimpleFooter from "@/components/landing/SimpleFooter";
 import Header from "@/components/layout/Header";
+import { useTrackOnce } from "@/hooks/useAnalytics";
 
 const LandingPage = () => {
+  useTrackOnce("landing_viewed");
+
   useEffect(() => {
-    document.title = "AI Image Party — Multiplayer AI image game";
+    document.title = "Prompty — Multiplayer AI image game";
     const meta = document.querySelector('meta[name="description"]');
     if (meta) {
       meta.setAttribute(
         "content",
-        "AI Image Party: Generate hilarious AI images to match crazy prompts with friends. Create or join a room instantly."
+        "Prompty: Generate hilarious AI images to match crazy prompts with friends. Create or join a room instantly."
       );
     }
   }, []);
@@ -19,7 +22,7 @@ const LandingPage = () => {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "AI Image Party",
+    name: "Prompty",
     url: typeof window !== "undefined" ? window.location.origin : "",
     description:
       "Generate hilarious AI images to match crazy prompts with friends.",

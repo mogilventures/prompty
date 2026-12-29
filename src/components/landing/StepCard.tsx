@@ -48,7 +48,7 @@ export const StepCard = ({
         />
       )}
 
-      <Card className="relative h-full transition-all duration-200 hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none">
+      <Card className="relative h-full transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg motion-reduce:transform-none">
         {/* Step number badge */}
         <div
           className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-sm flex items-center justify-center border-2 border-background shadow-md z-20"

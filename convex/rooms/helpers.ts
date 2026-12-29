@@ -1,4 +1,8 @@
-import { ROOM_CODE_LENGTH, ROOM_CODE_CHARS } from "../lib/constants";
+import {
+  GAME_CONFIG,
+  ROOM_CODE_CHARS,
+  ROOM_CODE_LENGTH,
+} from "../lib/constants";
 
 export function generateRoomCode(): string {
   let code = "";
@@ -6,4 +10,38 @@ export function generateRoomCode(): string {
     code += ROOM_CODE_CHARS[Math.floor(Math.random() * ROOM_CODE_CHARS.length)];
   }
   return code;
+}
+
+function isIntegerBetween(value: number, min: number, max: number): boolean {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+export function assertValidRoomLimits(settings: {
+  maxPlayers?: number;
+  roundsPerGame?: number;
+  timePerRound?: number;
+}): void {
+  const { maxPlayers, roundsPerGame, timePerRound } = settings;
+  const { MIN_PLAYERS, MAX_PLAYERS, MIN_ROUNDS_PER_GAME, MAX_ROUNDS_PER_GAME } =
+    GAME_CONFIG;
+
+  if (
+    maxPlayers !== undefined &&
+    !isIntegerBetween(maxPlayers, MIN_PLAYERS, MAX_PLAYERS)
+  ) {
+    throw new Error(
+      `Max players must be between ${MIN_PLAYERS} and ${MAX_PLAYERS}`
+    );
+  }
+  if (
+    roundsPerGame !== undefined &&
+    !isIntegerBetween(roundsPerGame, MIN_ROUNDS_PER_GAME, MAX_ROUNDS_PER_GAME)
+  ) {
+    throw new Error(
+      `Rounds must be between ${MIN_ROUNDS_PER_GAME} and ${MAX_ROUNDS_PER_GAME}`
+    );
+  }
+  if (timePerRound !== undefined && !(timePerRound >= 30 && timePerRound <= 300)) {
+    throw new Error("Time per round must be between 30 and 300 seconds");
+  }
 }

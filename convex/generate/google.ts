@@ -3,15 +3,27 @@
 import type { Id } from "../_generated/dataModel";
 import { GoogleGenAI, Modality } from "@google/genai";
 import { resizeAndConvertToWebp } from "./lib";
-import type { ProviderGenerationOutput } from "./providers";
+import {
+  IMAGE_MODEL_COST_USD,
+  ImageSafetyBlockError,
+  type ProviderGenerationOutput,
+} from "./providers";
 
 export const GOOGLE_GEMINI_MODEL_ID = "google/gemini-2.5-flash-image" as const;
 const GEMINI_API_MODEL = "gemini-2.5-flash-image";
 
-// Public Gemini 2.5 Flash Image pricing: $0.30 / 1M input tokens, $30.00 / 1M output tokens (~1290 tokens ≈ $0.039/image).
 const INPUT_COST_PER_TOKEN = 0.3 / 1_000_000;
 const OUTPUT_COST_PER_TOKEN = 30.0 / 1_000_000;
-const DEFAULT_GEMINI_IMAGE_COST_USD = 0.039;
+const DEFAULT_GEMINI_IMAGE_COST_USD =
+  IMAGE_MODEL_COST_USD[GOOGLE_GEMINI_MODEL_ID];
+const SAFETY_FINISH_REASONS = new Set<string>([
+  "SAFETY",
+  "IMAGE_SAFETY",
+  "IMAGE_PROHIBITED_CONTENT",
+  "PROHIBITED_CONTENT",
+  "BLOCKLIST",
+  "SPII",
+]);
 
 export interface GoogleStoragePort {
   store: (blob: Blob) => Promise<Id<"_storage">>;
@@ -29,10 +41,6 @@ export function buildGoogleImagePrompt(
   ].join(" ");
 }
 
-/**
- * Generate an image directly via Gemini text-to-image (no SVG base image workaround).
- * Propagates all errors so the orchestrator can fall back cleanly to Fal.ai or OpenAI.
- */
 export async function generateWithGoogle(
   ctx: { storage: GoogleStoragePort },
   prompt: string,
@@ -73,9 +81,8 @@ export async function generateWithGoogle(
   const candidates = genResponse.candidates ?? [];
   if (candidates.length === 0) {
     const blockReason = genResponse.promptFeedback?.blockReason;
-    throw new Error(
-      `Gemini returned no image candidates (${blockReason || "safety filter"})`,
-    );
+    const message = `Gemini returned no image candidates (${blockReason ?? "no reason given"})`;
+    throw blockReason ? new ImageSafetyBlockError(message) : new Error(message);
   }
 
   const parts = candidates[0].content?.parts ?? [];
@@ -90,9 +97,10 @@ export async function generateWithGoogle(
 
   if (!b64Out) {
     const finishReason = candidates[0].finishReason ?? "UNKNOWN";
-    throw new Error(
-      `Gemini response did not include image data (finishReason=${finishReason})`,
-    );
+    const message = `Gemini response did not include image data (finishReason=${finishReason})`;
+    throw SAFETY_FINISH_REASONS.has(finishReason)
+      ? new ImageSafetyBlockError(message)
+      : new Error(message);
   }
 
   const outBytes = Buffer.from(b64Out, "base64");

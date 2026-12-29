@@ -15,6 +15,7 @@ import {
   Share2,
   Home,
   Loader2,
+  Play,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +23,12 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { HostBillingPanel } from "@/components/billing/HostBillingPanel";
+import { useTrackEvent, useTrackOnce } from "@/hooks/useAnalytics";
+import { useAuth } from "@/hooks/useAuth";
+import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
+import { useHostIntent } from "@/hooks/useHostIntent";
+import { buildInviteUrl } from "@/lib/inviteUrl";
 
 export interface GameSummaryPlayer {
   _id: string;
@@ -113,7 +120,7 @@ function buildShareableRecap(summary: GameSummaryData, origin: string): string {
     .slice(0, 5);
 
   const lines = [
-    `AI Image Party — ${summary.roomName}`,
+    `Prompty — ${summary.roomName}`,
     winnerLine,
     "",
     standings,
@@ -125,7 +132,7 @@ function buildShareableRecap(summary: GameSummaryData, origin: string): string {
 
   lines.push(
     "",
-    `Join for a rematch (Code: ${summary.roomCode}): ${origin}/room/${summary.roomId}`
+    `Join for a rematch (Code: ${summary.roomCode}): ${buildInviteUrl(origin, summary.roomCode, "recap")}`
   );
 
   return lines.join("\n");
@@ -174,11 +181,22 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   onPlayAgain,
 }) => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const trackEvent = useTrackEvent();
+  const handleHostIntent = useHostIntent("game_over");
   const reduceMotion = useReducedMotion() ?? false;
+  const isGuest = user?.isAnonymous === true;
   const [copiedRecap, setCopiedRecap] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [downloadingImageId, setDownloadingImageId] = useState<string | null>(null);
+
+  useCheckoutSuccessToast();
+  useTrackOnce("recap_viewed", {
+    enabled: Boolean(summary),
+    roomId: summary?.roomId,
+    dedupeKey: String(summary?.startedAt ?? ""),
+  });
 
   const allWinningImages = useMemo(() => {
     if (!summary) return [];
@@ -259,6 +277,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     const recap = buildShareableRecap(summary, window.location.origin);
     try {
       await navigator.clipboard.writeText(recap);
+      trackEvent("invite_shared", {
+        roomId: summary.roomId,
+        props: { channel: "recap" },
+      });
       setCopiedRecap(true);
       toast.success("Match recap copied to clipboard!");
       setTimeout(() => setCopiedRecap(false), 2000);
@@ -312,7 +334,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     }
   };
 
-  // Visual podium ordering on wider screens: 2nd (left) | 1st (center) | 3rd (right)
   const podiumSlots = [
     podiumPlayers[1]
       ? {
@@ -345,10 +366,9 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto" data-testid="game-over-phase">
-      {/* Champion Header & Primary Actions */}
       <motion.div {...enterProps(0)}>
         <Card className="p-6 md:p-8 text-center bg-gradient-to-b from-primary/10 via-background to-background border-primary/60">
-          <div className="inline-flex items-center gap-2 px-3 py-1 mb-4 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-primary">
+          <div className="inline-flex items-center gap-2 px-3 py-1 mb-4 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-foreground">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Game Over • {summary.roomName}
           </div>
@@ -364,7 +384,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             {subheadline}
           </p>
 
-          {/* Action bar */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {summary.isHost ? (
               <Button
@@ -396,7 +415,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               variant="outline"
               size="lg"
               onClick={handleCopyRecap}
-              className="active:scale-[0.96]"
+              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] sm:text-base"
               data-testid="copy-recap-button"
             >
               <Share2 className="h-4 w-4" aria-hidden="true" />
@@ -406,15 +425,21 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             <Button
               variant="outline"
               size="lg"
-              onClick={() => navigate("/app/dashboard")}
-              className="active:scale-[0.96]"
+              onClick={
+                isGuest ? handleHostIntent : () => navigate("/app/dashboard")
+              }
+              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] sm:text-base"
+              data-testid={isGuest ? "guest-host-cta" : undefined}
             >
-              <Home className="h-4 w-4" aria-hidden="true" />
-              Dashboard
+              {isGuest ? (
+                <Play className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Home className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isGuest ? "Host your own room" : "Dashboard"}
             </Button>
           </div>
 
-          {/* Room code chip */}
           <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <span>Room Code:</span>
             <button
@@ -430,10 +455,8 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </Card>
       </motion.div>
 
-      {/* Podium & Full Standings */}
       {summary.players.length > 0 && (
         <motion.div {...enterProps(0.06)} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Podium */}
           <Card className="p-6 lg:col-span-7 flex flex-col justify-between">
             <h2 className="text-lg font-display mb-5 text-center flex items-center justify-center gap-2">
               <Trophy className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -474,7 +497,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             </div>
           </Card>
 
-          {/* Standings */}
           <Card className="p-6 lg:col-span-5">
             <h2 className="text-lg font-display mb-4 flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -517,7 +539,17 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </motion.div>
       )}
 
-      {/* Real Match Statistics */}
+      {summary.isHost && (
+        <motion.div {...enterProps(0.09)}>
+          <HostBillingPanel
+            surface="game_over"
+            returnPath={`/play/${summary.roomId}`}
+            roomId={summary.roomId}
+            defaultOpen
+          />
+        </motion.div>
+      )}
+
       <motion.div {...enterProps(0.12)}>
         <Card className="p-6">
           <h2 className="text-lg font-display mb-4 text-center">Match Stats</h2>
@@ -556,7 +588,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </Card>
       </motion.div>
 
-      {/* Round Winning Images Gallery */}
       <motion.div {...enterProps(0.18)}>
         <Card className="p-6">
           <div className="flex items-center justify-between gap-2 mb-5">

@@ -2,13 +2,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { HelmetProvider } from "react-helmet-async";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { useAuth } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
 import { createLazyRoute } from "@/utils/lazy";
+import { resolvePostLogin } from "@/lib/postLogin";
 import { Analytics } from "@vercel/analytics/react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
@@ -27,6 +28,12 @@ const InteractionsStyleGuide = import.meta.env.DEV ? createLazyRoute(() => impor
 const TestLogin = import.meta.env.DEV ? createLazyRoute(() => import("./dev/TestLogin"), "test login") : null;
 
 const queryClient = new QueryClient();
+
+function PostLoginRedirect() {
+  const location = useLocation();
+  const { to, state } = resolvePostLogin(location.state);
+  return <Navigate to={to} state={state} replace />;
+}
 
 function AppRoutes() {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -51,11 +58,11 @@ function AppRoutes() {
       <Route path="/join/:code" element={<JoinRoom />} />
       <Route
         path="/login"
-        element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Login />}
+        element={isHostAuthenticated ? <PostLoginRedirect /> : <Login />}
       />
       <Route
         path="/signup"
-        element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Signup />}
+        element={isHostAuthenticated ? <PostLoginRedirect /> : <Signup />}
       />
 
       {/* Dev-only routes (only available in development) */}

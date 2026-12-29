@@ -1,16 +1,11 @@
-/**
- * Room creation functionality
- */
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { GAME_CONFIG } from "../lib/constants";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
-import { generateRoomCode } from "./helpers";
+import { attributionValidator, recordEvent } from "../lib/events";
+import { assertValidRoomLimits, generateRoomCode } from "./helpers";
 
-/**
- * Create a new room
- */
 export const createRoom = mutation({
   args: {
     name: v.string(),
@@ -21,6 +16,7 @@ export const createRoom = mutation({
       isPrivate: v.optional(v.boolean()),
       categories: v.optional(v.array(v.string())),
     })),
+    attribution: v.optional(attributionValidator),
   },
   returns: v.object({
     roomId: v.id("rooms"),
@@ -30,7 +26,6 @@ export const createRoom = mutation({
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
 
-    // Get current user
     const user = await ctx.db.get(userId);
     if (!user) throw new Error("User not found");
 
@@ -42,7 +37,8 @@ export const createRoom = mutation({
       throw new Error("Please complete onboarding first");
     }
 
-    // Generate unique room code (max 10 attempts)
+    assertValidRoomLimits(args.settings ?? {});
+
     let code: string = "";
     let attempts = 0;
     while (attempts < 10) {
@@ -64,7 +60,6 @@ export const createRoom = mutation({
         ? assertValidPromptPackCategories(args.settings.categories)
         : undefined;
 
-    // Create room with settings
     const roomId = await ctx.db.insert("rooms", {
       code,
       name: args.name,
@@ -81,7 +76,6 @@ export const createRoom = mutation({
       createdAt: Date.now(),
     });
 
-    // Add host as first player
     await ctx.db.insert("players", {
       roomId,
       userId: user._id,
@@ -90,6 +84,13 @@ export const createRoom = mutation({
       score: 0,
       joinedAt: Date.now(),
       lastSeenAt: Date.now(),
+    });
+
+    await recordEvent(ctx, {
+      name: "room_created",
+      userId: user._id,
+      roomId,
+      attribution: args.attribution,
     });
 
     return { roomId, code };

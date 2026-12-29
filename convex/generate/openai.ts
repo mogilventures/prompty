@@ -7,19 +7,28 @@ import {
   createEnhancedPrompt,
   resizeAndConvertToWebp,
 } from "./lib";
-import type { ProviderGenerationOutput } from "./providers";
+import {
+  IMAGE_MODEL_COST_USD,
+  ImageSafetyBlockError,
+  type ProviderGenerationOutput,
+} from "./providers";
 
-const OPENAI_DALLE3_COST_USD = 0.04;
-const OPENAI_EDIT_COST_USD = 0.018;
+function rethrowOpenAIError(error: unknown): never {
+  if (
+    error instanceof OpenAI.APIError &&
+    (error.code === "content_policy_violation" ||
+      error.code === "moderation_blocked")
+  ) {
+    throw new ImageSafetyBlockError(error.message);
+  }
+  throw error;
+}
 
 export interface OpenAIStoragePort {
   store: (blob: Blob) => Promise<Id<"_storage">>;
   getUrl: (id: Id<"_storage">) => Promise<string | null>;
 }
 
-/**
- * Generate an image using OpenAI DALL-E 3 or image editing and store it in Convex Storage.
- */
 export async function generateWithOpenAI(
   ctx: { storage: OpenAIStoragePort },
   prompt: string,
@@ -47,12 +56,14 @@ export async function generateWithOpenAI(
       type: "image/png",
     });
 
-    const editResponse = await openai.images.edit({
-      image: file,
-      prompt: createEnhancedPrompt(questionText, prompt),
-      n: 1,
-      size: "512x512",
-    });
+    const editResponse = await openai.images
+      .edit({
+        image: file,
+        prompt: createEnhancedPrompt(questionText, prompt),
+        n: 1,
+        size: "512x512",
+      })
+      .catch(rethrowOpenAIError);
 
     const first = editResponse.data?.[0];
     imageUrl = first?.url;
@@ -60,14 +71,16 @@ export async function generateWithOpenAI(
       throw new Error("No image URL returned from OpenAI image edit");
     }
   } else {
-    const dalleResponse = await openai.images.generate({
-      model: "dall-e-3",
-      prompt: createEnhancedPrompt(questionText, prompt),
-      n: 1,
-      size: "1024x1024",
-      quality: "standard",
-      style: "vivid",
-    });
+    const dalleResponse = await openai.images
+      .generate({
+        model: "dall-e-3",
+        prompt: createEnhancedPrompt(questionText, prompt),
+        n: 1,
+        size: "1024x1024",
+        quality: "standard",
+        style: "vivid",
+      })
+      .catch(rethrowOpenAIError);
 
     const first = dalleResponse.data?.[0];
     imageUrl = first?.url;
@@ -99,9 +112,7 @@ export async function generateWithOpenAI(
   const model = useImageEdit
     ? ("openai/gpt-4o-vision-edit" as const)
     : ("openai/dall-e-3" as const);
-  const estimatedCostUsd = useImageEdit
-    ? OPENAI_EDIT_COST_USD
-    : OPENAI_DALLE3_COST_USD;
+  const estimatedCostUsd = IMAGE_MODEL_COST_USD[model];
 
   return {
     url,

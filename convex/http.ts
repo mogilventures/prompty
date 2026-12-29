@@ -203,14 +203,6 @@ http.route({
   }),
 });
 
-// =============================================================================
-// Polar.sh Billing Webhooks
-// =============================================================================
-
-/**
- * POST /webhooks/polar
- * Verify Standard Webhooks HMAC-SHA256 signature and apply Polar billing events idempotently.
- */
 http.route({
   path: "/webhooks/polar",
   method: "POST",
@@ -272,7 +264,10 @@ http.route({
         duplicate: result.duplicate,
         status: result.status,
       }),
-      { status: 200, headers: { "Content-Type": "application/json" } },
+      {
+        status: result.status === "unfulfilled" ? 202 : 200,
+        headers: { "Content-Type": "application/json" },
+      },
     );
   }),
 });

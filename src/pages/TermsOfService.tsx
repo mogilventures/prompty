@@ -11,7 +11,7 @@ const TermsOfService = () => {
         </div>
 
         <h1 className="text-4xl font-bold mb-2 text-foreground">Terms of Service</h1>
-        <p className="text-sm text-muted-foreground mb-8">Last Updated: {new Date().toLocaleDateString()}</p>
+        <p className="text-sm text-muted-foreground mb-8">Last Updated: December 29, 2026</p>
 
         <div className="space-y-8 text-foreground">
           <section>
@@ -23,7 +23,16 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">2. Use License</h2>
+            <h2 className="text-2xl font-semibold mb-4">2. Eligibility: Adults 18+ Only</h2>
+            <p className="text-muted-foreground leading-relaxed">
+              You must be at least 18 years old to use Prompty. This applies to hosts, players who join as guests, and anyone
+              making a purchase. By using the service you confirm that you are 18 or older. If we learn that someone under 18 is
+              using the service, we may remove their access and delete their account.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-semibold mb-4">3. Use License</h2>
             <p className="text-muted-foreground leading-relaxed mb-3">
               Permission is granted to temporarily access the service for personal, non-commercial use only. This license does not include:
             </p>
@@ -37,7 +46,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">3. User Accounts</h2>
+            <h2 className="text-2xl font-semibold mb-4">4. User Accounts</h2>
             <p className="text-muted-foreground leading-relaxed">
               You are responsible for maintaining the confidentiality of your account and password. You agree to accept responsibility
               for all activities that occur under your account. We reserve the right to terminate accounts, remove or edit content at
@@ -46,7 +55,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">4. User Content</h2>
+            <h2 className="text-2xl font-semibold mb-4">5. User Content</h2>
             <p className="text-muted-foreground leading-relaxed mb-3">
               You retain all rights to any content you submit, post or display on or through the service. By posting content, you grant
               us a worldwide, non-exclusive, royalty-free license to use, modify, and display that content in connection with the service.
@@ -58,14 +67,14 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">5. Privacy</h2>
+            <h2 className="text-2xl font-semibold mb-4">6. Privacy</h2>
             <p className="text-muted-foreground leading-relaxed">
               Your use of the service is also governed by our Privacy Policy. Please review our Privacy Policy to understand our practices.
             </p>
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">6. Prohibited Activities</h2>
+            <h2 className="text-2xl font-semibold mb-4">7. Prohibited Activities</h2>
             <p className="text-muted-foreground leading-relaxed mb-3">
               You agree not to engage in any of the following activities:
             </p>
@@ -80,7 +89,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">7. Disclaimers</h2>
+            <h2 className="text-2xl font-semibold mb-4">8. Disclaimers</h2>
             <p className="text-muted-foreground leading-relaxed">
               The service is provided "as is" without any warranties, expressed or implied. We do not warrant that the service will be
               uninterrupted, secure, or error-free. We are not responsible for any damages arising from your use of the service.
@@ -88,7 +97,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">8. Limitation of Liability</h2>
+            <h2 className="text-2xl font-semibold mb-4">9. Limitation of Liability</h2>
             <p className="text-muted-foreground leading-relaxed">
               In no event shall we be liable for any indirect, incidental, special, consequential, or punitive damages resulting from
               your use of or inability to use the service, even if we have been advised of the possibility of such damages.
@@ -96,7 +105,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">9. Modifications to Service</h2>
+            <h2 className="text-2xl font-semibold mb-4">10. Modifications to Service</h2>
             <p className="text-muted-foreground leading-relaxed">
               We reserve the right to modify or discontinue the service at any time without notice. We shall not be liable to you or
               any third party for any modification, suspension, or discontinuance of the service.
@@ -104,7 +113,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">10. Changes to Terms</h2>
+            <h2 className="text-2xl font-semibold mb-4">11. Changes to Terms</h2>
             <p className="text-muted-foreground leading-relaxed">
               We reserve the right to update these Terms of Service at any time. We will notify users of any material changes by
               posting the new Terms of Service on this page and updating the "Last Updated" date. Your continued use of the service
@@ -113,7 +122,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">11. Governing Law</h2>
+            <h2 className="text-2xl font-semibold mb-4">12. Governing Law</h2>
             <p className="text-muted-foreground leading-relaxed">
               These Terms shall be governed by and construed in accordance with applicable laws, without regard to its conflict of
               law provisions.
@@ -121,7 +130,7 @@ const TermsOfService = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-semibold mb-4">12. Contact Information</h2>
+            <h2 className="text-2xl font-semibold mb-4">13. Contact Information</h2>
             <p className="text-muted-foreground leading-relaxed">
               If you have any questions about these Terms of Service, please contact us through our support channels.
             </p>

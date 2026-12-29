@@ -49,7 +49,7 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
             key={avatar.id}
             onClick={() => setSelectedAvatar(avatar.id)}
             className={`
-              aspect-square rounded-lg border-2 transition-all duration-200 p-2 sm:p-3
+              aspect-square rounded-lg border-2 transition-[transform,background-color,border-color,box-shadow] duration-200 ease-out p-2 sm:p-3
               flex flex-col items-center justify-center gap-1 hover:scale-105
               min-h-[4rem] sm:min-h-[5rem]
               ${avatar.color}

@@ -22,11 +22,7 @@ import {
   type ProviderEnv,
   type ProviderGenerationOutput,
 } from "./providers";
-import {
-  getUtcDayKey,
-  parseQuotaConfig,
-  type QuotaEnv,
-} from "../lib/quota";
+import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
 
 const MAX_CONCURRENT_GENERATIONS = 2;
 
@@ -37,13 +33,7 @@ function readProviderEnv(): ProviderEnv {
     FAL_KEY: process.env.FAL_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     IMAGE_PROVIDER_ORDER: process.env.IMAGE_PROVIDER_ORDER,
-  };
-}
-
-function readQuotaEnv(): QuotaEnv {
-  return {
-    DAILY_GLOBAL_IMAGE_LIMIT: process.env.DAILY_GLOBAL_IMAGE_LIMIT,
-    DAILY_HOST_IMAGE_LIMIT: process.env.DAILY_HOST_IMAGE_LIMIT,
+    MAX_IMAGE_COST_USD: process.env.MAX_IMAGE_COST_USD,
   };
 }
 
@@ -101,10 +91,6 @@ export type GenerationSummary = {
   quotaError?: string;
 };
 
-/**
- * Main image generation orchestrator with imageCache lookup, daily global/host quota
- * enforcement, generationLedger recording, and multi-provider fallback.
- */
 export const generateDecoratedImages = internalAction({
   args: {
     roundId: v.id("rounds"),
@@ -157,7 +143,7 @@ export const generateDecoratedImages = internalAction({
         preferredModel ?? configuredOrder[0] ?? DEFAULT_IMAGE_MODEL;
 
       const cacheEnabled = process.env.ENABLE_IMAGE_CACHE !== "false";
-      const quotaConfig = parseQuotaConfig(readQuotaEnv());
+      const quotaConfig = getQuotaLimitsConfig();
       const now = Date.now();
       const dayKey = getUtcDayKey(now);
 
@@ -172,7 +158,6 @@ export const generateDecoratedImages = internalAction({
         }),
       );
 
-      // Phase 1: Check imageCache before counting against quota or calling external providers.
       const cacheMissPrompts: Array<{ id: Id<"prompts">; text: string }> = [];
 
       for (const prompt of promptsToProcess) {
@@ -235,8 +220,6 @@ export const generateDecoratedImages = internalAction({
         cacheMissPrompts.push(prompt);
       }
 
-      // Phase 2: Atomically reserve global + host daily quota slots (and prepaid credits)
-      // in a single mutation transaction before invoking external providers.
       const allowedToGenerate: Array<{
         prompt: { id: Id<"prompts">; text: string };
         ledgerId: Id<"generationLedger">;
@@ -258,8 +241,7 @@ export const generateDecoratedImages = internalAction({
             provider: getProviderName(primaryModel),
             model: primaryModel,
             promptIds: cacheMissPrompts.map((p) => p.id),
-            dailyGlobalImageLimit: quotaConfig.dailyGlobalImageLimit,
-            dailyHostImageLimit: quotaConfig.dailyHostImageLimit,
+            ...quotaConfig,
             now,
           },
         );
@@ -290,9 +272,6 @@ export const generateDecoratedImages = internalAction({
         }
       }
 
-      // Phase 3: Generate allowed prompts via configured fallback chain in bounded batches.
-      // Use Promise.allSettled with per-prompt isolation so one failure cannot create
-      // duplicate images or leave reserved credits unrefunded.
       for (
         let i = 0;
         i < allowedToGenerate.length;

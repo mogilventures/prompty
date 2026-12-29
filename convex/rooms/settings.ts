@@ -2,6 +2,7 @@ import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
+import { assertValidRoomLimits } from "./helpers";
 
 export const updateRoomSettings = mutation({
   args: {
@@ -31,26 +32,18 @@ export const updateRoomSettings = mutation({
       throw new Error("Only the host can update settings");
     }
 
+    assertValidRoomLimits(args.settings);
     const newSettings = { ...room.settings };
 
     if (args.settings.maxPlayers !== undefined) {
-      if (args.settings.maxPlayers < 2 || args.settings.maxPlayers > 12) {
-        throw new Error("Max players must be between 2 and 12");
-      }
       newSettings.maxPlayers = args.settings.maxPlayers;
     }
 
     if (args.settings.roundsPerGame !== undefined) {
-      if (args.settings.roundsPerGame < 1 || args.settings.roundsPerGame > 10) {
-        throw new Error("Rounds must be between 1 and 10");
-      }
       newSettings.roundsPerGame = args.settings.roundsPerGame;
     }
 
     if (args.settings.timePerRound !== undefined) {
-      if (args.settings.timePerRound < 30 || args.settings.timePerRound > 300) {
-        throw new Error("Time per round must be between 30 and 300 seconds");
-      }
       newSettings.timePerRound = args.settings.timePerRound;
     }
 

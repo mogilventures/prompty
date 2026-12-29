@@ -1,11 +1,9 @@
 "use node";
 
-/**
- * Polar.sh checkout session action (Node runtime).
- */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action } from "./_generated/server";
+import { attributionValidator } from "./lib/events";
 import { createLogger } from "./lib/logger";
 import {
   createPolarCheckoutWithFetch,
@@ -26,6 +24,8 @@ export const createCheckoutSession = action({
       v.literal("credits_500"),
     ),
     successUrl: v.optional(v.string()),
+    surface: v.optional(v.string()),
+    attribution: v.optional(attributionValidator),
   },
   returns: v.union(
     v.object({
@@ -68,6 +68,15 @@ export const createCheckoutSession = action({
       log.info("checkout_session_created", {
         productKind: args.productKind,
         checkoutId: result.checkoutId,
+      });
+      await ctx.runMutation(internal.analytics.recordCheckoutStarted, {
+        userId: checkoutUser.userId,
+        attribution: args.attribution,
+        props: {
+          productKind: args.productKind,
+          checkoutId: result.checkoutId,
+          ...(args.surface ? { surface: args.surface.slice(0, 40) } : {}),
+        },
       });
     }
 

@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 
 export interface QuotaBannerProps {
   className?: string;
-  onUpgradeClick?: () => void;
+  isUpgradeOpen: boolean;
+  onUpgradeClick: () => void;
 }
 
 function formatExpiryDate(timestampMs: number): string {
@@ -17,7 +18,11 @@ function formatExpiryDate(timestampMs: number): string {
   }).format(new Date(timestampMs));
 }
 
-export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
+export function QuotaBanner({
+  className,
+  isUpgradeOpen,
+  onUpgradeClick,
+}: QuotaBannerProps) {
   const entitlement = useQuery(api.billingMutations.getMyEntitlement);
 
   if (entitlement === undefined) {
@@ -48,9 +53,12 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
     dailyImageLimit,
     dailyImagesUsed,
     dailyImagesRemaining,
-    creditBalance,
     expiresAt,
   } = entitlement;
+  const creditBalance =
+    entitlement.creditBalance + entitlement.passCreditBalance;
+
+  const freeImagesUsed = Math.min(dailyImagesUsed, dailyImageLimit);
 
   const usageRatio =
     dailyImageLimit > 0
@@ -66,21 +74,18 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
       ? {
           label: "HOST PASS",
           Icon: Crown,
-          badgeClass: "border-primary text-primary bg-primary/10",
-          headline: `Host Pass · ${dailyImagesUsed} / ${dailyImageLimit} today`,
+          badgeClass: "border-primary text-foreground bg-primary/10",
         }
       : plan === "credits"
         ? {
             label: "CREDITS",
             Icon: Coins,
-            badgeClass: "border-accent text-accent bg-accent/10",
-            headline: `${dailyImagesUsed} / ${dailyImageLimit} free images today`,
+            badgeClass: "border-accent text-foreground bg-accent/10",
           }
         : {
             label: "FREE HOST",
             Icon: Sparkles,
             badgeClass: "border-border text-foreground bg-muted/60",
-            headline: `${dailyImagesUsed} / ${dailyImageLimit} free images today`,
           };
 
   const PlanIcon = planMeta.Icon;
@@ -94,8 +99,8 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
   const statusText = isDepleted
     ? "Daily limit reached (resets 00:00 UTC)"
     : isUsingCredits
-      ? `Daily quota used · drawing from ${creditBalance} prepaid credits`
-      : `${dailyImagesRemaining} left today · invited friends play free`;
+      ? `Free images used. Now using your ${creditBalance} credits`
+      : `${dailyImagesRemaining} left today. Invited friends play free`;
 
   return (
     <section
@@ -123,7 +128,7 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
           </span>
 
           <p className="font-mono text-base font-semibold leading-none tabular-nums text-foreground">
-            {planMeta.headline}
+            {freeImagesUsed} / {dailyImageLimit} free images today
           </p>
         </div>
 
@@ -131,7 +136,7 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
           {creditBalance > 0 && (
             <span
               className="inline-flex items-center gap-1.5 rounded-none border-2 border-accent/70 bg-accent/10 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-foreground"
-              aria-label={`${creditBalance} prepaid image credits available`}
+              aria-label={`${creditBalance} image credits available`}
             >
               <Coins
                 className="h-3.5 w-3.5 shrink-0 text-accent"
@@ -144,27 +149,26 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
 
           {plan === "host_pass" && expiresAt !== null && (
             <span className="text-sm tabular-nums text-muted-foreground">
-              Renews {formatExpiryDate(expiresAt)}
+              Through {formatExpiryDate(expiresAt)}
             </span>
           )}
 
-          {onUpgradeClick && plan !== "host_pass" && (
-            <Button
+          <Button
               type="button"
               size="sm"
-              variant="neon"
+              variant="default"
               disableAnimations
               onClick={onUpgradeClick}
-              className="h-7 ps-2.5 pe-3 text-[10px] transition-[transform,border-color,background-color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100"
+              aria-expanded={isUpgradeOpen}
+              className="relative h-8 ps-2.5 after:absolute after:-inset-1.5 pe-3 text-[10px] transition-[transform,border-color,background-color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100"
             >
               <Zap
                 className="h-3 w-3 shrink-0"
                 strokeWidth={2}
                 aria-hidden="true"
               />
-              Upgrade
+              {isUpgradeOpen ? "Hide prices" : "Get more images"}
             </Button>
-          )}
         </div>
       </div>
 
@@ -173,7 +177,7 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
         aria-label="Daily host image allowance used"
         aria-valuemin={0}
         aria-valuemax={dailyImageLimit}
-        aria-valuenow={Math.min(dailyImagesUsed, dailyImageLimit)}
+        aria-valuenow={freeImagesUsed}
         className="mt-3 h-2.5 w-full overflow-hidden rounded-none border-2 border-border bg-muted"
       >
         <div
@@ -186,7 +190,7 @@ export function QuotaBanner({ className, onUpgradeClick }: QuotaBannerProps) {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
-        <span className={cn(isDepleted && "font-semibold text-destructive")}>
+        <span className={cn(isDepleted && "font-semibold text-foreground")}>
           {statusText}
         </span>
         <span className="tabular-nums">{percentUsed}% daily used</span>

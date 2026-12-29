@@ -73,6 +73,7 @@ export const startNextRound = internalMutation({
     const phaseEndTime = now + promptDurationMs;
     const roundId = await ctx.db.insert("rounds", {
       roomId: args.roomId,
+      gameId: room.currentGameId,
       roundNumber: nextRoundNumber,
       questionCardId: questionCard._id,
       status: "prompt",
