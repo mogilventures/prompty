@@ -3,6 +3,7 @@ import { HOST_PASS_PERIOD_IMAGE_CREDITS } from "./polarWebhook";
 export const DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT = 1000;
 export const DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT = 5000;
 export const DEFAULT_DAILY_HOST_IMAGE_LIMIT = 40;
+export const DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT = 120;
 
 export type HostPlan = "free" | "host_pass" | "credits";
 export type CreditSource = "host_pass" | "prepaid";
@@ -18,18 +19,21 @@ export interface QuotaLimitsConfig {
   dailyGlobalImageLimit: number;
   dailyPaidGlobalImageLimit: number;
   dailyHostImageLimit: number;
+  dailyGuestSoloImageLimit?: number;
 }
 
 export interface QuotaEnv {
   DAILY_GLOBAL_IMAGE_LIMIT?: string;
   DAILY_PAID_GLOBAL_IMAGE_LIMIT?: string;
   DAILY_HOST_IMAGE_LIMIT?: string;
+  DAILY_GUEST_SOLO_IMAGE_LIMIT?: string;
 }
 
 export type QuotaBlockReason =
   | "global_daily_limit"
   | "paid_global_daily_limit"
-  | "host_daily_limit";
+  | "host_daily_limit"
+  | "guest_solo_daily_limit";
 
 export type QuotaDecision =
   | {
@@ -57,6 +61,8 @@ export interface QuotaEvaluationInput {
   config: QuotaLimitsConfig;
   now: number;
   cacheHit?: boolean;
+  isGuestSolo?: boolean;
+  guestSoloUsedToday?: number;
 }
 
 export interface GameQuotaShortfall {
@@ -73,6 +79,8 @@ const BLOCK_MESSAGES: Readonly<Record<QuotaBlockReason, string>> = {
     "Image generation is at capacity for today. Your credits are safe. Please try again after 00:00 UTC.",
   host_daily_limit:
     "Host image allowance used up for today. Grab a Party Pack or try again after 00:00 UTC.",
+  guest_solo_daily_limit:
+    "Daily free solo game image limit reached. Sign in with email to host your own game or try again after 00:00 UTC.",
 };
 
 export function getUtcDayKey(timestampMs: number): string {
@@ -97,7 +105,7 @@ export function parseNonNegativeIntEnv(
   return parsed;
 }
 
-export function parseQuotaConfig(env: QuotaEnv): QuotaLimitsConfig {
+export function parseQuotaConfig(env: QuotaEnv): Required<QuotaLimitsConfig> {
   return {
     dailyGlobalImageLimit: parseNonNegativeIntEnv(
       env.DAILY_GLOBAL_IMAGE_LIMIT,
@@ -111,6 +119,10 @@ export function parseQuotaConfig(env: QuotaEnv): QuotaLimitsConfig {
       env.DAILY_HOST_IMAGE_LIMIT,
       DEFAULT_DAILY_HOST_IMAGE_LIMIT,
     ),
+    dailyGuestSoloImageLimit: parseNonNegativeIntEnv(
+      env.DAILY_GUEST_SOLO_IMAGE_LIMIT,
+      DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
+    ),
   };
 }
 
@@ -119,6 +131,7 @@ export function getQuotaLimitsConfig(): QuotaLimitsConfig {
     DAILY_GLOBAL_IMAGE_LIMIT: process.env.DAILY_GLOBAL_IMAGE_LIMIT,
     DAILY_PAID_GLOBAL_IMAGE_LIMIT: process.env.DAILY_PAID_GLOBAL_IMAGE_LIMIT,
     DAILY_HOST_IMAGE_LIMIT: process.env.DAILY_HOST_IMAGE_LIMIT,
+    DAILY_GUEST_SOLO_IMAGE_LIMIT: process.env.DAILY_GUEST_SOLO_IMAGE_LIMIT,
   });
 }
 
@@ -175,42 +188,57 @@ function resolveHostAllowance(input: QuotaEvaluationInput): {
   };
 }
 
+function resolveQuotaPool(input: QuotaEvaluationInput): {
+  poolRemaining: number;
+  poolBlockReason: QuotaBlockReason;
+} {
+  const { config } = input;
+  if (input.isGuestSolo) {
+    const limit =
+      config.dailyGuestSoloImageLimit ?? DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT;
+    return {
+      poolRemaining: Math.max(
+        0,
+        limit - Math.max(0, input.guestSoloUsedToday ?? 0),
+      ),
+      poolBlockReason: "guest_solo_daily_limit",
+    };
+  }
+
+  const isPaid = isPaidHost(input.entitlement, input.now);
+  const limit = isPaid
+    ? config.dailyPaidGlobalImageLimit
+    : config.dailyGlobalImageLimit;
+  return {
+    poolRemaining: Math.max(0, limit - Math.max(0, input.globalUsedToday)),
+    poolBlockReason: isPaid ? "paid_global_daily_limit" : "global_daily_limit",
+  };
+}
+
 export function evaluateGenerationQuota(
   input: QuotaEvaluationInput,
 ): QuotaDecision {
-  const isPaid = isPaidHost(input.entitlement, input.now);
-  const globalLimit = isPaid
-    ? input.config.dailyPaidGlobalImageLimit
-    : input.config.dailyGlobalImageLimit;
-  const globalRemaining = Math.max(
-    0,
-    globalLimit - Math.max(0, input.globalUsedToday),
-  );
+  const { poolRemaining, poolBlockReason } = resolveQuotaPool(input);
   const { hostRemaining, creditSource } = resolveHostAllowance(input);
 
   if (input.cacheHit) {
     return {
       allowed: true,
-      remaining: Math.min(globalRemaining, hostRemaining),
-      globalRemaining,
+      remaining: Math.min(poolRemaining, hostRemaining),
+      globalRemaining: poolRemaining,
       hostRemaining,
       usesCredit: false,
       cacheHitExempt: true,
     };
   }
 
-  if (hostRemaining <= 0 || globalRemaining <= 0) {
-    const reason: QuotaBlockReason =
-      hostRemaining <= 0
-        ? "host_daily_limit"
-        : isPaid
-          ? "paid_global_daily_limit"
-          : "global_daily_limit";
+  if (hostRemaining <= 0 || poolRemaining <= 0) {
+    const reason = hostRemaining <= 0 ? "host_daily_limit" : poolBlockReason;
     return {
       allowed: false,
       reason,
       remaining: 0,
-      globalRemaining,
+      globalRemaining: poolRemaining,
       hostRemaining,
       message: BLOCK_MESSAGES[reason],
     };
@@ -218,8 +246,8 @@ export function evaluateGenerationQuota(
 
   return {
     allowed: true,
-    remaining: Math.min(globalRemaining, hostRemaining),
-    globalRemaining,
+    remaining: Math.min(poolRemaining, hostRemaining),
+    globalRemaining: poolRemaining,
     hostRemaining,
     usesCredit: creditSource !== undefined,
     creditSource,
@@ -241,10 +269,12 @@ export function findGameQuotaShortfall(
     return { ...base, reason: decision.reason, message: decision.message };
   }
   if (decision.hostRemaining >= requiredImages) {
-    const reason = isPaidHost(input.entitlement, input.now)
-      ? "paid_global_daily_limit"
-      : "global_daily_limit";
-    return { ...base, reason, message: BLOCK_MESSAGES[reason] };
+    const { poolBlockReason } = resolveQuotaPool(input);
+    return {
+      ...base,
+      reason: poolBlockReason,
+      message: BLOCK_MESSAGES[poolBlockReason],
+    };
   }
   return {
     ...base,

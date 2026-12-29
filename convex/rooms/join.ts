@@ -24,6 +24,7 @@ export const getRoomPreviewByCode = query({
       maxPlayers: v.float64(),
       isFull: v.boolean(),
       allowLateJoin: v.boolean(),
+      isSolo: v.optional(v.boolean()),
     })
   ),
   handler: async (ctx, args) => {
@@ -46,16 +47,26 @@ export const getRoomPreviewByCode = query({
       .withIndex("by_room", (q) => q.eq("roomId", room._id))
       .collect();
 
-    const activePlayerCount = players.filter((p) => p.status !== "kicked").length;
+    const activePlayers = players.filter(
+      (p) => p.status !== "kicked" && !(p.isBot === true && p.status === "disconnected")
+    );
+    const replaceableBotCount = activePlayers.filter(
+      (p) => p.isBot === true && p.status === "connected" && !p.isHost
+    ).length;
+
+    const projectedPlayerCount =
+      replaceableBotCount > 0 ? activePlayers.length : activePlayers.length + 1;
+    const isFull = projectedPlayerCount > room.settings.maxPlayers;
 
     return {
       exists: true as const,
       roomName: room.name,
       status: room.status,
-      playerCount: activePlayerCount,
+      playerCount: activePlayers.length,
       maxPlayers: room.settings.maxPlayers,
-      isFull: activePlayerCount >= room.settings.maxPlayers,
+      isFull,
       allowLateJoin: room.settings.allowLateJoin,
+      ...(room.isSolo ? { isSolo: true } : {}),
     };
   },
 });
@@ -124,20 +135,44 @@ export const joinRoom = mutation({
         .query("players")
         .withIndex("by_room", (q) => q.eq("roomId", room._id))
         .collect();
-      const activePlayers = roomPlayers.filter((p) => p.status !== "kicked");
 
-      if (activePlayers.length >= room.settings.maxPlayers) {
+      const activePlayers = roomPlayers.filter(
+        (p) => p.status !== "kicked" && !(p.isBot === true && p.status === "disconnected")
+      );
+      const replaceableBots = activePlayers
+        .filter((p) => p.isBot === true && p.status === "connected" && !p.isHost)
+        .sort((a, b) => b.joinedAt - a.joinedAt);
+
+      const resultingPlayerCount =
+        replaceableBots.length > 0
+          ? activePlayers.length
+          : activePlayers.length + 1;
+
+      if (resultingPlayerCount > room.settings.maxPlayers) {
         throw new Error("Room is full");
       }
 
+      if (replaceableBots.length > 0) {
+        const botToReplace = replaceableBots[0];
+        if (room.status === "waiting") {
+          await ctx.db.delete(botToReplace._id);
+        } else {
+          await ctx.db.patch(botToReplace._id, {
+            status: "disconnected",
+          });
+        }
+      }
+
+      const now = Date.now();
       await ctx.db.insert("players", {
         roomId: room._id,
         userId: user._id,
         status: "connected",
         isHost: false,
+        isBot: false,
         score: 0,
-        joinedAt: Date.now(),
-        lastSeenAt: Date.now(),
+        joinedAt: now,
+        lastSeenAt: now,
       });
 
       await recordEvent(ctx, {

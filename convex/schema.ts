@@ -52,6 +52,7 @@ export default defineSchema({
     }),
     currentRound: v.optional(v.float64()),
     currentGameId: v.optional(v.string()),
+    isSolo: v.optional(v.boolean()),
     createdAt: v.float64(),
     startedAt: v.optional(v.float64()),
     finishedAt: v.optional(v.float64()),
@@ -69,6 +70,8 @@ export default defineSchema({
       v.literal("kicked")
     ),
     isHost: v.boolean(),
+    isBot: v.optional(v.boolean()),
+    botPersona: v.optional(v.string()),
     score: v.float64(),
     joinedAt: v.float64(),
     lastSeenAt: v.float64(),
@@ -217,6 +220,7 @@ export default defineSchema({
     model: v.string(),
     estimatedCostUsd: v.number(),
     cacheHit: v.boolean(),
+    isGuestSolo: v.optional(v.boolean()),
     status: v.union(
       v.literal("reserved"),
       v.literal("succeeded"),
@@ -232,6 +236,56 @@ export default defineSchema({
     .index("by_day_and_isPaid", ["dayKey", "isPaid"])
     .index("by_host_and_day", ["hostUserId", "dayKey"])
     .index("by_host_and_status", ["hostUserId", "status"]),
+
+  gameRecaps: defineTable({
+    roomId: v.id("rooms"),
+    roomName: v.string(),
+    isPrivate: v.boolean(),
+    roomCode: v.optional(v.string()),
+    isSolo: v.boolean(),
+    startedAt: v.optional(v.float64()),
+    finishedAt: v.optional(v.float64()),
+    totalRounds: v.float64(),
+    roundsPlayed: v.float64(),
+    totalImagesGenerated: v.float64(),
+    promptPackCategories: v.array(v.string()),
+    sampleQuestion: v.optional(v.string()),
+    winner: v.optional(
+      v.object({
+        displayName: v.string(),
+        score: v.float64(),
+        isBot: v.boolean(),
+      })
+    ),
+    podium: v.array(
+      v.object({
+        displayName: v.string(),
+        score: v.float64(),
+        rank: v.float64(),
+        isBot: v.boolean(),
+      })
+    ),
+    roundHighlights: v.array(
+      v.object({
+        roundNumber: v.float64(),
+        question: v.string(),
+        winners: v.array(
+          v.object({
+            imageId: v.id("generatedImages"),
+            imageUrl: v.string(),
+            promptText: v.string(),
+            authorName: v.string(),
+            authorIsBot: v.boolean(),
+            voteCount: v.float64(),
+            roundNumber: v.float64(),
+          })
+        ),
+      })
+    ),
+    createdAt: v.float64(),
+  })
+    .index("by_room", ["roomId"])
+    .index("by_created_at", ["createdAt"]),
 
   hostEntitlements: defineTable({
     userId: v.id("users"),

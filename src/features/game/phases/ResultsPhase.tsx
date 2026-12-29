@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles, ArrowUp, ArrowDown, ImageDown, Loader2 } from "lucide-react";
+import { Bot, Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles, ArrowUp, ArrowDown, ImageDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
+import { Badge } from "@/components/ui/badge";
 import { 
   GentlePulse, 
   PointAddition, 
@@ -36,6 +37,7 @@ interface ResultsPhaseProps {
       score: number;
       hasSubmitted: boolean;
       hasVoted: boolean;
+      isBot?: boolean;
     }>;
     images: Array<{
       _id: string;
@@ -46,6 +48,7 @@ interface ResultsPhaseProps {
       isWinner: boolean;
       isOwn: boolean;
       authorName?: string;
+      authorIsBot?: boolean;
     }>;
     myPrompt?: string;
     myVote?: string;
@@ -197,6 +200,8 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
       question: currentQuestion,
       promptText: primaryWinner.promptText,
       winnerName,
+      winnerIsBot:
+        winningImages.length === 1 ? Boolean(primaryWinner.authorIsBot) : false,
       voteCount: primaryWinner.voteCount,
       imageUrl: primaryWinner.imageUrl,
       isTie: winningImages.length > 1,
@@ -343,7 +348,6 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
                   />
                 </div>
 
-              {/* Winning Details */}
               <div className="flex-1 space-y-4 text-center lg:text-left">
                 <div>
                   <h3 className="text-xl font-display mb-2">Winning Prompt:</h3>
@@ -353,6 +357,20 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
                   >
                     "{primaryWinner.promptText}"
                   </p>
+                  {primaryWinner.authorName && (
+                    <div className="mt-2 inline-flex items-center gap-2 text-sm text-muted-foreground">
+                      <span>by {primaryWinner.authorName}</span>
+                      {primaryWinner.authorIsBot && (
+                        <Badge
+                          variant="outline"
+                          className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                        >
+                          <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                          BOT · GREMLIN
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
@@ -502,6 +520,15 @@ const ResultsPhase: React.FC<ResultsPhaseProps> = ({
                         {index === 1 && <Star className="w-4 h-4 text-muted-foreground" />}
                         {index === 2 && <Sparkles className="w-4 h-4 text-muted-foreground" />}
                         <span className="font-medium">{player.displayName}</span>
+                        {player.isBot && (
+                          <Badge
+                            variant="outline"
+                            className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                          >
+                            <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                            BOT
+                          </Badge>
+                        )}
                         {playerHasWonImage && <Crown className="w-4 h-4 text-primary" />}
                       </div>
                     </div>

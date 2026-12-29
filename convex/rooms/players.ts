@@ -45,10 +45,11 @@ export const leaveRoom = mutation({
         )
         .collect();
 
-      // Only transfer host to an email-authenticated (non-anonymous) player so
-      // anonymous guests cannot escalate to host privileges.
       let nextHostPlayer: (typeof otherPlayers)[number] | null = null;
       for (const candidate of otherPlayers) {
+        if (candidate.isBot === true) {
+          continue;
+        }
         const candidateUser = await ctx.db.get(candidate.userId);
         if (candidateUser && candidateUser.isAnonymous !== true) {
           nextHostPlayer = candidate;

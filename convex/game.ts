@@ -10,7 +10,11 @@ export { transitionPhase } from "./game/phases";
 
 export { submitPrompt, checkAllPlayersSubmitted } from "./game/prompts";
 
-export { submitVote, checkAllPlayersVoted } from "./game/voting";
+export {
+  submitVote,
+  checkAllPlayersVoted,
+  castGremlinVotes,
+} from "./game/voting";
 
 export {
   storeGeneratedImage,
@@ -30,7 +34,7 @@ export {
   finalizeGenerationReservation,
 } from "./game/generation";
 
-export { calculateScores } from "./game/scoring";
+export { calculateScores, getPublicGameRecap } from "./game/scoring";
 
 export { startNextRound } from "./game/rounds";
 

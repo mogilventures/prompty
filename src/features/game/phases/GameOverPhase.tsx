@@ -2,21 +2,27 @@ import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
-  Trophy,
-  Crown,
-  Medal,
-  Download,
-  RotateCcw,
-  Users,
-  Clock,
-  ImageIcon,
-  Copy,
+  Bot,
   Check,
-  Share2,
+  Clock,
+  Copy,
+  Crown,
+  Download,
+  ExternalLink,
   Home,
+  ImageIcon,
+  Link2,
   Loader2,
+  Mail,
+  Medal,
   Play,
+  RotateCcw,
+  Share2,
+  Smartphone,
   Sparkles,
+  Square,
+  Trophy,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/8bit/button";
@@ -29,6 +35,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
 import { useHostIntent } from "@/hooks/useHostIntent";
 import { buildInviteUrl } from "@/lib/inviteUrl";
+import {
+  canNativeShareFiles,
+  downloadGameOverCard,
+  shareGameOverCard,
+  type GameOverCardInput,
+  type RecapCardAspect,
+} from "@/lib/recapCard";
 
 export interface GameSummaryPlayer {
   _id: string;
@@ -36,6 +49,8 @@ export interface GameSummaryPlayer {
   displayName: string;
   score: number;
   isHost: boolean;
+  isBot?: boolean;
+  botPersona?: string;
   rank: number;
 }
 
@@ -44,6 +59,7 @@ export interface RoundWinnerImage {
   imageUrl: string;
   promptText: string;
   authorName: string;
+  authorIsBot?: boolean;
   voteCount: number;
   roundNumber: number;
 }
@@ -55,11 +71,14 @@ export interface RoundHighlight {
 }
 
 export interface GameSummaryData {
+  recapId?: string;
   roomId: string;
   roomName: string;
   roomCode: string;
+  isPrivate?: boolean;
   status: string;
   isHost: boolean;
+  isSolo?: boolean;
   startedAt?: number;
   finishedAt?: number;
   totalRounds: number;
@@ -97,24 +116,32 @@ function formatOrdinal(rank: number): string {
   return `${rank}th`;
 }
 
+function formatPlayerWithBot(name: string, isBot?: boolean): string {
+  return isBot ? `${name} [BOT]` : name;
+}
+
 function buildShareableRecap(summary: GameSummaryData, origin: string): string {
   const winners = summary.players.filter((p) => p.rank === 1 && p.score > 0);
   const winnerLine =
     winners.length === 1
-      ? `Champion: ${winners[0].displayName} (${winners[0].score} pts)`
+      ? `Champion: ${formatPlayerWithBot(winners[0].displayName, winners[0].isBot)} (${winners[0].score} pts)`
       : winners.length > 1
-        ? `Co-Champions: ${winners.map((w) => w.displayName).join(" & ")} (${winners[0].score} pts)`
+        ? `Co-Champions: ${winners.map((w) => formatPlayerWithBot(w.displayName, w.isBot)).join(" & ")} (${winners[0].score} pts)`
         : "Match complete!";
 
   const standings = summary.players
     .slice(0, 5)
-    .map((p) => `${formatOrdinal(p.rank)} ${p.displayName} — ${p.score} pts`)
+    .map(
+      (p) =>
+        `${formatOrdinal(p.rank)} ${formatPlayerWithBot(p.displayName, p.isBot)} — ${p.score} pts`
+    )
     .join("\n");
 
   const highlightLines = summary.roundHighlights
     .flatMap((round) =>
       round.winners.map(
-        (w) => `R${round.roundNumber}: "${w.promptText}" by ${w.authorName} (${w.voteCount} ${w.voteCount === 1 ? "vote" : "votes"})`
+        (w) =>
+          `R${round.roundNumber}: "${w.promptText}" by ${formatPlayerWithBot(w.authorName, w.authorIsBot)} (${w.voteCount} ${w.voteCount === 1 ? "vote" : "votes"})`
       )
     )
     .slice(0, 5);
@@ -130,15 +157,27 @@ function buildShareableRecap(summary: GameSummaryData, origin: string): string {
     lines.push("", "Winning Prompts:", ...highlightLines);
   }
 
-  lines.push(
-    "",
-    `Join for a rematch (Code: ${summary.roomCode}): ${buildInviteUrl(origin, summary.roomCode, "recap")}`
-  );
+  if (summary.recapId) {
+    lines.push("", `Full recap: ${origin}/recap/${summary.recapId}`);
+  }
+
+  if (!summary.isPrivate) {
+    lines.push(
+      "",
+      `Join for a rematch (Code: ${summary.roomCode}): ${buildInviteUrl(origin, summary.roomCode, "recap")}`
+    );
+  }
 
   return lines.join("\n");
 }
 
-function CopyStatusIcon({ copied, reduceMotion }: { copied: boolean; reduceMotion: boolean }) {
+function CopyStatusIcon({
+  copied,
+  reduceMotion,
+}: {
+  copied: boolean;
+  reduceMotion: boolean;
+}) {
   if (reduceMotion) {
     return copied ? (
       <Check className="h-4 w-4 text-success" aria-hidden="true" />
@@ -185,11 +224,18 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   const trackEvent = useTrackEvent();
   const handleHostIntent = useHostIntent("game_over");
   const reduceMotion = useReducedMotion() ?? false;
-  const isGuest = user?.isAnonymous === true;
   const [copiedRecap, setCopiedRecap] = useState(false);
+  const [copiedRecapUrl, setCopiedRecapUrl] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [downloadingImageId, setDownloadingImageId] = useState<string | null>(null);
+  const [exportingAspect, setExportingAspect] = useState<RecapCardAspect | null>(
+    null
+  );
+
+  const canShareFiles = canNativeShareFiles();
+  const isAnonymousUser = user?.isAnonymous === true;
+  const isAnonymousSoloMatch = Boolean(summary?.isSolo && isAnonymousUser);
 
   useCheckoutSuccessToast();
   useTrackOnce("recap_viewed", {
@@ -238,9 +284,12 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         <p className="text-sm text-muted-foreground">
           This game summary is no longer available.
         </p>
-        <Button onClick={() => navigate("/app/dashboard")} className="w-full">
+        <Button
+          onClick={() => navigate(isAnonymousUser ? "/" : "/app/dashboard")}
+          className="w-full active:scale-[0.96] transition-transform duration-150"
+        >
           <Home className="h-4 w-4 mr-2" />
-          Back to Dashboard
+          {isAnonymousUser ? "Back to Home" : "Back to Dashboard"}
         </Button>
       </Card>
     );
@@ -254,7 +303,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     topWinners.length === 1
       ? `${topWinners[0].displayName} Wins!`
       : topWinners.length > 1
-        ? `Tie: ${topWinners.map((w) => w.displayName).join(" & ")}`
+        ? `Tie: ${topWinners.map((w) => formatPlayerWithBot(w.displayName, w.isBot)).join(" & ")}`
         : "Match Complete!";
 
   const subheadline =
@@ -289,6 +338,28 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     }
   };
 
+  const publicRecapId = summary.recapId;
+
+  const cardHeadline =
+    topWinners.length === 1
+      ? `${formatPlayerWithBot(topWinners[0].displayName, topWinners[0].isBot)} Wins!`
+      : topWinners.length > 1
+        ? `Tie: ${topWinners.map((w) => formatPlayerWithBot(w.displayName, w.isBot)).join(" & ")}`
+        : "Match Complete!";
+
+  const handleCopyRecapLink = async () => {
+    if (!publicRecapId) return;
+    const url = `${window.location.origin}/recap/${publicRecapId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedRecapUrl(true);
+      toast.success("Public recap link copied!");
+      setTimeout(() => setCopiedRecapUrl(false), 2000);
+    } catch {
+      toast.error("Could not copy public recap link");
+    }
+  };
+
   const handleCopyRoomCode = async () => {
     try {
       await navigator.clipboard.writeText(summary.roomCode);
@@ -306,6 +377,67 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     const ok = await onPlayAgain();
     if (!ok) {
       setIsRestarting(false);
+    }
+  };
+
+  const handleExportHighlightCard = async (aspect: RecapCardAspect) => {
+    if (exportingAspect) return;
+    const featured = allWinningImages[0];
+    const cardInput: GameOverCardInput = {
+      recapId: publicRecapId,
+      roomName: summary.roomName,
+      roomCode: summary.isPrivate ? undefined : summary.roomCode,
+      headline: cardHeadline,
+      featuredQuestion:
+        featured?.question ?? summary.roundHighlights[0]?.question ?? summary.roomName,
+      featuredPromptText:
+        featured?.promptText ?? "Match complete — jump in for the rematch!",
+      featuredAuthorName:
+        featured?.authorName ?? topWinners[0]?.displayName ?? "Champion",
+      featuredAuthorIsBot:
+        featured !== undefined
+          ? Boolean(featured.authorIsBot)
+          : topWinners.length === 1 && Boolean(topWinners[0].isBot),
+      featuredVoteCount: featured?.voteCount ?? 0,
+      featuredImageUrl: featured?.imageUrl ?? "",
+      podium: summary.players.slice(0, 3).map((p) => ({
+        rank: p.rank,
+        displayName: p.displayName,
+        score: p.score,
+        isBot: p.isBot,
+      })),
+      aspect,
+    };
+
+    setExportingAspect(aspect);
+    try {
+      if (canShareFiles) {
+        const result = await shareGameOverCard(cardInput);
+        if (result === "shared") {
+          toast.success(
+            aspect === "story"
+              ? "Shared 9:16 Story recap card!"
+              : "Shared 1:1 Square recap card!"
+          );
+        } else if (result === "downloaded") {
+          toast.success(
+            aspect === "story"
+              ? "Downloaded 9:16 Story recap card!"
+              : "Downloaded 1:1 Square recap card!"
+          );
+        }
+      } else {
+        await downloadGameOverCard(cardInput);
+        toast.success(
+          aspect === "story"
+            ? "Downloaded 9:16 Story recap card!"
+            : "Downloaded 1:1 Square recap card!"
+        );
+      }
+    } catch {
+      toast.error("Could not export recap card");
+    } finally {
+      setExportingAspect(null);
     }
   };
 
@@ -375,23 +507,61 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
 
           <h1 className="text-3xl md:text-5xl font-display tracking-wide flex items-center justify-center gap-3 flex-wrap">
             {topWinners.length > 0 && (
-              <Crown className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0" aria-hidden="true" />
+              <Crown
+                className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0"
+                aria-hidden="true"
+              />
             )}
             <span>{headline}</span>
+            {topWinners.length === 1 && topWinners[0].isBot && (
+              <Badge
+                variant="outline"
+                className="rounded-none text-xs px-2 py-0.5 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                data-testid="winner-bot-badge"
+              >
+                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+                BOT
+              </Badge>
+            )}
           </h1>
 
           <p className="mt-2 text-base md:text-lg text-muted-foreground">
             {subheadline}
           </p>
 
+          {isAnonymousSoloMatch && (
+            <div
+              className="mt-6 max-w-2xl mx-auto p-4 border-2 border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              data-testid="solo-rematch-signin-banner"
+            >
+              <div className="space-y-1">
+                <p className="font-bold text-base">
+                  Your gremlins want a rematch — sign in to host full games with friends
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Guest solo matches cap at 2 rounds. Sign in with email for unlimited rooms, custom prompt packs, and full parties.
+                </p>
+              </div>
+              <Button
+                variant="neon"
+                size="default"
+                onClick={handleHostIntent}
+                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+              >
+                <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
+                Sign In with Email
+              </Button>
+            </div>
+          )}
+
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {summary.isHost ? (
+            {summary.isHost && !isAnonymousSoloMatch ? (
               <Button
                 variant="neon"
                 size="lg"
                 onClick={handlePlayAgainClick}
                 disabled={isRestarting}
-                className="min-w-[170px] active:scale-[0.96]"
+                className="min-w-[170px] active:scale-[0.96] transition-transform duration-150"
                 data-testid="play-again-button"
               >
                 {isRestarting ? (
@@ -401,15 +571,18 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 )}
                 {isRestarting ? "Resetting Room..." : "Play Again"}
               </Button>
-            ) : (
+            ) : !summary.isHost ? (
               <div
                 className="inline-flex items-center gap-2 px-4 py-2.5 border-2 border-border bg-secondary/50 text-sm text-muted-foreground"
                 role="status"
               >
-                <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+                <Loader2
+                  className="h-4 w-4 animate-spin text-primary"
+                  aria-hidden="true"
+                />
                 <span>Waiting for host to start a rematch</span>
               </div>
-            )}
+            ) : null}
 
             <Button
               variant="outline"
@@ -426,26 +599,89 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               variant="outline"
               size="lg"
               onClick={
-                isGuest ? handleHostIntent : () => navigate("/app/dashboard")
+                isAnonymousUser ? handleHostIntent : () => navigate("/app/dashboard")
               }
               className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] sm:text-base"
-              data-testid={isGuest ? "guest-host-cta" : undefined}
+              data-testid={isAnonymousUser ? "guest-host-cta" : undefined}
             >
-              {isGuest ? (
+              {isAnonymousUser ? (
                 <Play className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Home className="h-4 w-4" aria-hidden="true" />
               )}
-              {isGuest ? "Host your own room" : "Dashboard"}
+              {isAnonymousUser ? "Host your own room" : "Dashboard"}
             </Button>
           </div>
 
-          <div className="mt-5 flex items-center justify-center gap-2 text-xs text-muted-foreground">
+          <div className="mt-5 pt-5 border-t border-border/70 flex flex-wrap items-center justify-center gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleExportHighlightCard("square")}
+              disabled={exportingAspect !== null}
+              className="active:scale-[0.96] transition-transform duration-150"
+              data-testid="export-recap-square"
+            >
+              {exportingAspect === "square" ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Square className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              )}
+              {canShareFiles ? "Share 1:1 Card" : "1:1 Share Card"}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void handleExportHighlightCard("story")}
+              disabled={exportingAspect !== null}
+              className="active:scale-[0.96] transition-transform duration-150"
+              data-testid="export-recap-story"
+            >
+              {exportingAspect === "story" ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Smartphone className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              )}
+              {canShareFiles ? "Share 9:16 Reels/Story" : "9:16 Reels / Story Card"}
+            </Button>
+
+            {publicRecapId && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleCopyRecapLink()}
+                  className="active:scale-[0.96] transition-transform duration-150"
+                  data-testid="copy-public-recap-link"
+                >
+                  {copiedRecapUrl ? (
+                    <Check className="h-3.5 w-3.5 mr-1.5 text-success" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  )}
+                  {copiedRecapUrl ? "Recap URL Copied" : "Copy Public Recap URL"}
+                </Button>
+
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate(`/recap/${publicRecapId}`)}
+                  className="active:scale-[0.96] transition-transform duration-150"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  Open Public Page
+                </Button>
+              </>
+            )}
+          </div>
+
+          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
             <span>Room Code:</span>
             <button
               type="button"
               onClick={handleCopyRoomCode}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label={`Copy room code ${summary.roomCode}`}
             >
               <span>{summary.roomCode}</span>
@@ -456,7 +692,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       </motion.div>
 
       {summary.players.length > 0 && (
-        <motion.div {...enterProps(0.06)} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <motion.div
+          {...enterProps(0.06)}
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+        >
           <Card className="p-6 lg:col-span-7 flex flex-col justify-between">
             <h2 className="text-lg font-display mb-5 text-center flex items-center justify-center gap-2">
               <Trophy className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -464,36 +703,50 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              {podiumSlots.map(({ player, orderClass, heightClass, accentClass, icon: Icon }) => (
-                <div
-                  key={player._id}
-                  className={`flex flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
-                >
-                  <div className="flex flex-col items-center gap-1.5">
-                    <div
-                      className={`h-10 w-10 rounded-full flex items-center justify-center border-2 ${
-                        player.rank === 1
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background text-foreground border-border"
-                      }`}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+              {podiumSlots.map(
+                ({ player, orderClass, heightClass, accentClass, icon: Icon }) => (
+                  <div
+                    key={player._id}
+                    className={`flex flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
+                  >
+                    <div className="flex flex-col items-center gap-1.5">
+                      <div
+                        className={`h-10 w-10 rounded-full flex items-center justify-center border-2 ${
+                          player.rank === 1
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-background text-foreground border-border"
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <span className="font-mono text-xs font-semibold uppercase text-muted-foreground tabular-nums">
+                        {formatOrdinal(player.rank)}
+                      </span>
                     </div>
-                    <span className="font-mono text-xs font-semibold uppercase text-muted-foreground tabular-nums">
-                      {formatOrdinal(player.rank)}
-                    </span>
-                  </div>
 
-                  <div className="mt-3 w-full">
-                    <p className="font-semibold truncate" title={player.displayName}>
-                      {player.displayName}
-                    </p>
-                    <p className="text-lg font-display font-bold text-primary tabular-nums">
-                      {player.score} pts
-                    </p>
+                    <div className="mt-3 w-full space-y-1">
+                      <p
+                        className="font-semibold truncate"
+                        title={player.displayName}
+                      >
+                        {player.displayName}
+                      </p>
+                      {player.isBot && (
+                        <Badge
+                          variant="outline"
+                          className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                        >
+                          <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                          BOT
+                        </Badge>
+                      )}
+                      <p className="text-lg font-display font-bold text-primary tabular-nums">
+                        {player.score} pts
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              )}
             </div>
           </Card>
 
@@ -512,7 +765,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                       : "border-border bg-muted/30"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span
                       className={`w-7 h-7 shrink-0 flex items-center justify-center text-xs font-mono font-bold tabular-nums ${
                         player.rank === 1 && player.score > 0
@@ -522,10 +775,21 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                     >
                       #{player.rank}
                     </span>
-                    <span className="font-medium truncate">{player.displayName}</span>
+                    <span className="font-medium truncate">
+                      {player.displayName}
+                    </span>
                     {player.isHost && (
                       <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
                         Host
+                      </Badge>
+                    )}
+                    {player.isBot && (
+                      <Badge
+                        variant="outline"
+                        className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                      >
+                        <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                        BOT
                       </Badge>
                     )}
                   </div>
@@ -539,7 +803,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </motion.div>
       )}
 
-      {summary.isHost && (
+      {summary.isHost && !isAnonymousSoloMatch && (
         <motion.div {...enterProps(0.09)}>
           <HostBillingPanel
             surface="game_over"
@@ -555,7 +819,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           <h2 className="text-lg font-display mb-4 text-center">Match Stats</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
             <div className="p-3 border border-border bg-muted/30 space-y-1">
-              <Trophy className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <Trophy
+                className="h-5 w-5 mx-auto text-primary"
+                aria-hidden="true"
+              />
               <p className="text-2xl font-display font-bold tabular-nums">
                 {summary.roundsPlayed}
               </p>
@@ -564,21 +831,30 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               </p>
             </div>
             <div className="p-3 border border-border bg-muted/30 space-y-1">
-              <ImageIcon className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <ImageIcon
+                className="h-5 w-5 mx-auto text-primary"
+                aria-hidden="true"
+              />
               <p className="text-2xl font-display font-bold tabular-nums">
                 {summary.totalImagesGenerated}
               </p>
               <p className="text-xs text-muted-foreground">Images Created</p>
             </div>
             <div className="p-3 border border-border bg-muted/30 space-y-1">
-              <Users className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <Users
+                className="h-5 w-5 mx-auto text-primary"
+                aria-hidden="true"
+              />
               <p className="text-2xl font-display font-bold tabular-nums">
                 {summary.players.length}
               </p>
               <p className="text-xs text-muted-foreground">Players</p>
             </div>
             <div className="p-3 border border-border bg-muted/30 space-y-1">
-              <Clock className="h-5 w-5 mx-auto text-primary" aria-hidden="true" />
+              <Clock
+                className="h-5 w-5 mx-auto text-primary"
+                aria-hidden="true"
+              />
               <p className="text-2xl font-display font-bold tabular-nums">
                 {matchDuration}
               </p>
@@ -630,13 +906,14 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                         src={winner.imageUrl}
                         alt={`Round ${winner.roundNumber} winning image: ${winner.promptText}`}
                         loading="lazy"
-                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0_/_0.1)] dark:outline-[oklch(1_0_0_/_0.1)]"
                       />
                       <div className="absolute top-2 left-2 px-2 py-0.5 bg-background/90 border border-foreground text-xs font-mono font-semibold tabular-nums">
                         Round {winner.roundNumber}
                       </div>
                       <div className="absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-mono font-bold tabular-nums">
-                        {winner.voteCount} {winner.voteCount === 1 ? "vote" : "votes"}
+                        {winner.voteCount}{" "}
+                        {winner.voteCount === 1 ? "vote" : "votes"}
                       </div>
                     </div>
 
@@ -651,8 +928,17 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
-                        <span className="text-xs font-medium text-primary truncate">
-                          by {winner.authorName}
+                        <span className="text-xs font-medium text-primary truncate inline-flex items-center gap-1.5">
+                          <span>by {winner.authorName}</span>
+                          {winner.authorIsBot && (
+                            <Badge
+                              variant="outline"
+                              className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                            >
+                              <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                              BOT
+                            </Badge>
+                          )}
                         </span>
                         <Button
                           variant="outline"
@@ -660,12 +946,18 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                           onClick={() => handleDownloadImage(winner)}
                           disabled={isDownloading}
                           aria-label={`Download Round ${winner.roundNumber} winning image`}
-                          className="h-8 px-2.5 text-xs active:scale-[0.96]"
+                          className="h-8 px-2.5 text-xs active:scale-[0.96] transition-transform duration-150"
                         >
                           {isDownloading ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
                           ) : (
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Download
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
                           )}
                           Save
                         </Button>

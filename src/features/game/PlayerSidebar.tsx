@@ -1,7 +1,7 @@
 import React from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { CheckCircle, Clock, Users } from "lucide-react";
-import { GameTimer } from "@/components/game/GameTimer";
+import { Badge } from "@/components/ui/badge";
+import { Bot, CheckCircle, Clock, Users } from "lucide-react";
 import { ProgressTimer } from "@/components/game/ProgressTimer";
 import { Id } from "../../../convex/_generated/dataModel";
 
@@ -11,6 +11,8 @@ interface Player {
   score: number;
   hasSubmitted?: boolean;
   hasVoted?: boolean;
+  isBot?: boolean;
+  botPersona?: string;
 }
 
 interface Props {
@@ -106,24 +108,40 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
         </CardHeader>
         <CardContent>
           <ul className="space-y-3">
-            {players
-              .sort((a, b) => b.score - a.score) // Sort by score descending
+            {[...players]
+              .sort((a, b) => b.score - a.score)
               .map((player, index) => (
-                <li key={player._id} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="h-7 w-7 rounded-full bg-primary/15 border border-foreground flex items-center justify-center text-xs font-medium">
-                      {player.displayName.charAt(0).toUpperCase()}
+                <li key={player._id} className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="h-7 w-7 shrink-0 rounded-full bg-primary/15 border border-foreground flex items-center justify-center text-xs font-medium">
+                      {player.isBot ? (
+                        <Bot className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      ) : (
+                        player.displayName.charAt(0).toUpperCase()
+                      )}
                     </div>
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{player.displayName}</span>
-                      {index === 0 && players.length > 1 && (
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-sm font-medium truncate">
+                          {player.displayName}
+                        </span>
+                        {player.isBot && (
+                          <Badge
+                            variant="outline"
+                            className="rounded-none text-[10px] px-1 py-0 font-mono uppercase shrink-0 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                          >
+                            BOT
+                          </Badge>
+                        )}
+                      </div>
+                      {index === 0 && players.length > 1 && player.score > 0 && (
                         <span className="text-xs text-primary">Leading</span>
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {getPlayerStatus(player)}
-                    <span className="text-sm font-bold">{player.score}</span>
+                    <span className="text-sm font-bold tabular-nums">{player.score}</span>
                   </div>
                 </li>
               ))}

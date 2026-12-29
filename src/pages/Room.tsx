@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles } from "lucide-react";
+import { Bot, Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import LobbyShareCard from "@/components/room/LobbyShareCard";
 import RoomSettingsDialog from "@/components/room/RoomSettingsDialog";
@@ -67,7 +67,11 @@ const Room = () => {
     try {
       const result = await handleStartGame();
       if (result && result.ok === false) {
-        setQuotaBlock({ message: result.error.message });
+        if (user?.isAnonymous) {
+          toast.error(result.error.message);
+        } else {
+          setQuotaBlock({ message: result.error.message });
+        }
         return;
       }
       toast.success("Game started!");
@@ -205,7 +209,7 @@ const Room = () => {
           />
         </motion.div>
 
-        {isHost && room.status === "waiting" && (
+        {isHost && !user?.isAnonymous && room.status === "waiting" && (
           <HostBillingPanel
             surface="room"
             returnPath={`/room/${room._id}`}
@@ -213,6 +217,21 @@ const Room = () => {
             quotaBlock={quotaBlock}
             className="mb-6"
           />
+        )}
+
+        {room.isSolo && (
+          <div
+            className="mb-6 p-4 border-2 border-primary/50 bg-primary/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+            role="status"
+            data-testid="solo-hotswap-banner"
+          >
+            <div className="flex items-center gap-2.5">
+              <Bot className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
+              <span>
+                <strong>Solo Mode with AI Gremlins:</strong> Visibly-labeled bots are ready to play now. Share the room code or QR anytime — friends who join automatically hot-swap into a bot seat!
+              </span>
+            </div>
+          </div>
         )}
 
         {isFull && (
@@ -280,17 +299,32 @@ const Room = () => {
                         />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="truncate font-medium">{player.displayName}</p>
                           {player.isHost && (
                             <Badge variant="secondary" className="inline-flex items-center gap-1">
                               <Crown className="h-3 w-3" /> Host
                             </Badge>
                           )}
+                          {player.isBot && (
+                            <Badge
+                              variant="outline"
+                              className="rounded-none font-mono text-[10px] uppercase inline-flex items-center gap-1 px-1.5 py-0 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                              data-testid="bot-badge"
+                            >
+                              <Bot className="h-3 w-3" aria-hidden="true" />
+                              BOT · GREMLIN
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {player.status === "connected" ? "Online" : 
-                           player.status === "disconnected" ? "Reconnecting..." : "Kicked"}
+                          {player.isBot
+                            ? "AI Opponent (hot-swaps if a friend joins)"
+                            : player.status === "connected"
+                              ? "Online"
+                              : player.status === "disconnected"
+                                ? "Reconnecting..."
+                                : "Kicked"}
                         </p>
                       </div>
                     </div>

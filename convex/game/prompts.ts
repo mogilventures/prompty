@@ -2,7 +2,15 @@ import { mutation, internalMutation } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import {
+  generateGremlinPrompt,
+  getGremlinPersona,
+} from "../lib/gremlins";
 import { gameLog } from "../lib/logger";
+import {
+  computeEarlyTransitionDelayMs,
+  getPromptPhaseDurationMs,
+} from "./phases";
 
 const log = gameLog.prompts;
 
@@ -38,7 +46,6 @@ export const submitPrompt = mutation({
     }
     const currentRoundNumber = room.currentRound;
 
-    // Use the latest round for this number so rematches in the same room stay collision-free
     const round = await ctx.db
       .query("rounds")
       .withIndex("by_room_and_number", (q) =>
@@ -60,6 +67,7 @@ export const submitPrompt = mutation({
 
     if (!player) throw new Error("Player not in room");
 
+    const now = Date.now();
     const existing = await ctx.db
       .query("prompts")
       .withIndex("by_round_and_player", (q) =>
@@ -70,7 +78,7 @@ export const submitPrompt = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         text: promptToUse,
-        submittedAt: Date.now(),
+        submittedAt: now,
       });
       log.info("prompt_updated", { promptId: existing._id, playerId: player._id });
     } else {
@@ -78,9 +86,51 @@ export const submitPrompt = mutation({
         roundId: round._id,
         playerId: player._id,
         text: promptToUse,
-        submittedAt: Date.now(),
+        submittedAt: now,
       });
       log.info("prompt_created", { promptId: newPromptId, playerId: player._id });
+    }
+
+    const roomPlayers = await ctx.db
+      .query("players")
+      .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
+      .collect();
+
+    const connectedBots = roomPlayers.filter(
+      (p) => p.status === "connected" && p.isBot === true
+    );
+    if (connectedBots.length > 0) {
+      const questionCard = await ctx.db.get(round.questionCardId);
+      const questionText = questionCard?.text ?? "AI Image Party";
+
+      for (const bot of connectedBots) {
+        const existingBotPrompt = await ctx.db
+          .query("prompts")
+          .withIndex("by_round_and_player", (q) =>
+            q.eq("roundId", round._id).eq("playerId", bot._id)
+          )
+          .unique();
+
+        if (!existingBotPrompt) {
+          const persona = getGremlinPersona(bot.botPersona);
+          const botPromptText = generateGremlinPrompt(
+            persona.id,
+            questionText,
+            `${round.roundNumber}:${bot._id}`
+          );
+          await ctx.db.insert("prompts", {
+            roundId: round._id,
+            playerId: bot._id,
+            text: botPromptText,
+            submittedAt: Date.now(),
+          });
+          log.info("bot_prompt_created", {
+            roundId: round._id,
+            botPlayerId: bot._id,
+            persona: persona.id,
+          });
+        }
+      }
     }
 
     await ctx.scheduler.runAfter(0, internal.game.checkAllPlayersSubmitted, {
@@ -106,11 +156,12 @@ export const checkAllPlayersSubmitted = internalMutation({
       return null;
     }
 
-    const connectedPlayers = await ctx.db
+    const roomPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", round.roomId))
-      .filter((q) => q.eq(q.field("status"), "connected"))
       .collect();
+
+    const connectedPlayers = roomPlayers.filter((p) => p.status === "connected");
 
     if (connectedPlayers.length === 0) {
       log.warn("no_connected_players", { roundId: args.roundId });
@@ -141,24 +192,63 @@ export const checkAllPlayersSubmitted = internalMutation({
         playerCount: connectedPlayers.length,
       });
 
+      const now = Date.now();
+      const roomForTiming = await ctx.db.get(round.roomId);
+      const promptDurationMs = getPromptPhaseDurationMs(
+        roomForTiming?.settings.timePerRound
+      );
+      const delayMs = computeEarlyTransitionDelayMs(
+        round.status,
+        round.phaseEndTime,
+        now,
+        promptDurationMs
+      );
+
       if (round.scheduledTransitionId) {
-        try {
-          await ctx.scheduler.cancel(round.scheduledTransitionId);
-          log.debug("cancelled_scheduled_transition", { roundId: args.roundId });
-        } catch (error) {
-          log.warn("could_not_cancel_transition", { roundId: args.roundId, error });
+        const existingJob = await ctx.db.system.get(round.scheduledTransitionId);
+        if (existingJob) {
+          if (existingJob.state.kind === "inProgress") {
+            return null;
+          }
+          if (
+            existingJob.state.kind === "pending" &&
+            existingJob.scheduledTime <= now + delayMs + 50
+          ) {
+            return null;
+          }
+          if (existingJob.state.kind === "pending") {
+            try {
+              await ctx.scheduler.cancel(round.scheduledTransitionId);
+              log.debug("cancelled_scheduled_transition", {
+                roundId: args.roundId,
+              });
+            } catch (error) {
+              log.warn("could_not_cancel_transition", {
+                roundId: args.roundId,
+                error,
+              });
+            }
+          }
         }
       }
 
+      const earlyTransitionJobId = await ctx.scheduler.runAfter(
+        delayMs,
+        internal.game.transitionPhase,
+        {
+          roundId: args.roundId,
+          expectedStatus: "prompt",
+        }
+      );
+
       await ctx.db.patch(args.roundId, {
-        scheduledTransitionId: undefined,
+        scheduledTransitionId: earlyTransitionJobId,
       });
 
-      await ctx.scheduler.runAfter(0, internal.game.transitionPhase, {
+      log.info("early_transition_scheduled", {
         roundId: args.roundId,
+        delayMs,
       });
-
-      log.info("early_transition_scheduled", { roundId: args.roundId });
     }
 
     return null;

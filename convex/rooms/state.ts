@@ -14,6 +14,7 @@ export const getRoomState = query({
         code: v.string(),
         name: v.string(),
         status: v.string(),
+        isSolo: v.optional(v.boolean()),
         settings: v.object({
           maxPlayers: v.float64(),
           roundsPerGame: v.float64(),
@@ -31,6 +32,8 @@ export const getRoomState = query({
         displayName: v.string(),
         status: v.string(),
         isHost: v.boolean(),
+        isBot: v.optional(v.boolean()),
+        botPersona: v.optional(v.string()),
         score: v.float64(),
       })),
       isHost: v.boolean(),
@@ -50,8 +53,12 @@ export const getRoomState = query({
       .filter((q) => q.neq(q.field("status"), "kicked"))
       .collect();
 
+    const visiblePlayers = players.filter(
+      (player) => !(player.isBot === true && player.status === "disconnected")
+    );
+
     const playersWithInfo = await Promise.all(
-      players.map(async (player) => {
+      visiblePlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
         return {
           _id: player._id,
@@ -60,6 +67,8 @@ export const getRoomState = query({
           displayName: user?.displayName ?? user?.username ?? "Guest",
           status: player.status,
           isHost: player.isHost,
+          ...(player.isBot ? { isBot: true } : {}),
+          ...(player.botPersona ? { botPersona: player.botPersona } : {}),
           score: player.score,
         };
       })
@@ -73,6 +82,7 @@ export const getRoomState = query({
         code: room.code,
         name: room.name,
         status: room.status,
+        ...(room.isSolo ? { isSolo: true } : {}),
         settings: room.settings,
         currentRound: room.currentRound,
       },
@@ -100,7 +110,7 @@ export const getPublicRooms = query({
       .withIndex("by_status", (q) => q.eq("status", "waiting"))
       .collect();
 
-    const publicRooms = rooms.filter(r => !r.settings.isPrivate);
+    const publicRooms = rooms.filter((r) => !r.settings.isPrivate && !r.isSolo);
 
     const roomsWithInfo = await Promise.all(
       publicRooms.slice(0, 20).map(async (room) => {
@@ -181,7 +191,11 @@ export const getUserRecentGames = query({
           .withIndex("by_room", (q) => q.eq("roomId", room._id))
           .collect();
 
-        const activeRoomPlayers = roomPlayers.filter((p) => p.status !== "kicked");
+        const activeRoomPlayers = roomPlayers.filter(
+          (p) =>
+            p.status !== "kicked" &&
+            !(p.isBot === true && p.status === "disconnected")
+        );
         const higherScoreCount = activeRoomPlayers.filter(
           (p) => p.score > player.score
         ).length;

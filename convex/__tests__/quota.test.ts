@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import schema from "../schema";
 import {
   DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
+  DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
   DEFAULT_DAILY_HOST_IMAGE_LIMIT,
   DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
   evaluateGenerationQuota,
@@ -18,6 +19,7 @@ const BASE_CONFIG: QuotaLimitsConfig = {
   dailyGlobalImageLimit: DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
   dailyPaidGlobalImageLimit: DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
   dailyHostImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
+  dailyGuestSoloImageLimit: DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
 };
 
 const NOW = Date.UTC(2026, 3, 20, 15, 30, 0);
@@ -39,6 +41,7 @@ describe("quota pure logic", () => {
         dailyGlobalImageLimit: 1000,
         dailyPaidGlobalImageLimit: 5000,
         dailyHostImageLimit: 40,
+        dailyGuestSoloImageLimit: 120,
       });
     });
 
@@ -48,11 +51,13 @@ describe("quota pure logic", () => {
           DAILY_GLOBAL_IMAGE_LIMIT: "500",
           DAILY_PAID_GLOBAL_IMAGE_LIMIT: "900",
           DAILY_HOST_IMAGE_LIMIT: "0",
+          DAILY_GUEST_SOLO_IMAGE_LIMIT: "40",
         }),
       ).toEqual({
         dailyGlobalImageLimit: 500,
         dailyPaidGlobalImageLimit: 900,
         dailyHostImageLimit: 0,
+        dailyGuestSoloImageLimit: 40,
       });
     });
 
@@ -253,6 +258,66 @@ describe("quota pure logic", () => {
       expect(
         findGameQuotaShortfall({ ...input, globalUsedToday: 990 }, 12),
       ).toMatchObject({ reason: "global_daily_limit", remainingImages: 10 });
+    });
+  });
+
+  describe("guest solo isolated daily quota", () => {
+    it("blocks anonymous solo with guest_solo_daily_limit without touching authenticated global pool", () => {
+      const blockedGuest = evaluateGenerationQuota({
+        globalUsedToday: 0,
+        guestSoloUsedToday: 120,
+        hostUsedToday: 0,
+        isGuestSolo: true,
+        entitlement: null,
+        config: BASE_CONFIG,
+        now: NOW,
+      });
+
+      expect(blockedGuest.allowed).toBe(false);
+      if (!blockedGuest.allowed) {
+        expect(blockedGuest.reason).toBe("guest_solo_daily_limit");
+        expect(blockedGuest.remaining).toBe(0);
+      }
+
+      const paidHostAllowed = evaluateGenerationQuota({
+        globalUsedToday: 0,
+        guestSoloUsedToday: 120,
+        hostUsedToday: 0,
+        isGuestSolo: false,
+        entitlement: {
+          plan: "host_pass",
+          creditBalance: 0,
+          expiresAt: NOW + 60_000,
+        },
+        config: BASE_CONFIG,
+        now: NOW,
+      });
+
+      expect(paidHostAllowed.allowed).toBe(true);
+      if (paidHostAllowed.allowed) {
+        expect(paidHostAllowed.globalRemaining).toBe(5000);
+      }
+    });
+
+    it("keeps anonymous solo playable when both authenticated pools are exhausted and reports its own shortfall", () => {
+      const guest = {
+        globalUsedToday: 5000,
+        guestSoloUsedToday: 112,
+        hostUsedToday: 0,
+        isGuestSolo: true,
+        entitlement: null,
+        config: BASE_CONFIG,
+        now: NOW,
+      };
+
+      expect(findGameQuotaShortfall(guest, 8)).toBeNull();
+      expect(
+        findGameQuotaShortfall({ ...guest, guestSoloUsedToday: 113 }, 8),
+      ).toMatchObject({
+        reason: "guest_solo_daily_limit",
+        requiredImages: 8,
+        remainingImages: 7,
+      });
     });
   });
 

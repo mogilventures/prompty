@@ -1,6 +1,7 @@
 import { mutation } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { SOLO_MAX_ROUNDS } from "../lib/gremlins";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
 import { assertValidRoomLimits } from "./helpers";
 
@@ -40,6 +41,9 @@ export const updateRoomSettings = mutation({
     }
 
     if (args.settings.roundsPerGame !== undefined) {
+      if (room.isSolo && user.isAnonymous === true && args.settings.roundsPerGame > SOLO_MAX_ROUNDS) {
+        throw new Error(`Anonymous solo games are capped at ${SOLO_MAX_ROUNDS} rounds`);
+      }
       newSettings.roundsPerGame = args.settings.roundsPerGame;
     }
 

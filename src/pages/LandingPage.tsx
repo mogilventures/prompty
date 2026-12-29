@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import HeroSection from "@/components/landing/HeroSection";
+import LiveSampleVotingDemo from "@/components/landing/LiveSampleVotingDemo";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import SimpleFooter from "@/components/landing/SimpleFooter";
 import Header from "@/components/layout/Header";
@@ -14,7 +15,7 @@ const LandingPage = () => {
     if (meta) {
       meta.setAttribute(
         "content",
-        "Prompty: Generate hilarious AI images to match crazy prompts with friends. Create or join a room instantly."
+        "Prompty: Generate hilarious AI images to match crazy prompts with friends or play solo against AI Gremlins instantly."
       );
     }
   }, []);
@@ -25,7 +26,7 @@ const LandingPage = () => {
     name: "Prompty",
     url: typeof window !== "undefined" ? window.location.origin : "",
     description:
-      "Generate hilarious AI images to match crazy prompts with friends.",
+      "Generate hilarious AI images to match crazy prompts with friends or play solo against AI Gremlins.",
   };
 
   return (
@@ -33,6 +34,7 @@ const LandingPage = () => {
       <Header />
       <main className="pt-16">
         <HeroSection />
+        <LiveSampleVotingDemo />
         <HowItWorksSection />
         <SimpleFooter />
         <script

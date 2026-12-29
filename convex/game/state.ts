@@ -21,6 +21,7 @@ export const getGameState = query({
       room: v.object({
         code: v.string(),
         status: v.string(),
+        isSolo: v.optional(v.boolean()),
         currentRound: v.optional(v.float64()),
         totalRounds: v.float64(),
       }),
@@ -41,6 +42,8 @@ export const getGameState = query({
           score: v.float64(),
           hasSubmitted: v.boolean(),
           hasVoted: v.boolean(),
+          isBot: v.optional(v.boolean()),
+          botPersona: v.optional(v.string()),
         })
       ),
       images: v.array(
@@ -50,6 +53,7 @@ export const getGameState = query({
           imageUrl: v.string(),
           promptText: v.string(),
           authorName: v.optional(v.string()),
+          authorIsBot: v.optional(v.boolean()),
           voteCount: v.float64(),
           isWinner: v.boolean(),
           isOwn: v.boolean(),
@@ -111,16 +115,33 @@ export const getGameState = query({
       }
     }
 
-    // Get players with submission/voting status
-    const players = await ctx.db
+    const allPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .filter((q) => q.neq(q.field("status"), "kicked"))
       .collect();
 
-    const playersWithInfo = await Promise.all(
-      players.map(async (player) => {
+    const visiblePlayers = allPlayers.filter(
+      (player) => !(player.isBot === true && player.status === "disconnected")
+    );
+
+    const playerMetaById = new Map<
+      Id<"players">,
+      { displayName: string; isBot: boolean }
+    >();
+    await Promise.all(
+      allPlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
+        playerMetaById.set(player._id, {
+          displayName: user?.displayName ?? "Unknown",
+          isBot: player.isBot === true,
+        });
+      })
+    );
+
+    const playersWithInfo = await Promise.all(
+      visiblePlayers.map(async (player) => {
+        const meta = playerMetaById.get(player._id);
 
         const hasSubmitted = round
           ? !!(await ctx.db
@@ -142,21 +163,23 @@ export const getGameState = query({
 
         return {
           _id: player._id,
-          displayName: user?.displayName ?? "Unknown",
+          displayName: meta?.displayName ?? "Unknown",
           score: player.score,
           hasSubmitted,
           hasVoted,
+          ...(player.isBot ? { isBot: true } : {}),
+          ...(player.botPersona ? { botPersona: player.botPersona } : {}),
         };
       })
     );
 
-    // Get images with vote counts for current round
     let images: Array<{
       _id: Id<"generatedImages">;
       promptId: Id<"prompts">;
       imageUrl: string;
       promptText: string;
       authorName?: string;
+      authorIsBot?: boolean;
       voteCount: number;
       isWinner: boolean;
       isOwn: boolean;
@@ -173,11 +196,6 @@ export const getGameState = query({
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
         .collect();
 
-      const playerNameById = new Map(
-        playersWithInfo.map((p) => [p._id, p.displayName] as const)
-      );
-
-      // Count votes per image
       const voteCounts = new Map<string, number>();
       for (const vote of votes) {
         voteCounts.set(vote.imageId, (voteCounts.get(vote.imageId) || 0) + 1);
@@ -192,11 +210,13 @@ export const getGameState = query({
             .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
             .collect();
 
-          // Reveal author only in results so voting stays anonymous.
+          const authorMeta = playerMetaById.get(prompt.playerId);
           const authorName =
             round.status === "results"
-              ? (playerNameById.get(prompt.playerId) ?? "Unknown")
+              ? (authorMeta?.displayName ?? "Unknown")
               : undefined;
+          const authorIsBot =
+            round.status === "results" && authorMeta?.isBot ? true : undefined;
 
           return generatedImages.map((img) => ({
             _id: img._id,
@@ -204,6 +224,7 @@ export const getGameState = query({
             imageUrl: img.imageUrl,
             promptText: prompt.text,
             ...(authorName !== undefined ? { authorName } : {}),
+            ...(authorIsBot !== undefined ? { authorIsBot } : {}),
             voteCount: voteCounts.get(img._id) || 0,
             isWinner:
               round.status === "results" &&
@@ -240,6 +261,7 @@ export const getGameState = query({
       room: {
         code: room.code,
         status: room.status,
+        ...(room.isSolo ? { isSolo: true } : {}),
         currentRound: room.currentRound,
         totalRounds: room.settings.roundsPerGame,
       },
@@ -262,11 +284,14 @@ export const getGameSummary = query({
   returns: v.union(
     v.null(),
     v.object({
+      recapId: v.optional(v.id("gameRecaps")),
       roomId: v.id("rooms"),
       roomName: v.string(),
       roomCode: v.string(),
+      isPrivate: v.boolean(),
       status: v.string(),
       isHost: v.boolean(),
+      isSolo: v.optional(v.boolean()),
       startedAt: v.optional(v.float64()),
       finishedAt: v.optional(v.float64()),
       totalRounds: v.float64(),
@@ -278,6 +303,8 @@ export const getGameSummary = query({
           displayName: v.string(),
           score: v.float64(),
           isHost: v.boolean(),
+          isBot: v.optional(v.boolean()),
+          botPersona: v.optional(v.string()),
           rank: v.float64(),
         })
       ),
@@ -291,6 +318,7 @@ export const getGameSummary = query({
               imageUrl: v.string(),
               promptText: v.string(),
               authorName: v.string(),
+              authorIsBot: v.optional(v.boolean()),
               voteCount: v.float64(),
               roundNumber: v.float64(),
             })
@@ -312,18 +340,28 @@ export const getGameSummary = query({
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .collect();
 
-    const playerNameById = new Map<Id<"players">, string>();
+    const playerMetaById = new Map<
+      Id<"players">,
+      { displayName: string; isBot: boolean }
+    >();
     const resolvedPlayers = await Promise.all(
       allPlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
         const displayName = user?.displayName ?? user?.username ?? "Unknown";
-        playerNameById.set(player._id, displayName);
+        playerMetaById.set(player._id, {
+          displayName,
+          isBot: player.isBot === true,
+        });
         return { player, displayName };
       })
     );
 
     const activePlayers = resolvedPlayers
-      .filter(({ player }) => player.status !== "kicked")
+      .filter(
+        ({ player }) =>
+          player.status !== "kicked" &&
+          !(player.isBot === true && player.status === "disconnected")
+      )
       .sort((a, b) => {
         if (b.player.score !== a.player.score) {
           return b.player.score - a.player.score;
@@ -331,13 +369,14 @@ export const getGameSummary = query({
         return a.player.joinedAt - b.player.joinedAt;
       });
 
-    // Standard competition ranking (e.g. 1, 1, 3) so tied top scorers both rank #1
     const rankedPlayers: Array<{
       _id: Id<"players">;
       userId: Id<"users">;
       displayName: string;
       score: number;
       isHost: boolean;
+      isBot?: boolean;
+      botPersona?: string;
       rank: number;
     }> = [];
 
@@ -351,6 +390,8 @@ export const getGameSummary = query({
         displayName,
         score: player.score,
         isHost: player.isHost,
+        ...(player.isBot ? { isBot: true } : {}),
+        ...(player.botPersona ? { botPersona: player.botPersona } : {}),
         rank,
       });
     }
@@ -389,6 +430,7 @@ export const getGameSummary = query({
         imageUrl: string;
         promptText: string;
         authorName: string;
+        authorIsBot?: boolean;
         voteCount: number;
         roundNumber: number;
       }>;
@@ -424,11 +466,13 @@ export const getGameSummary = query({
         imageUrl: string;
         promptText: string;
         authorName: string;
+        authorIsBot?: boolean;
         voteCount: number;
         roundNumber: number;
       }> = [];
 
       for (const { prompt, imgs } of promptImages) {
+        const meta = playerMetaById.get(prompt.playerId);
         for (const img of imgs) {
           if (img.error || !img.imageUrl) continue;
           totalImagesGenerated += 1;
@@ -436,7 +480,8 @@ export const getGameSummary = query({
             imageId: img._id,
             imageUrl: img.imageUrl,
             promptText: prompt.text,
-            authorName: playerNameById.get(prompt.playerId) ?? "Unknown",
+            authorName: meta?.displayName ?? "Unknown",
+            ...(meta?.isBot ? { authorIsBot: true } : {}),
             voteCount: voteCounts.get(img._id) ?? 0,
             roundNumber: round.roundNumber,
           });
@@ -456,12 +501,24 @@ export const getGameSummary = query({
       });
     }
 
+    const latestRecap =
+      room.status === "finished"
+        ? await ctx.db
+            .query("gameRecaps")
+            .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
+            .order("desc")
+            .first()
+        : null;
+
     return {
+      ...(latestRecap ? { recapId: latestRecap._id } : {}),
       roomId: room._id,
       roomName: room.name,
       roomCode: room.code,
+      isPrivate: room.settings.isPrivate === true,
       status: room.status,
       isHost,
+      ...(room.isSolo ? { isSolo: true } : {}),
       startedAt: room.startedAt,
       finishedAt: room.finishedAt,
       totalRounds: room.settings.roundsPerGame,

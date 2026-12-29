@@ -21,6 +21,7 @@ const Login = createLazyRoute(() => import("./pages/Login"), "login");
 const Signup = createLazyRoute(() => import("./pages/Signup"), "signup");
 const GameClient = createLazyRoute(() => import("./pages/GameClient"), "game");
 const Dashboard = createLazyRoute(() => import("./pages/Dashboard"), "dashboard");
+const RecapPage = createLazyRoute(() => import("./pages/RecapPage"), "match recap");
 const TermsOfService = createLazyRoute(() => import("./pages/TermsOfService"), "terms of service");
 
 const ImageGridDemo = import.meta.env.DEV ? createLazyRoute(() => import("./dev/ImageGridDemo"), "image grid demo") : null;
@@ -56,6 +57,7 @@ function AppRoutes() {
       />
       <Route path="/join" element={<JoinRoom />} />
       <Route path="/join/:code" element={<JoinRoom />} />
+      <Route path="/recap/:recapId" element={<RecapPage />} />
       <Route
         path="/login"
         element={isHostAuthenticated ? <PostLoginRedirect /> : <Login />}
