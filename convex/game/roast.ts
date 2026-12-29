@@ -42,7 +42,7 @@ export const getRoastContext = internalQuery({
       })
     );
 
-    return { question: card?.text ?? "", winners };
+    return { question: round.customPromptText ?? card?.text ?? "", winners };
   },
 });
 

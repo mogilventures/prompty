@@ -118,8 +118,10 @@ export const submitPrompt = mutation({
       (p) => p.status === "connected" && p.isBot === true
     );
     if (connectedBots.length > 0) {
-      const questionCard = await ctx.db.get(round.questionCardId);
-      const questionText = questionCard?.text ?? "AI Image Party";
+      const botQuestionText =
+        round.customPromptText !== undefined
+          ? ""
+          : (questionCard?.text ?? "AI Image Party");
 
       for (const bot of connectedBots) {
         const existingBotPrompt = await ctx.db
@@ -133,7 +135,7 @@ export const submitPrompt = mutation({
           const persona = getGremlinPersona(bot.botPersona);
           const botPromptText = generateGremlinPrompt(
             persona.id,
-            questionText,
+            botQuestionText,
             `${round.roundNumber}:${bot._id}`
           );
           await ctx.db.insert("prompts", {

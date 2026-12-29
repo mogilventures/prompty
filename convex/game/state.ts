@@ -126,7 +126,8 @@ export const getGameState = query({
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
           ...((roundData.status === "results" || roundData.status === "complete") &&
-          roundData.roastLines
+          roundData.roastLines &&
+          (isRoomMember || roundData.customPromptText === undefined)
             ? { roastLines: roundData.roastLines }
             : {}),
         };
