@@ -338,37 +338,35 @@ function parseProductKindValue(value: unknown): PolarProductKind | undefined {
   return undefined;
 }
 
+function matchProductKind(
+  productId: string | undefined,
+  productIdMap: PolarProductIdMap | undefined,
+): PolarProductKind | undefined {
+  if (!productId) {
+    return undefined;
+  }
+  switch (productId) {
+    case productIdMap?.hostPassProductId:
+      return "host_pass";
+    case productIdMap?.credits100ProductId:
+      return "credits_100";
+    case productIdMap?.credits500ProductId:
+      return "credits_500";
+    default:
+      return undefined;
+  }
+}
+
 function resolveProductKind(
   metadata: Record<string, unknown> | null,
   productId: string | undefined,
   productIdMap?: PolarProductIdMap,
 ): PolarProductKind | undefined {
-  if (productId && productIdMap) {
-    if (
-      productIdMap.hostPassProductId &&
-      productId === productIdMap.hostPassProductId
-    ) {
-      return "host_pass";
-    }
-    if (
-      productIdMap.credits100ProductId &&
-      productId === productIdMap.credits100ProductId
-    ) {
-      return "credits_100";
-    }
-    if (
-      productIdMap.credits500ProductId &&
-      productId === productIdMap.credits500ProductId
-    ) {
-      return "credits_500";
-    }
+  const hasConfiguredProducts = Object.values(productIdMap ?? {}).some(Boolean);
+  if (productId || hasConfiguredProducts) {
+    return matchProductKind(productId, productIdMap);
   }
-
-  const claimedKind = parseProductKindValue(metadata?.productKind);
-  if (claimedKind === "host_pass" && productId && productIdMap?.hostPassProductId) {
-    return undefined;
-  }
-  return claimedKind;
+  return parseProductKindValue(metadata?.productKind);
 }
 
 function parseTimestampMs(value: unknown): number | undefined {
@@ -601,7 +599,7 @@ export function parsePolarWebhookEvent(
         polarSubscriptionId,
         status,
         userId,
-        productKind,
+        productKind: matchProductKind(productId, productIdMap),
         productId,
         polarCustomerId,
         customerEmail,

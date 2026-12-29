@@ -305,13 +305,12 @@ async function claimPassPeriod(
 ): Promise<{
   periodId: Id<"hostPassPeriods">;
   claim: "new" | "already_credited" | "covered_by_other_order";
+  isRenewal: boolean;
 }> {
   const { polarSubscriptionId, orderId, periodEnd, now } = params;
-  const period = findPassPeriod(
-    await listPassPeriods(ctx, polarSubscriptionId),
-    orderId,
-    periodEnd,
-  );
+  const periods = await listPassPeriods(ctx, polarSubscriptionId);
+  const isRenewal = periods.length > 0;
+  const period = findPassPeriod(periods, orderId, periodEnd);
   if (!period) {
     const periodId = await ctx.db.insert("hostPassPeriods", {
       polarSubscriptionId,
@@ -319,16 +318,20 @@ async function claimPassPeriod(
       periodEnd,
       createdAt: now,
     });
-    return { periodId, claim: "new" };
+    return { periodId, claim: "new", isRenewal };
   }
   if (period.orderId !== undefined && period.orderId !== orderId) {
-    return { periodId: period._id, claim: "covered_by_other_order" };
+    return {
+      periodId: period._id,
+      claim: "covered_by_other_order",
+      isRenewal,
+    };
   }
   await ctx.db.patch(period._id, {
     orderId,
     periodEnd: period.periodEnd ?? periodEnd,
   });
-  return { periodId: period._id, claim: "already_credited" };
+  return { periodId: period._id, claim: "already_credited", isRenewal };
 }
 
 async function voidReservedPassCredits(
@@ -338,6 +341,46 @@ async function voidReservedPassCredits(
   for (const entry of await listReservedCredits(ctx, userId, "host_pass")) {
     await ctx.db.patch(entry._id, { creditSource: undefined });
   }
+}
+
+async function isPassOrderSuperseded(
+  ctx: MutationCtx,
+  existing: Doc<"hostEntitlements"> | null,
+  event: OrderPaidEvent,
+  isRenewal: boolean,
+  now: number,
+): Promise<boolean> {
+  const { periodEnd } = event;
+  if (periodEnd !== undefined && periodEnd <= now) {
+    return true;
+  }
+  if (!existing) {
+    return false;
+  }
+
+  if (periodEnd !== undefined) {
+    const heldPeriod = existing.passPeriodId
+      ? await ctx.db.get(existing.passPeriodId)
+      : null;
+    if (heldPeriod?.periodEnd !== undefined && periodEnd < heldPeriod.periodEnd) {
+      return true;
+    }
+    const expiryIsFromSubscription = !existing.oneTimePasses?.length;
+    if (
+      expiryIsFromSubscription &&
+      existing.expiresAt !== undefined &&
+      periodEnd < existing.expiresAt
+    ) {
+      return true;
+    }
+  }
+
+  return (
+    isRenewal &&
+    isHostPassActive(existing, now) &&
+    existing.polarSubscriptionId !== undefined &&
+    existing.polarSubscriptionId !== event.polarSubscriptionId
+  );
 }
 
 async function grantOrderCredits(
@@ -372,7 +415,7 @@ async function grantOrderCredits(
   }
 
   if (event.polarSubscriptionId) {
-    const { periodId, claim } = await claimPassPeriod(ctx, {
+    const { periodId, claim, isRenewal } = await claimPassPeriod(ctx, {
       polarSubscriptionId: event.polarSubscriptionId,
       orderId: event.orderId,
       periodEnd: event.periodEnd,
@@ -382,6 +425,13 @@ async function grantOrderCredits(
       return 0;
     }
     if (claim === "new" && !isFullyRefunded) {
+      if (await isPassOrderSuperseded(ctx, existing, event, isRenewal, now)) {
+        log.warn("superseded_pass_order_not_credited", {
+          orderId: event.orderId,
+          polarSubscriptionId: event.polarSubscriptionId,
+        });
+        return 0;
+      }
       await voidReservedPassCredits(ctx, target.userId);
       await upsertEntitlement(ctx, existing, {
         ...base,

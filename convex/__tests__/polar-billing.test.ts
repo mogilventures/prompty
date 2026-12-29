@@ -370,10 +370,12 @@ describe("Polar webhook payload parsing", () => {
           id: "sub_pass_1",
           status: "active",
           customer_id: "cus_pass_1",
+          product_id: "prod_pass",
           current_period_end: endIso,
           metadata: { userId: "user_pass", productKind: "host_pass" },
         },
       }),
+      { hostPassProductId: "prod_pass" },
     );
 
     expect(parsed).toEqual({
@@ -385,7 +387,7 @@ describe("Polar webhook payload parsing", () => {
         status: "active",
         userId: "user_pass",
         productKind: "host_pass",
-        productId: undefined,
+        productId: "prod_pass",
         polarCustomerId: "cus_pass_1",
         expiresAt: Date.parse(endIso),
       },
@@ -1031,6 +1033,7 @@ describe("Polar order lifecycle", () => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const PERIOD_1 = NOW_MS + 30 * DAY_MS;
   const PERIOD_2 = NOW_MS + 60 * DAY_MS;
+  const PERIOD_3 = NOW_MS + 90 * DAY_MS;
 
   async function setup() {
     const t = convexTest(schema);
@@ -1417,6 +1420,131 @@ describe("Polar order lifecycle", () => {
       expect((await entitlement())?.passCreditBalance).toBe(700);
     });
 
+    it.each([
+      ["while its period is still open", NOW_MS + 3],
+      ["after its period has ended", PERIOD_2 + DAY_MS],
+    ])(
+      "ignores an older renewal delivered after a newer one %s",
+      async (_label, deliveredAt) => {
+        const { t, userId, apply, entitlement, spend, reserve } = await setup();
+        await apply(paid("ord_p1", "host_pass", userId, "sub_1", PERIOD_1));
+        await apply(active(userId));
+        await apply(
+          paid("ord_p3", "host_pass", userId, "sub_1", PERIOD_3),
+          NOW_MS + 1,
+        );
+        await apply(active(userId, { expiresAt: PERIOD_3 }), NOW_MS + 2);
+        const failAll = await reserve(3);
+        await spend({ passCreditBalance: 400 });
+        const before = await entitlement();
+
+        const late = paid("ord_p2", "host_pass", userId, "sub_1", PERIOD_2);
+        expect((await apply(late, deliveredAt)).status).toBe("processed");
+        expect((await apply(late, deliveredAt)).status).toBe("ignored");
+        expect(await entitlement()).toEqual(before);
+        const heldPeriod = await t.run(async (ctx) =>
+          before?.passPeriodId ? ctx.db.get(before.passPeriodId) : null,
+        );
+        expect(heldPeriod).toMatchObject({
+          orderId: "ord_p3",
+          periodEnd: PERIOD_3,
+        });
+        expect(
+          await t.run((ctx) => ctx.db.query("hostPassPeriods").collect()),
+        ).toHaveLength(3);
+
+        await failAll();
+        expect((await entitlement())?.passCreditBalance).toBe(403);
+
+        await apply(refunded("ord_p2", 1), deliveredAt + 1);
+        expect((await entitlement())?.passCreditBalance).toBe(403);
+        await apply(refunded("ord_p3", 1), deliveredAt + 2);
+        expect((await entitlement())?.passCreditBalance).toBe(0);
+      },
+    );
+
+    it("ignores an older renewal when only the newer order has arrived", async () => {
+      const { userId, apply, entitlement, spend } = await setup();
+      await apply(active(userId));
+      await apply(paid("ord_p3", "host_pass", userId, "sub_1", PERIOD_3));
+      await spend({ passCreditBalance: 400 });
+      const before = await entitlement();
+
+      await apply(paid("ord_p2", "host_pass", userId, "sub_1", PERIOD_2));
+      expect(await entitlement()).toEqual(before);
+    });
+
+    it.each([
+      ["ending before the new one", PERIOD_2],
+      ["ending after the new one", PERIOD_3 + DAY_MS],
+      ["without period data", undefined],
+    ])(
+      "ignores a cancelled subscription's late renewal %s",
+      async (_label, periodEnd) => {
+        const { t, userId, apply, entitlement } = await setup();
+        await apply(paid("ord_sub1_p1", "host_pass", userId, "sub_1", PERIOD_1));
+        await apply(active(userId));
+        await apply(
+          active(userId, { polarSubscriptionId: "sub_2", expiresAt: PERIOD_3 }),
+          NOW_MS + 1,
+        );
+        await t.run(async (ctx) => {
+          const row = await ctx.db.query("hostEntitlements").unique();
+          if (!row) throw new Error("missing entitlement");
+          await ctx.db.patch(row._id, {
+            passCreditBalance: 200,
+            oneTimePasses: [
+              {
+                orderId: "ord_extra",
+                credits: 50,
+                startsAt: NOW_MS,
+                expiresAt: PERIOD_3,
+              },
+            ],
+          });
+        });
+        const before = await entitlement();
+        expect(before?.passPeriodId).toBeDefined();
+
+        await apply(
+          paid("ord_sub1_p2", "host_pass", userId, "sub_1", periodEnd),
+          NOW_MS + 2,
+        );
+        expect(await entitlement()).toEqual(before);
+      },
+    );
+
+    it("credits a new subscription whose first order arrives before its activation", async () => {
+      const { userId, apply, entitlement, spend } = await setup();
+      await apply(active(userId));
+      await spend({ passCreditBalance: 20 });
+
+      await apply(
+        paid("ord_sub2_p1", "host_pass", userId, "sub_2", PERIOD_2),
+        NOW_MS + 1,
+      );
+      await apply(
+        active(userId, { polarSubscriptionId: "sub_2", expiresAt: PERIOD_2 }),
+        NOW_MS + 2,
+      );
+      expect(await entitlement()).toMatchObject({
+        polarSubscriptionId: "sub_2",
+        passCreditBalance: 700,
+      });
+    });
+
+    it("credits a renewal that ends before stacked one-time passes do", async () => {
+      const { userId, apply, entitlement, spend } = await setup();
+      await apply(active(userId));
+      await apply(paid("ord_a", "host_pass", userId));
+      await apply(paid("ord_b", "host_pass", userId));
+      expect((await entitlement())?.expiresAt).toBe(PERIOD_3);
+      await spend({ passCreditBalance: 10 });
+
+      await apply(paid("ord_p2", "host_pass", userId, "sub_1", PERIOD_2));
+      expect((await entitlement())?.passCreditBalance).toBe(700);
+    });
+
     const refundWithPeriod = (userId: string) =>
       refunded("ord_p1", 1, {
         userId,
@@ -1483,6 +1611,86 @@ describe("Polar order lifecycle", () => {
         expect(
           await t.run((ctx) => ctx.db.query("polarWebhookEvents").collect()),
         ).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      ["subscription.active", "product_id", undefined, "prod_pass"],
+      ["subscription.updated", "product_id", undefined, "prod_pass"],
+      ["subscription.active", "POLAR_PRODUCT_HOST_PASS_ID", "prod_pass", undefined],
+      ["subscription.updated", "POLAR_PRODUCT_HOST_PASS_ID", "prod_pass", undefined],
+    ])(
+      "sends %s to reconciliation when %s is missing",
+      async (type, _missing, productId, configuredId) => {
+        process.env.POLAR_WEBHOOK_SECRET = TEST_SECRET_WHSEC;
+        if (configuredId) process.env.POLAR_PRODUCT_HOST_PASS_ID = configuredId;
+        const { t, userId, entitlement } = await setup();
+        const rawBody = JSON.stringify({
+          type,
+          data: {
+            id: "sub_1",
+            status: "active",
+            product_id: productId,
+            metadata: { userId, productKind: "host_pass" },
+          },
+        });
+        const webhookId = "wh_unproven_product";
+        const webhookTimestamp = String(Math.floor(Date.now() / 1000));
+        const response = await t.fetch("/webhooks/polar", {
+          method: "POST",
+          headers: {
+            "webhook-id": webhookId,
+            "webhook-timestamp": webhookTimestamp,
+            "webhook-signature": await signStandardWebhook({
+              secret: TEST_SECRET_WHSEC,
+              webhookId,
+              webhookTimestamp,
+              rawBody,
+            }),
+          },
+          body: rawBody,
+        });
+
+        expect(response.status).toBe(202);
+        expect(await response.json()).toMatchObject({ status: "unfulfilled" });
+        expect(await entitlement()).toBeNull();
+        expect(
+          await t.run((ctx) => ctx.db.query("hostPassPeriods").collect()),
+        ).toHaveLength(0);
+      },
+    );
+
+    it.each(["host_pass", "credits_100", "credits_500"])(
+      "does not trust %s metadata on an order it cannot match by product id",
+      (productKind) => {
+        const kindFor = (
+          productId: string | undefined,
+          productIdMap: Parameters<typeof parsePolarWebhookEvent>[1],
+        ) => {
+          const parsed = parsePolarWebhookEvent(
+            JSON.stringify({
+              type: "order.paid",
+              data: {
+                id: "ord_1",
+                product_id: productId,
+                metadata: { productKind },
+              },
+            }),
+            productIdMap,
+          );
+          if (!parsed.ok || parsed.event.kind !== "order.paid") {
+            throw new Error("expected a paid order");
+          }
+          return parsed.event.productKind;
+        };
+
+        expect(
+          kindFor("prod_other", { hostPassProductId: "prod_pass" }),
+        ).toBeUndefined();
+        expect(kindFor("prod_other", {})).toBeUndefined();
+        expect(
+          kindFor(undefined, { credits100ProductId: "prod_100" }),
+        ).toBeUndefined();
       },
     );
 
