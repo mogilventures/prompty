@@ -50,8 +50,10 @@ export default defineSchema({
       allowLateJoin: v.boolean(),
       categories: v.optional(v.array(v.string())),
       enableVoiceHost: v.optional(v.boolean()),
+      workSafeStrict: v.optional(v.boolean()),
     }),
     displayToken: v.optional(v.string()),
+    customDeckId: v.optional(v.id("customDecks")),
     currentRound: v.optional(v.float64()),
     currentGameId: v.optional(v.string()),
     isSolo: v.optional(v.boolean()),
@@ -61,7 +63,8 @@ export default defineSchema({
   })
     .index("by_code", ["code"])
     .index("by_status", ["status"])
-    .index("by_host", ["hostId"]),
+    .index("by_host", ["hostId"])
+    .index("by_custom_deck", ["customDeckId"]),
   
   players: defineTable({
     roomId: v.id("rooms"),
@@ -97,6 +100,7 @@ export default defineSchema({
     gameId: v.optional(v.string()),
     roundNumber: v.float64(),
     questionCardId: v.id("questionCards"),
+    customPromptText: v.optional(v.string()),
     status: v.union(
       v.literal("prompt"),      // Players submitting prompts
       v.literal("generating"),  // AI generating images
@@ -375,4 +379,36 @@ export default defineSchema({
     status: v.union(v.literal("processed"), v.literal("ignored")),
     processedAt: v.float64(),
   }).index("by_webhook_id", ["webhookId"]),
+
+  customDecks: defineTable({
+    ownerUserId: v.id("users"),
+    roomId: v.optional(v.id("rooms")),
+    title: v.string(),
+    occasion: v.union(
+      v.literal("bachelorette"),
+      v.literal("wedding"),
+      v.literal("birthday"),
+      v.literal("corporate"),
+      v.literal("custom")
+    ),
+    honoreeName: v.optional(v.string()),
+    prompts: v.array(v.string()),
+    createdAt: v.float64(),
+  }).index("by_owner", ["ownerUserId"]),
+
+  eventInquiries: defineTable({
+    kind: v.union(
+      v.literal("guest_of_honor"),
+      v.literal("corporate_event"),
+      v.literal("team_subscription"),
+      v.literal("venue_partner")
+    ),
+    name: v.string(),
+    email: v.string(),
+    companyOrOccasion: v.string(),
+    eventDate: v.optional(v.string()),
+    groupSize: v.float64(),
+    notes: v.optional(v.string()),
+    createdAt: v.float64(),
+  }).index("by_email_and_created_at", ["email", "createdAt"]),
 });

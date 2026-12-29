@@ -442,6 +442,13 @@ describe("solo rooms on the big screen", () => {
       autoStart: false,
     });
     await asUser(t, joinerId).mutation(api.rooms.join.joinRoom, { code });
+    await asUser(t, hostId).mutation(api.rooms.customDecks.createCustomDeck, {
+      roomId,
+      title: "Host deck",
+      occasion: "custom",
+      prompts: ["Maya's midnight taco parade"],
+    });
+    expect((await t.run((ctx) => ctx.db.get(roomId)))!.customDeckId).toBeDefined();
     const oldToken = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken;
 
     await asUser(t, hostId).mutation(api.rooms.players.leaveRoom, { roomId });
@@ -450,6 +457,78 @@ describe("solo rooms on the big screen", () => {
     expect(room.hostId).toBe(joinerId);
     expect(room.displayToken).toMatch(/^[0-9a-f]{48}$/);
     expect(room.displayToken).not.toBe(oldToken);
+    expect(room.customDeckId).toBeUndefined();
+  });
+});
+
+describe("private custom prompts", () => {
+  const secret = "Maya's midnight taco parade";
+
+  it("reach the TV, the roast and members but never outsiders or the public recap", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    llm.create.mockResolvedValue({
+      choices: [{ message: { content: JSON.stringify({ intro: secret, winner: "{winner} won." }) } }],
+    });
+    const t = convexTest(schema);
+    const { roomId, roomCode, roundId, playerIds, userIds, imageIds } = await seedGame(t, "results");
+    await t.run((ctx) => ctx.db.patch(roundId, { customPromptText: secret }));
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await roastAndRead(t, roundId);
+    expect(JSON.stringify(llm.create.mock.calls)).toContain(secret);
+
+    const readDisplay = (token: string) =>
+      t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token });
+    expect((await readDisplay("secret-token"))?.round?.question).toBe(secret);
+    expect(await readDisplay("wrong-token")).toBeNull();
+
+    const member = await asUser(t, userIds[1]).query(api.game.getGameState, { roomId });
+    expect(member?.round?.question).toBe(secret);
+    expect(member?.round?.roastLines).toHaveLength(2);
+
+    const outsider = await t.query(api.game.getGameState, { roomId });
+    expect(outsider?.round?.question).toBe("[Private Custom Prompt]");
+    expect(outsider?.round?.roastLines).toBeUndefined();
+
+    await t.run((ctx) => ctx.db.patch(roundId, { status: "complete", startedAt: Date.now() }));
+    await t.mutation(internal.game.endGame, { roomId });
+
+    const recap = await t.query(api.game.getPublicGameRecap, { roomId });
+    expect(recap?.roundHighlights[0].question).toBe("[Private Custom Prompt]");
+    expect(recap?.roundHighlights[0].winners).toHaveLength(1);
+    expect(recap?.sampleQuestion).toBeUndefined();
+    expect(JSON.stringify(recap)).not.toContain(secret);
+    const stored = await t.run((ctx) => ctx.db.query("gameRecaps").collect());
+    expect(stored).toHaveLength(1);
+    expect(JSON.stringify(stored)).not.toContain(secret);
+  });
+
+  it("are not quoted in the gremlins' publicly visible answers", async () => {
+    const t = convexTest(schema);
+    const { roomId, roundId, playerIds, userIds } = await seedGame(t, "prompt");
+    await t.run(async (ctx) => {
+      await ctx.db.patch(roundId, { customPromptText: secret });
+      await ctx.db.patch(playerIds[2], { isBot: true, botPersona: "literal-larry" });
+      const seeded = await ctx.db
+        .query("prompts")
+        .withIndex("by_round_and_player", (q) =>
+          q.eq("roundId", roundId).eq("playerId", playerIds[2])
+        )
+        .unique();
+      await ctx.db.delete(seeded!._id);
+    });
+
+    await asUser(t, userIds[0]).mutation(api.game.submitPrompt, { roomId, prompt: "a sleepy cat" });
+
+    const botPrompt = await t.run((ctx) =>
+      ctx.db
+        .query("prompts")
+        .withIndex("by_round_and_player", (q) =>
+          q.eq("roundId", roundId).eq("playerId", playerIds[2])
+        )
+        .unique()
+    );
+    expect(botPrompt?.text).toContain("this exact prompt");
+    expect(botPrompt?.text.toLowerCase()).not.toContain(secret.toLowerCase());
   });
 });
 

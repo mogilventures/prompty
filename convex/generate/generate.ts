@@ -1,7 +1,7 @@
 "use node";
 
 import { internalAction, type ActionCtx } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { generateWithGoogle } from "./google";
@@ -23,6 +23,10 @@ import {
   type ProviderGenerationOutput,
 } from "./providers";
 import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
+import {
+  assertModeratedPromptPair,
+  moderatePromptText,
+} from "../lib/moderation";
 
 export const MAX_CONCURRENT_GENERATIONS = 6;
 
@@ -151,12 +155,34 @@ export const generateDecoratedImages = internalAction({
         `[generateDecoratedImages] Round ${roundId}: ${prompts.length} prompts, chain=[${providerChain.join(", ")}], cache=${cacheEnabled}`,
       );
 
-      const promptsToProcess = prompts.map(
-        (p: { _id: Id<"prompts">; text: string }) => ({
-          id: p._id,
-          text: sanitizePrompt(p.text),
-        }),
-      );
+      const promptsToProcess: Array<{ id: Id<"prompts">; text: string }> = [];
+      for (const rawPrompt of prompts as Array<{ _id: Id<"prompts">; text: string }>) {
+        const sanitized = sanitizePrompt(rawPrompt.text);
+        try {
+          assertModeratedPromptPair(round.questionText, sanitized, {
+            workSafeStrict: round.workSafeStrict,
+          });
+        } catch (moderationError) {
+          const message =
+            moderationError instanceof ConvexError &&
+            typeof moderationError.data === "string"
+              ? moderationError.data
+              : moderationError instanceof Error
+                ? moderationError.message
+                : "Prompt blocked by moderation";
+          await ctx.runMutation(internal.game.storeImageError, {
+            promptId: rawPrompt._id,
+            error: message,
+          });
+          handledPromptIds.add(rawPrompt._id);
+          failed++;
+          continue;
+        }
+        promptsToProcess.push({
+          id: rawPrompt._id,
+          text: sanitized,
+        });
+      }
 
       const cacheMissPrompts: Array<{ id: Id<"prompts">; text: string }> = [];
 
@@ -487,12 +513,20 @@ export const testGeneration = internalAction({
     ),
   }),
   handler: async (ctx, { prompt, model }) => {
+    const sanitized = sanitizePrompt(prompt);
+    const moderation = moderatePromptText(sanitized);
+    if (moderation.allowed === false) {
+      return {
+        success: false,
+        error: moderation.userMessage,
+      };
+    }
+
     const preferredModel = normalizeImageModel(model);
     const chain = resolveAvailableProviderChain({
       preferredModel,
       env: readProviderEnv(),
     });
-    const sanitized = sanitizePrompt(prompt);
     const questionText = "Create a test image for:";
 
     const result = await executeWithProviderFallback(chain, (candidateModel) =>

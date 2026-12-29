@@ -9,5 +9,13 @@ export {
 export { leaveRoom, kickPlayer } from "./players";
 export { updateRoomSettings } from "./settings";
 export { ensureDisplayToken, getDisplayRoomState } from "./display";
+export {
+  createCustomDeck,
+  updateCustomDeck,
+  deleteCustomDeck,
+  attachCustomDeckToRoom,
+  listMyCustomDecks,
+  getRoomCustomDeck,
+} from "./customDecks";
 
 export { generateRoomCode } from "./helpers";

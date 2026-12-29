@@ -179,7 +179,7 @@ export const getDisplayRoomState = query({
           roundDoc.status,
           getPromptPhaseDurationMs(room.settings.timePerRound)
         ),
-        question: card?.text ?? "Unknown question",
+        question: roundDoc.customPromptText ?? card?.text ?? "Unknown question",
         submittedCount: prompts.length,
         generationExpectedCount: roundDoc.generationExpectedCount ?? 0,
         generationCompletedCount: roundDoc.generationCompletedCount ?? 0,

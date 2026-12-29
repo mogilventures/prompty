@@ -1,7 +1,6 @@
 import { mutation, internalMutation } from "../_generated/server";
 import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
-import { filterCardsByCategories } from "../lib/promptPacks";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { gameLog } from "../lib/logger";
 import { recordEvent } from "../lib/events";
@@ -20,6 +19,7 @@ import {
 } from "../lib/quotaUsage";
 import { getPromptPhaseDurationMs } from "./phases";
 import { buildPublicRecapSnapshot } from "./scoring";
+import { selectQuestionCardForRound } from "./rounds";
 
 const log = gameLog.lifecycle;
 
@@ -183,23 +183,16 @@ export const initializeGame = internalMutation({
     const room = await ctx.db.get(args.roomId);
     if (!room) throw new Error("Room not found");
 
-    await ctx.runMutation(internal.game.ensureQuestionCards, {});
-
-    const allActiveCards = await ctx.db
-      .query("questionCards")
-      .withIndex("by_active", (q) => q.eq("isActive", true))
+    const previousRounds = await ctx.db
+      .query("rounds")
+      .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .collect();
 
-    if (allActiveCards.length === 0) {
-      throw new Error("Failed to seed question cards");
-    }
-
-    const eligibleCards = filterCardsByCategories(
-      allActiveCards,
-      room.settings.categories
+    const selectedCard = await selectQuestionCardForRound(
+      ctx,
+      room,
+      previousRounds
     );
-    const randomCard =
-      eligibleCards[Math.floor(Math.random() * eligibleCards.length)];
     const now = Date.now();
     const promptDurationMs = getPromptPhaseDurationMs(room.settings.timePerRound);
     const phaseEndTime = now + promptDurationMs;
@@ -208,7 +201,10 @@ export const initializeGame = internalMutation({
       roomId: args.roomId,
       gameId: room.currentGameId,
       roundNumber: 1,
-      questionCardId: randomCard._id,
+      questionCardId: selectedCard.questionCardId,
+      ...(selectedCard.customPromptText !== undefined
+        ? { customPromptText: selectedCard.customPromptText }
+        : {}),
       status: "prompt",
       startedAt: now,
       phaseEndTime,

@@ -9,6 +9,7 @@ import { GAME_CONFIG } from "../lib/constants";
 import type { Doc, Id } from "../_generated/dataModel";
 import { gameLog } from "../lib/logger";
 import { countVotesPerImage, findWinningImages } from "../lib/gameLogic";
+import { PRIVATE_CUSTOM_PROMPT_PLACEHOLDER } from "./state";
 
 const log = gameLog.scoring;
 
@@ -204,12 +205,17 @@ export async function buildPublicRecapSnapshot(
 
     roundHighlights.push({
       roundNumber: round.roundNumber,
-      question: card?.text ?? "Round Prompt",
+      question:
+        round.customPromptText !== undefined
+          ? PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+          : (card?.text ?? "Round Prompt"),
       winners,
     });
   }
 
-  const sampleQuestion = roundHighlights[0]?.question;
+  const sampleQuestion = roundHighlights.find(
+    ({ question }) => question !== PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
+  )?.question;
   const topPlayer = podium[0];
   const winner =
     topPlayer && topPlayer.score > 0

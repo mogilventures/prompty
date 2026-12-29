@@ -21,6 +21,7 @@ import {
   getHostEntitlement,
   isGuestSoloHost,
 } from "../lib/quotaUsage";
+import { isRoomWorkSafe } from "../lib/moderation";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.generation;
@@ -318,9 +319,6 @@ export const verifyAndTriggerGeneration = internalMutation({
   },
 });
 
-/**
- * Get round data including question card and host ownership for quota enforcement
- */
 export const getRoundData = internalQuery({
   args: {
     roundId: v.id("rounds"),
@@ -333,6 +331,7 @@ export const getRoundData = internalQuery({
       hostUserId: v.id("users"),
       questionCardId: v.id("questionCards"),
       questionText: v.string(),
+      workSafeStrict: v.boolean(),
     })
   ),
   handler: async (ctx, args) => {
@@ -343,14 +342,16 @@ export const getRoundData = internalQuery({
     if (!room) return null;
 
     const questionCard = await ctx.db.get(round.questionCardId);
-    if (!questionCard) return null;
+    const questionText = round.customPromptText ?? questionCard?.text;
+    if (!questionText) return null;
 
     return {
       _id: round._id,
       roomId: round.roomId,
       hostUserId: room.hostId,
       questionCardId: round.questionCardId,
-      questionText: questionCard.text,
+      questionText,
+      workSafeStrict: isRoomWorkSafe(room.settings),
     };
   },
 });
