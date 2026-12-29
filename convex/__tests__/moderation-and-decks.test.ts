@@ -213,6 +213,11 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "sexy teenaged model",
         "sexy 14 y.o.",
         "sexy model age 15",
+        "sexy 12 yr",
+        "sexy 12yr",
+        "sexy 12yrs",
+        "$exy 12yrs",
+        "sexy aged 12",
       ];
       for (const prompt of minorSexualizedPrompts) {
         const res = moderatePromptText(prompt);

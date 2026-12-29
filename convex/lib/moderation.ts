@@ -191,7 +191,7 @@ function collapseSpacedTokens(base: string): string {
 }
 
 const MINOR_INDICATOR_REGEX =
-  /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|pre\s*teens?|tweens?|middle\s*schoolers?|high\s*schoolers?|schoolgirls?|schoolboys?|teens?|teenaged?|teenagers?|girls?|boys?|age\s+(?:1[0-7]|[1-9])|(?:1[0-7]|[1-9])\s*(?:y\.?o\.?s?|y\/os?|yrs?\s*olds?|years?\s*olds?)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\s*(?:years?|yrs?)\s*olds?)\b/;
+  /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|pre\s*teens?|tweens?|middle\s*schoolers?|high\s*schoolers?|schoolgirls?|schoolboys?|teens?|teenaged?|teenagers?|girls?|boys?|age[ds]?\s+(?:1[0-7]|[1-9])|(?:1[0-7]|[1-9])\s*(?:y\.?o\.?s?|y\/os?|yrs?\s*olds?|years?\s*olds?)|(?<!\b(?:married|together|for)\s+)(?:1[0-7]|[1-9])\s*yrs?|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\s*(?:years?|yrs?)\s*olds?)\b/;
 
 const SEXUAL_INDICATOR_REGEX =
   /\b(?:nude|nudes|nudity|naked(?!\s+(?:mole\s+rats?|eye|(?:wedding\s+|birthday\s+)?cakes?)\b)|nsfw|porn\w*|p\*+rn\w*|sex\w*|erotic\w*|hentai|lingerie|fetish|explicit|horny|stripper\w*|striptease\w*|stripping\s+(?:naked|off|clothes|down)|strip\s+(?:club|poker|dance|dancing|tease)|seductiv\w*|topless|bottomless|undress\w*|genital\w*|orgasm\w*|blowjobs?|handjobs?)\b/;
