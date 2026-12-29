@@ -60,6 +60,7 @@ export type ParsedPolarWebhookEvent =
       readonly productId?: string;
       readonly polarCustomerId?: string;
       readonly polarSubscriptionId?: string;
+      readonly periodEnd?: number;
       readonly customerEmail?: string;
       readonly amountCents?: number;
     }
@@ -67,6 +68,13 @@ export type ParsedPolarWebhookEvent =
       readonly kind: "order.refunded";
       readonly eventType: "order.refunded";
       readonly orderId: string;
+      readonly userId?: string;
+      readonly productKind?: PolarProductKind;
+      readonly productId?: string;
+      readonly polarCustomerId?: string;
+      readonly polarSubscriptionId?: string;
+      readonly periodEnd?: number;
+      readonly customerEmail?: string;
       readonly refundedFraction?: number;
     }
   | {
@@ -356,7 +364,11 @@ function resolveProductKind(
     }
   }
 
-  return parseProductKindValue(metadata?.productKind);
+  const claimedKind = parseProductKindValue(metadata?.productKind);
+  if (claimedKind === "host_pass" && productId && productIdMap?.hostPassProductId) {
+    return undefined;
+  }
+  return claimedKind;
 }
 
 function parseTimestampMs(value: unknown): number | undefined {
@@ -421,6 +433,14 @@ function extractCustomerEmail(
 ): string | undefined {
   return isPlainObject(data.customer)
     ? readOptionalNonEmptyString(data.customer, "email")
+    : undefined;
+}
+
+function extractSubscriptionPeriodEnd(
+  data: Record<string, unknown>,
+): number | undefined {
+  return isPlainObject(data.subscription)
+    ? parseTimestampMs(data.subscription.current_period_end)
     : undefined;
 }
 
@@ -521,6 +541,7 @@ export function parsePolarWebhookEvent(
           productId,
           polarCustomerId,
           polarSubscriptionId,
+          periodEnd: extractSubscriptionPeriodEnd(data),
           customerEmail,
           amountCents: readAmountCents(data, "net_amount"),
         },
@@ -542,6 +563,16 @@ export function parsePolarWebhookEvent(
           kind: "order.refunded",
           eventType: "order.refunded",
           orderId,
+          userId,
+          productKind,
+          productId,
+          polarCustomerId,
+          polarSubscriptionId: readOptionalNonEmptyString(
+            data,
+            "subscription_id",
+          ),
+          periodEnd: extractSubscriptionPeriodEnd(data),
+          customerEmail,
           refundedFraction: resolveRefundedFraction(data),
         },
       };

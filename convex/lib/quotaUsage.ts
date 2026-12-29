@@ -1,5 +1,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import type { CreditSource } from "./quota";
+
+const RESERVATION_MAX_AGE_MS = 60 * 60 * 1000;
 
 function countConsumedImages(entries: Doc<"generationLedger">[]): number {
   return entries.filter(
@@ -45,4 +48,21 @@ export async function getHostEntitlement(
     .query("hostEntitlements")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .unique();
+}
+
+export async function listReservedCredits(
+  ctx: QueryCtx,
+  hostUserId: Id<"users">,
+  source: CreditSource,
+): Promise<Doc<"generationLedger">[]> {
+  const entries = await ctx.db
+    .query("generationLedger")
+    .withIndex("by_host_and_status", (q) =>
+      q
+        .eq("hostUserId", hostUserId)
+        .eq("status", "reserved")
+        .gt("_creationTime", Date.now() - RESERVATION_MAX_AGE_MS),
+    )
+    .collect();
+  return entries.filter((entry) => entry.creditSource === source);
 }

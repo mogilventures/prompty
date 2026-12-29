@@ -101,12 +101,15 @@ const Dashboard = () => {
     []
   );
 
+  const isCreatingRoom = useRef(false);
   const handleCreateRoomClick = useCallback(async () => {
+    if (isCreatingRoom.current) return;
+    isCreatingRoom.current = true;
     const result = await handleCreateRoom();
+    if (result.success) return;
 
-    if (!result.success && result.error) {
-      toast.error(result.error);
-    }
+    isCreatingRoom.current = false;
+    toast.error(result.error);
   }, [handleCreateRoom]);
 
   useCheckoutSuccessToast();

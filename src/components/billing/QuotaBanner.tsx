@@ -58,6 +58,8 @@ export function QuotaBanner({
   const creditBalance =
     entitlement.creditBalance + entitlement.passCreditBalance;
 
+  const freeImagesUsed = Math.min(dailyImagesUsed, dailyImageLimit);
+
   const usageRatio =
     dailyImageLimit > 0
       ? Math.min(1, Math.max(0, dailyImagesUsed / dailyImageLimit))
@@ -126,7 +128,7 @@ export function QuotaBanner({
           </span>
 
           <p className="font-mono text-base font-semibold leading-none tabular-nums text-foreground">
-            {dailyImagesUsed} / {dailyImageLimit} free images today
+            {freeImagesUsed} / {dailyImageLimit} free images today
           </p>
         </div>
 
@@ -175,7 +177,7 @@ export function QuotaBanner({
         aria-label="Daily host image allowance used"
         aria-valuemin={0}
         aria-valuemax={dailyImageLimit}
-        aria-valuenow={Math.min(dailyImagesUsed, dailyImageLimit)}
+        aria-valuenow={freeImagesUsed}
         className="mt-3 h-2.5 w-full overflow-hidden rounded-none border-2 border-border bg-muted"
       >
         <div

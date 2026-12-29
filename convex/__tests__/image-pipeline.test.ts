@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import {
   computeImageCacheKey,
@@ -21,6 +21,7 @@ import {
   generateWithFal,
   parseFalFluxResponse,
 } from "../generate/fal";
+import { generateWithGoogle } from "../generate/google";
 
 function fakeStorageId(label: string): Id<"_storage"> {
   return `storage_${label}` as Id<"_storage">;
@@ -426,5 +427,66 @@ describe("Fal.ai Flux Schnell adapter via injected fetch seam", () => {
       seed: 42,
       contentType: "image/jpeg",
     });
+  });
+});
+
+describe("Gemini adapter safety classification", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  async function runGeminiFirst(finishReason: string) {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+    const fetchMock = vi.fn(async () =>
+      Response.json({ candidates: [{ finishReason }] }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const thrown: unknown[] = [];
+    const called: CanonicalImageModel[] = [];
+    const result = await executeWithProviderFallback(
+      ["google/gemini-2.5-flash-image", "fal/flux-schnell"],
+      async (model) => {
+        called.push(model);
+        if (model !== "google/gemini-2.5-flash-image") {
+          return makeOutput(model);
+        }
+        try {
+          return await generateWithGoogle(
+            {
+              storage: {
+                store: async () => fakeStorageId("unused"),
+                getUrl: async () => null,
+              },
+            },
+            "a cat",
+            "Draw",
+          );
+        } catch (error) {
+          thrown.push(error);
+          throw error;
+        }
+      },
+    );
+    expect(fetchMock).toHaveBeenCalledOnce();
+    return { result, called, thrown };
+  }
+
+  it.each(["IMAGE_PROHIBITED_CONTENT", "PROHIBITED_CONTENT", "IMAGE_SAFETY"])(
+    "stops the chain when Gemini finishes with %s",
+    async (finishReason) => {
+      const { result, called, thrown } = await runGeminiFirst(finishReason);
+      expect(thrown[0]).toBeInstanceOf(ImageSafetyBlockError);
+      expect(called).toEqual(["google/gemini-2.5-flash-image"]);
+      expect(result).toMatchObject({ ok: false, error: SAFETY_BLOCK_MESSAGE });
+    },
+  );
+
+  it("still falls back when Gemini fails for a non-safety reason", async () => {
+    const { result, called, thrown } = await runGeminiFirst("OTHER");
+    expect(thrown[0]).not.toBeInstanceOf(ImageSafetyBlockError);
+    expect(called).toHaveLength(2);
+    expect(result).toMatchObject({ ok: true, model: "fal/flux-schnell" });
   });
 });

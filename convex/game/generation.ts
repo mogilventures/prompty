@@ -637,7 +637,7 @@ export const reserveGenerationSlots = internalMutation({
         cacheHit: false,
       });
 
-      if (!decision.allowed) {
+      if (decision.allowed === false) {
         blockedCount++;
         blockReason ??= decision.reason;
         const ledgerId = await ctx.db.insert("generationLedger", {
@@ -753,7 +753,7 @@ export const finalizeGenerationReservation = internalMutation({
             updatedAt: Date.now(),
           });
         }
-      } else if (entitlement) {
+      } else if (entitlement && entry.creditSource === "prepaid") {
         await ctx.db.patch(entitlement._id, {
           creditBalance: entitlement.creditBalance + 1,
           updatedAt: Date.now(),

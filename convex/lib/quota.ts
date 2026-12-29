@@ -237,7 +237,7 @@ export function findGameQuotaShortfall(
   }
 
   const base = { requiredImages, remainingImages: decision.remaining };
-  if (!decision.allowed) {
+  if (decision.allowed === false) {
     return { ...base, reason: decision.reason, message: decision.message };
   }
   if (decision.hostRemaining >= requiredImages) {

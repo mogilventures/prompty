@@ -230,7 +230,8 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_day_and_isPaid", ["dayKey", "isPaid"])
-    .index("by_host_and_day", ["hostUserId", "dayKey"]),
+    .index("by_host_and_day", ["hostUserId", "dayKey"])
+    .index("by_host_and_status", ["hostUserId", "status"]),
 
   hostEntitlements: defineTable({
     userId: v.id("users"),
@@ -242,6 +243,17 @@ export default defineSchema({
     dailyImageLimit: v.optional(v.number()),
     creditBalance: v.number(),
     passCreditBalance: v.optional(v.number()),
+    passPeriodId: v.optional(v.id("hostPassPeriods")),
+    oneTimePasses: v.optional(
+      v.array(
+        v.object({
+          orderId: v.string(),
+          credits: v.number(),
+          startsAt: v.number(),
+          expiresAt: v.number(),
+        })
+      )
+    ),
     polarCustomerId: v.optional(v.string()),
     polarSubscriptionId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
@@ -251,6 +263,13 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_polar_customer", ["polarCustomerId"])
     .index("by_polar_subscription", ["polarSubscriptionId"]),
+
+  hostPassPeriods: defineTable({
+    polarSubscriptionId: v.string(),
+    periodEnd: v.optional(v.number()),
+    orderId: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_polar_subscription", ["polarSubscriptionId"]),
 
   polarOrders: defineTable({
     orderId: v.string(),
@@ -272,6 +291,7 @@ export default defineSchema({
     ),
     creditsGranted: v.number(),
     creditsRevoked: v.number(),
+    refundedFraction: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
