@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { useAuth } from "@/hooks/useAuth";
+import { getAttribution } from "@/lib/analytics";
 import Header from "@/components/layout/Header";
 import { PixelDecoration } from "@/components/landing/PixelDecoration";
 import { Button } from "@/components/ui/8bit/button";
@@ -162,7 +163,10 @@ const JoinRoom = () => {
         if (guestNickname !== undefined) {
           await setupGuestProfile({ displayName: guestNickname });
         }
-        const result = await joinRoom({ code: targetCode });
+        const result = await joinRoom({
+          code: targetCode,
+          attribution: getAttribution(),
+        });
         if (result.success && result.roomId) {
           toast.success("Welcome to the party!");
           navigate(`/room/${result.roomId}`, { replace: true });
@@ -291,7 +295,7 @@ const JoinRoom = () => {
         <title>{pageTitle}</title>
         <meta
           name="description"
-          content="Jump straight into an AI Image Party room with just a nickname — no account required."
+          content="Jump straight into a Prompty room with just a nickname — no account required."
         />
       </Helmet>
 

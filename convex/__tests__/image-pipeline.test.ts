@@ -6,9 +6,11 @@ import {
   DEFAULT_PROVIDER_ORDER,
   executeWithProviderFallback,
   getProviderModelsStatus,
+  ImageSafetyBlockError,
   normalizeImageModel,
   parseProviderOrder,
   resolveAvailableProviderChain,
+  SAFETY_BLOCK_MESSAGE,
   type CanonicalImageModel,
   type ProviderGenerationOutput,
 } from "../generate/providers";
@@ -94,7 +96,7 @@ describe("image provider registry and fallback chain", () => {
           OPENAI_API_KEY: "openai-key",
         },
       }),
-    ).toEqual(["google/gemini-2.5-flash-image", "openai/dall-e-3"]);
+    ).toEqual(["google/gemini-2.5-flash-image"]);
 
     expect(
       resolveAvailableProviderChain({
@@ -107,9 +109,42 @@ describe("image provider registry and fallback chain", () => {
       }),
     ).toEqual([
       "openai/dall-e-3",
-      "google/gemini-2.5-flash-image",
       "fal/flux-schnell",
+      "google/gemini-2.5-flash-image",
     ]);
+  });
+
+  it("defaults to Flux first and leaves dall-e-3 out of the chain", () => {
+    expect(DEFAULT_PROVIDER_ORDER).toEqual([
+      "fal/flux-schnell",
+      "google/gemini-2.5-flash-image",
+    ]);
+  });
+
+  it("drops models priced above MAX_IMAGE_COST_USD", () => {
+    const keys = { FAL_KEY: "f", GEMINI_API_KEY: "g" };
+    const chainFor = (MAX_IMAGE_COST_USD?: string) =>
+      resolveAvailableProviderChain({ env: { ...keys, MAX_IMAGE_COST_USD } });
+
+    expect(chainFor("0.01")).toEqual(["fal/flux-schnell"]);
+    expect(chainFor("0")).toEqual([]);
+    expect(chainFor()).toHaveLength(2);
+    expect(chainFor("not-a-price")).toHaveLength(2);
+    expect(chainFor("-1")).toHaveLength(2);
+  });
+
+  it("does not retry a safety-blocked prompt on another provider", async () => {
+    const called: CanonicalImageModel[] = [];
+    const result = await executeWithProviderFallback(
+      ["fal/flux-schnell", "google/gemini-2.5-flash-image"],
+      async (model) => {
+        called.push(model);
+        throw new ImageSafetyBlockError("blocked");
+      },
+    );
+
+    expect(called).toEqual(["fal/flux-schnell"]);
+    expect(result).toMatchObject({ ok: false, error: SAFETY_BLOCK_MESSAGE });
   });
 
   it("reports catalog status with IMAGE_PROVIDER_ORDER driving defaultModel", () => {

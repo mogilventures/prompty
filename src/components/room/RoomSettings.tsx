@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/8bit/button";
 import { Badge } from "@/components/ui/badge";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
+import { GAME_CONFIG } from "../../../convex/lib/constants";
 import { Clock, Users, Repeat, Lock, RotateCcw, Save } from "lucide-react";
 
 import {
@@ -101,29 +102,26 @@ export default function RoomSettings({
           </CardHeader>
 
           <CardContent className="space-y-6">
-            {/* Presets */}
             <SettingsPresets
               onApplyPreset={applyPreset}
               savedPresets={savedPresets}
               disabled={isGameStarted}
             />
 
-            {/* Prompt Packs */}
             <PromptPackPicker
               value={settings.categories}
               onChange={(categories) => updateSetting('categories', categories)}
               disabled={isGameStarted}
             />
 
-            {/* Basic Settings */}
             <div className="space-y-4">
               <SettingsSlider
                 id="timer"
                 label="Round Timer"
                 tooltip="Time players have to write prompts"
                 value={settings.timer}
-                min={15}
-                max={120}
+                min={30}
+                max={300}
                 step={15}
                 formatValue={(v) => `${v}s per round`}
                 icon={Clock}
@@ -136,8 +134,8 @@ export default function RoomSettings({
                 label="Total Rounds"
                 tooltip="Number of rounds in the game"
                 value={settings.rounds}
-                min={1}
-                max={30}
+                min={GAME_CONFIG.MIN_ROUNDS_PER_GAME}
+                max={GAME_CONFIG.MAX_ROUNDS_PER_GAME}
                 step={1}
                 formatValue={(v) => `${v} rounds`}
                 icon={Repeat}
@@ -150,8 +148,8 @@ export default function RoomSettings({
                 label="Max Players"
                 tooltip="Maximum number of players allowed"
                 value={settings.maxPlayers}
-                min={2}
-                max={16}
+                min={GAME_CONFIG.MIN_PLAYERS}
+                max={GAME_CONFIG.MAX_PLAYERS}
                 step={1}
                 formatValue={(v) => `${v} players max`}
                 icon={Users}
@@ -160,7 +158,6 @@ export default function RoomSettings({
               />
             </div>
 
-            {/* Advanced Settings */}
             <AdvancedSettings
               settings={settings}
               onSettingChange={updateSetting}
@@ -169,7 +166,6 @@ export default function RoomSettings({
               disabled={isGameStarted}
             />
 
-            {/* Action Buttons */}
             <div className="flex flex-wrap gap-2 pt-2 border-t border-border">
               <Button
                 variant="outline"
@@ -197,7 +193,6 @@ export default function RoomSettings({
         </Card>
       </div>
 
-      {/* Save Preset Dialog */}
       <SavePresetDialog
         isOpen={showPresetDialog}
         onOpenChange={setShowPresetDialog}

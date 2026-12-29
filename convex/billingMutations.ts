@@ -1,7 +1,3 @@
-/**
- * Convex V8 queries and mutations for Polar.sh billing entitlements and
- * idempotent webhook fulfillment.
- */
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -12,18 +8,23 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { createLogger } from "./lib/logger";
+import { recordEvent } from "./lib/events";
 import { isPolarBillingConfigured, readPolarEnv } from "./lib/polarCheckout";
 import {
-  CREDITS_PACK_100_AMOUNT,
-  CREDITS_PACK_500_AMOUNT,
-  HOST_PASS_DAILY_IMAGE_LIMIT,
+  HOST_PASS_ONE_TIME_DURATION_MS,
+  HOST_PASS_PERIOD_IMAGE_CREDITS,
+  LARGE_PACK_IMAGE_CREDITS,
+  PARTY_PACK_IMAGE_CREDITS,
+  type ParsedPolarWebhookEvent,
   type PolarProductKind,
 } from "./lib/polarWebhook";
 import {
-  DEFAULT_DAILY_HOST_IMAGE_LIMIT,
+  getPassCreditBalance,
+  getQuotaLimitsConfig,
   getUtcDayKey,
-  parseQuotaConfig,
+  isHostPassActive,
 } from "./lib/quota";
+import { countHostImagesToday, getHostEntitlement } from "./lib/quotaUsage";
 
 const log = createLogger("billing:mutations");
 
@@ -43,6 +44,14 @@ const polarWebhookEventValidator = v.union(
     productId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
     polarSubscriptionId: v.optional(v.string()),
+    customerEmail: v.optional(v.string()),
+    amountCents: v.optional(v.number()),
+  }),
+  v.object({
+    kind: v.literal("order.refunded"),
+    eventType: v.literal("order.refunded"),
+    orderId: v.string(),
+    refundedFraction: v.optional(v.number()),
   }),
   v.object({
     kind: v.literal("subscription.active"),
@@ -53,6 +62,7 @@ const polarWebhookEventValidator = v.union(
     productKind: v.optional(polarProductKindValidator),
     productId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
+    customerEmail: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
     eventTimestampMs: v.optional(v.number()),
   }),
@@ -65,6 +75,7 @@ const polarWebhookEventValidator = v.union(
     productKind: v.optional(polarProductKindValidator),
     productId: v.optional(v.string()),
     polarCustomerId: v.optional(v.string()),
+    customerEmail: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
     eventTimestampMs: v.optional(v.number()),
   }),
@@ -94,17 +105,23 @@ const polarWebhookEventValidator = v.union(
   }),
 );
 
-function creditsForProductKind(
-  productKind: PolarProductKind | undefined,
-): number {
-  if (productKind === "credits_100") {
-    return CREDITS_PACK_100_AMOUNT;
-  }
-  if (productKind === "credits_500") {
-    return CREDITS_PACK_500_AMOUNT;
-  }
-  return 0;
+type OrderPaidEvent = Extract<ParsedPolarWebhookEvent, { kind: "order.paid" }>;
+type OrderRefundedEvent = Extract<
+  ParsedPolarWebhookEvent,
+  { kind: "order.refunded" }
+>;
+type WebhookOutcome = "processed" | "ignored" | "unfulfilled";
+
+interface BillingTarget {
+  userId: Id<"users">;
+  entitlement: Doc<"hostEntitlements"> | null;
 }
+
+const CREDITS_BY_PRODUCT_KIND: Readonly<Record<PolarProductKind, number>> = {
+  host_pass: HOST_PASS_PERIOD_IMAGE_CREDITS,
+  credits_100: PARTY_PACK_IMAGE_CREDITS,
+  credits_500: LARGE_PACK_IMAGE_CREDITS,
+};
 
 async function resolveTargetUserAndEntitlement(
   ctx: MutationCtx,
@@ -112,20 +129,15 @@ async function resolveTargetUserAndEntitlement(
     userId?: string;
     polarCustomerId?: string;
     polarSubscriptionId?: string;
+    customerEmail?: string;
   },
-): Promise<{
-  userId: Id<"users">;
-  entitlement: Doc<"hostEntitlements"> | null;
-} | null> {
+): Promise<BillingTarget | null> {
   if (params.userId) {
     const normalizedUserId = ctx.db.normalizeId("users", params.userId);
     if (normalizedUserId) {
       const user = await ctx.db.get(normalizedUserId);
       if (user) {
-        const entitlement = await ctx.db
-          .query("hostEntitlements")
-          .withIndex("by_user", (q) => q.eq("userId", normalizedUserId))
-          .unique();
+        const entitlement = await getHostEntitlement(ctx, normalizedUserId);
         return { userId: normalizedUserId, entitlement };
       }
     }
@@ -155,6 +167,20 @@ async function resolveTargetUserAndEntitlement(
     }
   }
 
+  const { customerEmail } = params;
+  if (customerEmail) {
+    const byEmail = await ctx.db
+      .query("users")
+      .withIndex("by_email", (q) => q.eq("email", customerEmail))
+      .first();
+    if (byEmail) {
+      return {
+        userId: byEmail._id,
+        entitlement: await getHostEntitlement(ctx, byEmail._id),
+      };
+    }
+  }
+
   return null;
 }
 
@@ -164,8 +190,8 @@ async function upsertEntitlement(
   next: {
     userId: Id<"users">;
     plan: "free" | "host_pass" | "credits";
-    dailyImageLimit: number;
     creditBalance: number;
+    passCreditBalance?: number;
     polarCustomerId?: string;
     polarSubscriptionId?: string;
     expiresAt?: number;
@@ -176,8 +202,9 @@ async function upsertEntitlement(
   if (existing) {
     await ctx.db.patch(existing._id, {
       plan: next.plan,
-      dailyImageLimit: next.dailyImageLimit,
+      dailyImageLimit: undefined,
       creditBalance: next.creditBalance,
+      passCreditBalance: next.passCreditBalance,
       polarCustomerId: next.polarCustomerId,
       polarSubscriptionId: next.polarSubscriptionId,
       expiresAt: next.expiresAt,
@@ -192,14 +219,11 @@ async function upsertEntitlement(
 
 async function applyDowngrade(
   ctx: MutationCtx,
-  target: {
-    userId: Id<"users">;
-    entitlement: Doc<"hostEntitlements"> | null;
-  },
+  target: BillingTarget,
   params: {
     polarCustomerId?: string;
     polarSubscriptionId?: string;
-    lastSubscriptionEventAt: number;
+    lastSubscriptionEventAt?: number;
     now: number;
   },
 ): Promise<void> {
@@ -209,11 +233,9 @@ async function applyDowngrade(
   );
   const nextPlan = existingCreditBalance > 0 ? "credits" : "free";
 
-  // Clear expiresAt on downgrade so remaining never-expiring credits stay usable in quota evaluation.
   await upsertEntitlement(ctx, target.entitlement, {
     userId: target.userId,
     plan: nextPlan,
-    dailyImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
     creditBalance: existingCreditBalance,
     polarCustomerId:
       params.polarCustomerId ?? target.entitlement?.polarCustomerId,
@@ -225,9 +247,258 @@ async function applyDowngrade(
   });
 }
 
-/**
- * Apply a verified Polar.sh webhook event idempotently in a single transaction.
- */
+async function grantOrderCredits(
+  ctx: MutationCtx,
+  target: BillingTarget,
+  productKind: PolarProductKind,
+  event: OrderPaidEvent,
+  now: number,
+): Promise<void> {
+  const existing = target.entitlement;
+  const credits = CREDITS_BY_PRODUCT_KIND[productKind];
+  const passActive = isHostPassActive(existing, now);
+  const base = {
+    userId: target.userId,
+    plan: existing?.plan ?? ("free" as const),
+    creditBalance: Math.max(0, existing?.creditBalance ?? 0),
+    passCreditBalance: existing?.passCreditBalance,
+    polarCustomerId: event.polarCustomerId ?? existing?.polarCustomerId,
+    polarSubscriptionId: existing?.polarSubscriptionId,
+    expiresAt: existing?.expiresAt,
+    updatedAt: now,
+  };
+
+  if (productKind !== "host_pass") {
+    await upsertEntitlement(ctx, existing, {
+      ...base,
+      plan: passActive ? "host_pass" : "credits",
+      creditBalance: base.creditBalance + credits,
+      expiresAt: passActive ? existing?.expiresAt : undefined,
+    });
+    return;
+  }
+
+  if (event.polarSubscriptionId) {
+    await upsertEntitlement(ctx, existing, {
+      ...base,
+      passCreditBalance: credits,
+    });
+    return;
+  }
+
+  await upsertEntitlement(ctx, existing, {
+    ...base,
+    plan: "host_pass",
+    passCreditBalance: getPassCreditBalance(existing, now) + credits,
+    expiresAt:
+      (passActive ? (existing?.expiresAt ?? now) : now) +
+      HOST_PASS_ONE_TIME_DURATION_MS,
+  });
+}
+
+async function fulfillOrder(
+  ctx: MutationCtx,
+  target: BillingTarget | null,
+  event: OrderPaidEvent,
+  now: number,
+): Promise<WebhookOutcome> {
+  const existingOrder = await ctx.db
+    .query("polarOrders")
+    .withIndex("by_order_id", (q) => q.eq("orderId", event.orderId))
+    .unique();
+
+  if (existingOrder && existingOrder.status !== "unfulfilled") {
+    log.info("order_already_settled", {
+      orderId: event.orderId,
+      status: existingOrder.status,
+    });
+    return "ignored";
+  }
+
+  const { productKind } = event;
+  const canFulfill = target !== null && productKind !== undefined;
+  const order = {
+    orderId: event.orderId,
+    userId: target?.userId,
+    productKind,
+    productId: event.productId,
+    polarSubscriptionId: event.polarSubscriptionId,
+    status: canFulfill ? ("fulfilled" as const) : ("unfulfilled" as const),
+    creditsGranted: canFulfill ? CREDITS_BY_PRODUCT_KIND[productKind] : 0,
+    creditsRevoked: 0,
+    updatedAt: now,
+  };
+
+  if (existingOrder) {
+    await ctx.db.patch(existingOrder._id, order);
+  } else {
+    await ctx.db.insert("polarOrders", { ...order, createdAt: now });
+  }
+
+  if (!canFulfill) {
+    log.error("paid_order_unfulfilled", "Paid Polar order needs attention", {
+      orderId: event.orderId,
+      productId: event.productId,
+      reason: target ? "unknown_product" : "unknown_user",
+    });
+    return "unfulfilled";
+  }
+
+  await grantOrderCredits(ctx, target, productKind, event, now);
+  await recordEvent(ctx, {
+    name: "purchase",
+    userId: target.userId,
+    props: {
+      productKind,
+      orderId: event.orderId,
+      isSubscription: event.polarSubscriptionId !== undefined,
+      ...(event.amountCents !== undefined
+        ? { amountCents: event.amountCents }
+        : {}),
+    },
+  });
+  log.info("order_fulfilled", {
+    orderId: event.orderId,
+    productKind,
+    creditsGranted: order.creditsGranted,
+  });
+  return "processed";
+}
+
+async function revokeHostPassOrder(
+  ctx: MutationCtx,
+  order: Doc<"polarOrders">,
+  entitlement: Doc<"hostEntitlements">,
+  creditsToRevoke: number,
+  isFullRefund: boolean,
+  now: number,
+): Promise<number> {
+  if (order.polarSubscriptionId) {
+    const latestPassOrder = await ctx.db
+      .query("polarOrders")
+      .withIndex("by_user_and_product_kind", (q) =>
+        q.eq("userId", order.userId).eq("productKind", "host_pass"),
+      )
+      .order("desc")
+      .first();
+    if (latestPassOrder?._id !== order._id) {
+      return 0;
+    }
+  }
+
+  const available = getPassCreditBalance(entitlement, now);
+  const revoked = Math.min(available, creditsToRevoke);
+
+  if (
+    isFullRefund &&
+    !order.polarSubscriptionId &&
+    entitlement.expiresAt !== undefined
+  ) {
+    const expiresAt = entitlement.expiresAt - HOST_PASS_ONE_TIME_DURATION_MS;
+    if (expiresAt <= now) {
+      await applyDowngrade(
+        ctx,
+        { userId: entitlement.userId, entitlement },
+        { now },
+      );
+      return revoked;
+    }
+    await ctx.db.patch(entitlement._id, { expiresAt });
+  }
+
+  await ctx.db.patch(entitlement._id, {
+    passCreditBalance: available - revoked,
+    updatedAt: now,
+  });
+  return revoked;
+}
+
+async function refundOrder(
+  ctx: MutationCtx,
+  event: OrderRefundedEvent,
+  now: number,
+): Promise<WebhookOutcome> {
+  const order = await ctx.db
+    .query("polarOrders")
+    .withIndex("by_order_id", (q) => q.eq("orderId", event.orderId))
+    .unique();
+  const isFullRefund = event.refundedFraction === 1;
+
+  if (!order) {
+    if (isFullRefund) {
+      await ctx.db.insert("polarOrders", {
+        orderId: event.orderId,
+        status: "refunded",
+        creditsGranted: 0,
+        creditsRevoked: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    log.error("refund_for_unknown_order", "No fulfilled order to revoke", {
+      orderId: event.orderId,
+    });
+    return "unfulfilled";
+  }
+
+  if (event.refundedFraction === undefined) {
+    log.error("refund_amount_unreadable", "Refund needs manual review", {
+      orderId: event.orderId,
+    });
+    return "unfulfilled";
+  }
+
+  const targetRevoked = Math.ceil(order.creditsGranted * event.refundedFraction);
+  const creditsToRevoke = Math.max(0, targetRevoked - order.creditsRevoked);
+  const entitlement = order.userId
+    ? await getHostEntitlement(ctx, order.userId)
+    : null;
+  let revoked = 0;
+
+  if (entitlement && creditsToRevoke > 0) {
+    if (order.productKind === "host_pass") {
+      revoked = await revokeHostPassOrder(
+        ctx,
+        order,
+        entitlement,
+        creditsToRevoke,
+        isFullRefund,
+        now,
+      );
+    } else {
+      revoked = Math.min(Math.max(0, entitlement.creditBalance), creditsToRevoke);
+      const creditBalance = Math.max(0, entitlement.creditBalance) - revoked;
+      await ctx.db.patch(entitlement._id, {
+        creditBalance,
+        plan:
+          entitlement.plan === "credits" && creditBalance === 0
+            ? "free"
+            : entitlement.plan,
+        updatedAt: now,
+      });
+    }
+  }
+
+  await ctx.db.patch(order._id, {
+    status:
+      isFullRefund || order.status === "refunded"
+        ? "refunded"
+        : order.status === "unfulfilled"
+          ? "unfulfilled"
+          : "partially_refunded",
+    creditsRevoked: Math.max(order.creditsRevoked, targetRevoked),
+    updatedAt: now,
+  });
+  log.info("order_refunded", {
+    orderId: event.orderId,
+    productKind: order.productKind,
+    refundedFraction: event.refundedFraction,
+    creditsRevoked: revoked,
+    creditsAlreadySpent: creditsToRevoke - revoked,
+  });
+  return "processed";
+}
+
 export const applyPolarWebhookEvent = internalMutation({
   args: {
     webhookId: v.string(),
@@ -237,9 +508,16 @@ export const applyPolarWebhookEvent = internalMutation({
   },
   returns: v.object({
     duplicate: v.boolean(),
-    status: v.union(v.literal("processed"), v.literal("ignored")),
+    status: v.union(
+      v.literal("processed"),
+      v.literal("ignored"),
+      v.literal("unfulfilled"),
+    ),
   }),
-  handler: async (ctx, args) => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ duplicate: boolean; status: WebhookOutcome }> => {
     const now = args.now ?? Date.now();
 
     const existingEvent = await ctx.db
@@ -258,79 +536,57 @@ export const applyPolarWebhookEvent = internalMutation({
       };
     }
 
-    const recordEvent = async (status: "processed" | "ignored") => {
-      await ctx.db.insert("polarWebhookEvents", {
-        webhookId: args.webhookId,
-        eventType: args.event.eventType,
-        status,
-        processedAt: now,
-      });
+    const settleWebhook = async (status: WebhookOutcome) => {
+      if (status !== "unfulfilled") {
+        await ctx.db.insert("polarWebhookEvents", {
+          webhookId: args.webhookId,
+          eventType: args.event.eventType,
+          status,
+          processedAt: now,
+        });
+      }
       return { duplicate: false, status };
     };
 
     if (args.event.kind === "ignored") {
-      return await recordEvent("ignored");
+      return await settleWebhook("ignored");
+    }
+
+    if (args.event.kind === "order.refunded") {
+      return await settleWebhook(await refundOrder(ctx, args.event, now));
     }
 
     const target = await resolveTargetUserAndEntitlement(ctx, {
       userId: args.event.userId,
       polarCustomerId: args.event.polarCustomerId,
       polarSubscriptionId: args.event.polarSubscriptionId,
+      customerEmail:
+        "customerEmail" in args.event ? args.event.customerEmail : undefined,
     });
+
+    if (args.event.kind === "order.paid") {
+      return await settleWebhook(
+        await fulfillOrder(ctx, target, args.event, now),
+      );
+    }
 
     if (!target) {
       log.warn("webhook_target_user_not_found", {
         webhookId: args.webhookId,
         eventType: args.event.eventType,
       });
-      return await recordEvent("ignored");
+      return await settleWebhook(
+        args.event.kind === "subscription.active" ? "unfulfilled" : "ignored",
+      );
     }
 
     switch (args.event.kind) {
-      case "order.paid": {
-        const creditsToAdd = creditsForProductKind(args.event.productKind);
-        if (creditsToAdd <= 0) {
-          return await recordEvent("ignored");
-        }
-
-        const existing = target.entitlement;
-        const hasActiveHostPass =
-          existing !== null &&
-          existing.plan === "host_pass" &&
-          (existing.expiresAt === undefined || existing.expiresAt > now);
-
-        const nextCreditBalance =
-          Math.max(0, existing?.creditBalance ?? 0) + creditsToAdd;
-
-        await upsertEntitlement(ctx, existing, {
-          userId: target.userId,
-          plan: hasActiveHostPass ? "host_pass" : "credits",
-          dailyImageLimit: hasActiveHostPass
-            ? existing.dailyImageLimit
-            : DEFAULT_DAILY_HOST_IMAGE_LIMIT,
-          creditBalance: nextCreditBalance,
-          polarCustomerId:
-            args.event.polarCustomerId ?? existing?.polarCustomerId,
-          polarSubscriptionId: existing?.polarSubscriptionId,
-          expiresAt: hasActiveHostPass ? existing.expiresAt : undefined,
-          updatedAt: now,
-        });
-
-        log.info("credits_fulfilled", {
-          webhookId: args.webhookId,
-          productKind: args.event.productKind,
-          creditsAdded: creditsToAdd,
-        });
-        return await recordEvent("processed");
-      }
-
       case "subscription.active":
       case "subscription.updated": {
         const existing = target.entitlement;
         const effectiveEventAt =
           args.event.eventTimestampMs ?? args.webhookTimestampMs ?? now;
 
-        // Guard against out-of-order/retried stale subscription events.
         if (
           existing?.lastSubscriptionEventAt !== undefined &&
           effectiveEventAt < existing.lastSubscriptionEventAt
@@ -339,7 +595,7 @@ export const applyPolarWebhookEvent = internalMutation({
             webhookId: args.webhookId,
             eventType: args.event.eventType,
           });
-          return await recordEvent("ignored");
+          return await settleWebhook("ignored");
         }
 
         const normalizedStatus = args.event.status.trim().toLowerCase();
@@ -348,19 +604,19 @@ export const applyPolarWebhookEvent = internalMutation({
           normalizedStatus === "active" ||
           normalizedStatus === "trialing"
         ) {
-          // Only grant Host Pass for Host Pass subscriptions (or unspecified productKind when unmapped).
           if (
             args.event.productKind !== undefined &&
             args.event.productKind !== "host_pass"
           ) {
-            return await recordEvent("ignored");
+            return await settleWebhook("ignored");
           }
 
           await upsertEntitlement(ctx, existing, {
             userId: target.userId,
             plan: "host_pass",
-            dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
             creditBalance: Math.max(0, existing?.creditBalance ?? 0),
+            passCreditBalance:
+              existing?.passCreditBalance ?? HOST_PASS_PERIOD_IMAGE_CREDITS,
             polarCustomerId:
               args.event.polarCustomerId ?? existing?.polarCustomerId,
             polarSubscriptionId: args.event.polarSubscriptionId,
@@ -374,10 +630,9 @@ export const applyPolarWebhookEvent = internalMutation({
             eventType: args.event.eventType,
             status: normalizedStatus,
           });
-          return await recordEvent("processed");
+          return await settleWebhook("processed");
         }
 
-        // Only immediate terminal statuses revoke access right away; `canceled` means cancel-at-period-end.
         if (
           normalizedStatus === "revoked" ||
           normalizedStatus === "unpaid"
@@ -390,7 +645,7 @@ export const applyPolarWebhookEvent = internalMutation({
               webhookId: args.webhookId,
               eventType: args.event.eventType,
             });
-            return await recordEvent("ignored");
+            return await settleWebhook("ignored");
           }
 
           await applyDowngrade(ctx, target, {
@@ -404,7 +659,7 @@ export const applyPolarWebhookEvent = internalMutation({
             eventType: args.event.eventType,
             status: normalizedStatus,
           });
-          return await recordEvent("processed");
+          return await settleWebhook("processed");
         }
 
         if (normalizedStatus === "canceled") {
@@ -416,8 +671,8 @@ export const applyPolarWebhookEvent = internalMutation({
             await upsertEntitlement(ctx, existing, {
               userId: target.userId,
               plan: existing.plan,
-              dailyImageLimit: existing.dailyImageLimit,
               creditBalance: Math.max(0, existing.creditBalance),
+              passCreditBalance: existing.passCreditBalance,
               polarCustomerId:
                 args.event.polarCustomerId ?? existing.polarCustomerId,
               polarSubscriptionId:
@@ -426,16 +681,14 @@ export const applyPolarWebhookEvent = internalMutation({
               lastSubscriptionEventAt: effectiveEventAt,
               updatedAt: now,
             });
-            return await recordEvent("processed");
+            return await settleWebhook("processed");
           }
         }
 
-        return await recordEvent("ignored");
+        return await settleWebhook("ignored");
       }
 
       case "subscription.canceled": {
-        // In Polar, subscription.canceled means cancel-at-period-end: preserve active access
-        // until expiresAt and only refresh current_period_end for the matching subscription.
         const existing = target.entitlement;
         const effectiveEventAt =
           args.event.eventTimestampMs ?? args.webhookTimestampMs ?? now;
@@ -444,7 +697,7 @@ export const applyPolarWebhookEvent = internalMutation({
           existing?.lastSubscriptionEventAt !== undefined &&
           effectiveEventAt < existing.lastSubscriptionEventAt
         ) {
-          return await recordEvent("ignored");
+          return await settleWebhook("ignored");
         }
 
         if (
@@ -452,14 +705,14 @@ export const applyPolarWebhookEvent = internalMutation({
           (existing.polarSubscriptionId &&
             existing.polarSubscriptionId !== args.event.polarSubscriptionId)
         ) {
-          return await recordEvent("ignored");
+          return await settleWebhook("ignored");
         }
 
         await upsertEntitlement(ctx, existing, {
           userId: target.userId,
           plan: existing.plan,
-          dailyImageLimit: existing.dailyImageLimit,
           creditBalance: Math.max(0, existing.creditBalance),
+          passCreditBalance: existing.passCreditBalance,
           polarCustomerId:
             args.event.polarCustomerId ?? existing.polarCustomerId,
           polarSubscriptionId:
@@ -473,7 +726,7 @@ export const applyPolarWebhookEvent = internalMutation({
           webhookId: args.webhookId,
           eventType: args.event.eventType,
         });
-        return await recordEvent("processed");
+        return await settleWebhook("processed");
       }
 
       case "subscription.revoked": {
@@ -485,10 +738,9 @@ export const applyPolarWebhookEvent = internalMutation({
           existing?.lastSubscriptionEventAt !== undefined &&
           effectiveEventAt < existing.lastSubscriptionEventAt
         ) {
-          return await recordEvent("ignored");
+          return await settleWebhook("ignored");
         }
 
-        // Ignore late revoke events for an older superseded subscription.
         if (
           existing?.polarSubscriptionId &&
           existing.polarSubscriptionId !== args.event.polarSubscriptionId
@@ -497,7 +749,7 @@ export const applyPolarWebhookEvent = internalMutation({
             webhookId: args.webhookId,
             eventType: args.event.eventType,
           });
-          return await recordEvent("ignored");
+          return await settleWebhook("ignored");
         }
 
         await applyDowngrade(ctx, target, {
@@ -510,16 +762,12 @@ export const applyPolarWebhookEvent = internalMutation({
           webhookId: args.webhookId,
           eventType: args.event.eventType,
         });
-        return await recordEvent("processed");
+        return await settleWebhook("processed");
       }
     }
   },
 });
 
-/**
- * Return the authenticated user's host entitlement and today's UTC usage.
- * Returns null when unauthenticated.
- */
 export const getMyEntitlement = query({
   args: {},
   returns: v.union(
@@ -534,6 +782,7 @@ export const getMyEntitlement = query({
       dailyImagesUsed: v.number(),
       dailyImagesRemaining: v.number(),
       creditBalance: v.number(),
+      passCreditBalance: v.number(),
       expiresAt: v.union(v.number(), v.null()),
       isBillingConfigured: v.boolean(),
       isAnonymous: v.boolean(),
@@ -552,81 +801,30 @@ export const getMyEntitlement = query({
 
     const now = Date.now();
     const dayKey = getUtcDayKey(now);
-    const quotaConfig = parseQuotaConfig({
-      DAILY_GLOBAL_IMAGE_LIMIT: process.env.DAILY_GLOBAL_IMAGE_LIMIT,
-      DAILY_HOST_IMAGE_LIMIT: process.env.DAILY_HOST_IMAGE_LIMIT,
-    });
-
-    const hostEntries = await ctx.db
-      .query("generationLedger")
-      .withIndex("by_host_and_day", (q) =>
-        q.eq("hostUserId", userId).eq("dayKey", dayKey),
-      )
-      .collect();
-
-    let dailyImagesUsed = 0;
-    for (const entry of hostEntries) {
-      if (
-        (entry.status === "succeeded" || entry.status === "reserved") &&
-        !entry.cacheHit
-      ) {
-        dailyImagesUsed++;
-      }
-    }
-
-    const entitlementDoc = await ctx.db
-      .query("hostEntitlements")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .unique();
-
-    let plan: "free" | "host_pass" | "credits" = "free";
-    let dailyImageLimit = quotaConfig.dailyHostImageLimit;
-    let creditBalance = 0;
-    let expiresAt: number | null = null;
-
-    if (entitlementDoc) {
-      creditBalance = Math.max(0, entitlementDoc.creditBalance);
-      const isExpired =
-        entitlementDoc.expiresAt !== undefined &&
-        entitlementDoc.expiresAt <= now;
-
-      if (entitlementDoc.plan === "host_pass" && !isExpired) {
-        plan = "host_pass";
-        dailyImageLimit = Math.max(0, entitlementDoc.dailyImageLimit);
-        expiresAt = entitlementDoc.expiresAt ?? null;
-      } else if (entitlementDoc.plan === "credits" && !isExpired) {
-        plan = creditBalance > 0 ? "credits" : "free";
-        dailyImageLimit = Math.max(0, entitlementDoc.dailyImageLimit);
-        expiresAt = null;
-      } else if (isExpired) {
-        plan = creditBalance > 0 ? "credits" : "free";
-        dailyImageLimit = quotaConfig.dailyHostImageLimit;
-        expiresAt = null;
-      } else {
-        plan = "free";
-        dailyImageLimit = Math.max(0, entitlementDoc.dailyImageLimit);
-        expiresAt = null;
-      }
-    }
-
-    const dailyImagesRemaining = Math.max(0, dailyImageLimit - dailyImagesUsed);
+    const { dailyHostImageLimit } = getQuotaLimitsConfig();
+    const dailyImagesUsed = await countHostImagesToday(ctx, userId, dayKey);
+    const entitlement = await getHostEntitlement(ctx, userId);
+    const creditBalance = Math.max(0, entitlement?.creditBalance ?? 0);
+    const passActive = isHostPassActive(entitlement, now);
 
     return {
-      plan,
-      dailyImageLimit,
+      plan: passActive
+        ? ("host_pass" as const)
+        : creditBalance > 0
+          ? ("credits" as const)
+          : ("free" as const),
+      dailyImageLimit: dailyHostImageLimit,
       dailyImagesUsed,
-      dailyImagesRemaining,
+      dailyImagesRemaining: Math.max(0, dailyHostImageLimit - dailyImagesUsed),
       creditBalance,
-      expiresAt,
+      passCreditBalance: getPassCreditBalance(entitlement, now),
+      expiresAt: passActive ? (entitlement?.expiresAt ?? null) : null,
       isBillingConfigured: isPolarBillingConfigured(readPolarEnv(process.env)),
       isAnonymous: Boolean(user.isAnonymous),
     };
   },
 });
 
-/**
- * Internal auth lookup used by Node checkout actions to verify a non-guest user.
- */
 export const getCheckoutUser = internalQuery({
   args: {},
   returns: v.union(

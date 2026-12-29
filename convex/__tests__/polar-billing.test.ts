@@ -1,4 +1,5 @@
 import { convexTest } from "convex-test";
+import type { FunctionArgs } from "convex/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
@@ -11,7 +12,7 @@ import {
   type PolarEnv,
 } from "../lib/polarCheckout";
 import {
-  HOST_PASS_DAILY_IMAGE_LIMIT,
+  HOST_PASS_PERIOD_IMAGE_CREDITS,
   parsePolarWebhookEvent,
   verifyPolarWebhookSignature,
 } from "../lib/polarWebhook";
@@ -461,8 +462,8 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         .unique(),
     );
     expect(entitlement?.plan).toBe("credits");
-    expect(entitlement?.creditBalance).toBe(100);
-    expect(entitlement?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+    expect(entitlement?.creditBalance).toBe(300);
+    expect(entitlement?.dailyImageLimit).toBeUndefined();
 
     // 3. Activate Host Pass
     const expiresAt = NOW_MS + 30 * 24 * 60 * 60 * 1000;
@@ -510,8 +511,8 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         .unique(),
     );
     expect(entitlement?.plan).toBe("host_pass");
-    expect(entitlement?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
-    expect(entitlement?.creditBalance).toBe(600);
+    expect(entitlement?.passCreditBalance).toBe(HOST_PASS_PERIOD_IMAGE_CREDITS);
+    expect(entitlement?.creditBalance).toBe(800);
     expect(entitlement?.expiresAt).toBe(expiresAt);
     expect(entitlement?.polarSubscriptionId).toBe("sub_host_1");
   });
@@ -530,7 +531,7 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
       await ctx.db.insert("hostEntitlements", {
         userId: u1,
         plan: "host_pass",
-        dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+        dailyImageLimit: 250,
         creditBalance: 45,
         polarCustomerId: "cus_u1",
         polarSubscriptionId: "sub_u1",
@@ -541,7 +542,7 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
       await ctx.db.insert("hostEntitlements", {
         userId: u2,
         plan: "host_pass",
-        dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+        dailyImageLimit: 250,
         creditBalance: 0,
         polarCustomerId: "cus_u2",
         polarSubscriptionId: "sub_u2",
@@ -574,7 +575,6 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         .unique(),
     );
     expect(ent1AfterCancel?.plan).toBe("host_pass");
-    expect(ent1AfterCancel?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
     expect(ent1AfterCancel?.expiresAt).toBe(updatedExpiry);
 
     // 2. Late revoke for a DIFFERENT (old) subscription ID must NOT downgrade active sub_u2
@@ -653,12 +653,13 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
     ]);
 
     expect(ent1?.plan).toBe("credits");
-    expect(ent1?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+    expect(ent1?.dailyImageLimit).toBeUndefined();
+    expect(ent1?.passCreditBalance).toBeUndefined();
     expect(ent1?.creditBalance).toBe(45);
     expect(ent1?.expiresAt).toBeUndefined();
 
     expect(ent2?.plan).toBe("free");
-    expect(ent2?.dailyImageLimit).toBe(DEFAULT_DAILY_HOST_IMAGE_LIMIT);
+    expect(ent2?.dailyImageLimit).toBeUndefined();
     expect(ent2?.creditBalance).toBe(0);
     expect(ent2?.expiresAt).toBeUndefined();
   });
@@ -765,6 +766,7 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
       dailyImagesUsed: 2,
       dailyImagesRemaining: DEFAULT_DAILY_HOST_IMAGE_LIMIT - 2,
       creditBalance: 0,
+      passCreditBalance: 0,
       expiresAt: null,
       isBillingConfigured: false,
       isAnonymous: false,
@@ -794,10 +796,11 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
     );
     expect(hostPassView).toEqual({
       plan: "host_pass",
-      dailyImageLimit: HOST_PASS_DAILY_IMAGE_LIMIT,
+      dailyImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
       dailyImagesUsed: 2,
-      dailyImagesRemaining: HOST_PASS_DAILY_IMAGE_LIMIT - 2,
+      dailyImagesRemaining: DEFAULT_DAILY_HOST_IMAGE_LIMIT - 2,
       creditBalance: 0,
+      passCreditBalance: HOST_PASS_PERIOD_IMAGE_CREDITS,
       expiresAt: futureExpiry,
       isBillingConfigured: true,
       isAnonymous: false,
@@ -889,7 +892,55 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .unique(),
     );
-    expect(ent?.creditBalance).toBe(100);
+    expect(ent?.creditBalance).toBe(300);
+  });
+
+  it("answers 202 for a paid order nobody can be matched to and fulfils it on redelivery", async () => {
+    process.env.POLAR_WEBHOOK_SECRET = TEST_SECRET_WHSEC;
+    const t = convexTest(schema);
+    const body = JSON.stringify({
+      type: "order.paid",
+      data: {
+        id: "ord_unmatched",
+        customer: { email: "late@example.com" },
+        metadata: { productKind: "credits_100" },
+      },
+    });
+    const deliver = async () => {
+      const webhookTimestamp = String(Math.floor(Date.now() / 1000));
+      return await t.fetch("/webhooks/polar", {
+        method: "POST",
+        headers: {
+          "webhook-id": "wh_unmatched",
+          "webhook-timestamp": webhookTimestamp,
+          "webhook-signature": await signStandardWebhook({
+            secret: TEST_SECRET_WHSEC,
+            webhookId: "wh_unmatched",
+            webhookTimestamp,
+            rawBody: body,
+          }),
+        },
+        body,
+      });
+    };
+
+    const unmatched = await deliver();
+    expect(unmatched.status).toBe(202);
+    expect(await unmatched.json()).toMatchObject({ status: "unfulfilled" });
+    expect(
+      await t.run((ctx) => ctx.db.query("polarOrders").unique()),
+    ).toMatchObject({ orderId: "ord_unmatched", status: "unfulfilled" });
+
+    await t.run((ctx) =>
+      ctx.db.insert("users", { email: "late@example.com", isAnonymous: false }),
+    );
+    expect((await deliver()).status).toBe(200);
+    expect(
+      await t.run((ctx) => ctx.db.query("hostEntitlements").unique()),
+    ).toMatchObject({ plan: "credits", creditBalance: 300 });
+    expect(
+      await t.run((ctx) => ctx.db.query("polarOrders").unique()),
+    ).toMatchObject({ status: "fulfilled", creditsGranted: 300 });
   });
 
   it("rejects unauthenticated and anonymous users cleanly in createCheckoutSession", async () => {
@@ -979,8 +1030,197 @@ describe("Polar webhook fulfillment and host entitlement Convex integration", ()
         .unique(),
     );
     expect(afterTrial?.plan).toBe("host_pass");
-    expect(afterTrial?.dailyImageLimit).toBe(HOST_PASS_DAILY_IMAGE_LIMIT);
+    expect(afterTrial?.passCreditBalance).toBe(HOST_PASS_PERIOD_IMAGE_CREDITS);
     expect(afterTrial?.expiresAt).toBe(trialEnds);
+  });
+});
+
+describe("Polar order lifecycle", () => {
+  type WebhookEvent = FunctionArgs<
+    typeof internal.billingMutations.applyPolarWebhookEvent
+  >["event"];
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  async function setup() {
+    const t = convexTest(schema);
+    const userId = await t.run((ctx) =>
+      ctx.db.insert("users", { email: "buyer@example.com", isAnonymous: false }),
+    );
+    let delivery = 0;
+    return {
+      t,
+      userId,
+      apply: (event: WebhookEvent, now = NOW_MS) =>
+        t.mutation(internal.billingMutations.applyPolarWebhookEvent, {
+          webhookId: `wh_${++delivery}`,
+          event,
+          now,
+        }),
+      entitlement: () =>
+        t.run((ctx) => ctx.db.query("hostEntitlements").unique()),
+      spend: (patch: { creditBalance?: number; passCreditBalance?: number }) =>
+        t.run(async (ctx) => {
+          const row = await ctx.db.query("hostEntitlements").unique();
+          if (!row) throw new Error("missing entitlement");
+          await ctx.db.patch(row._id, patch);
+        }),
+    };
+  }
+
+  const paid = (
+    orderId: string,
+    productKind: "host_pass" | "credits_100" | undefined,
+    userId?: string,
+    polarSubscriptionId?: string,
+  ): WebhookEvent => ({
+    kind: "order.paid",
+    eventType: "order.paid",
+    orderId,
+    productKind,
+    userId,
+    polarSubscriptionId,
+    amountCents: 499,
+  });
+  const refunded = (
+    orderId: string,
+    refundedFraction?: number,
+  ): WebhookEvent => ({
+    kind: "order.refunded",
+    eventType: "order.refunded",
+    orderId,
+    refundedFraction,
+  });
+
+  it("parses full, partial and unreadable refunds", () => {
+    const fractionOf = (data: Record<string, unknown>) => {
+      const parsed = parsePolarWebhookEvent(
+        JSON.stringify({ type: "order.refunded", data: { id: "o", ...data } }),
+      );
+      if (!parsed.ok || parsed.event.kind !== "order.refunded") {
+        throw new Error("expected a refund");
+      }
+      return parsed.event.refundedFraction;
+    };
+
+    expect(fractionOf({ status: "refunded" })).toBe(1);
+    expect(
+      fractionOf({
+        status: "partially_refunded",
+        refunded_amount: 250,
+        net_amount: 500,
+      }),
+    ).toBe(0.5);
+    expect(fractionOf({ status: "partially_refunded" })).toBeUndefined();
+  });
+
+  it("grants an order once even when Polar sends it under two webhook ids", async () => {
+    const { t, userId, apply, entitlement } = await setup();
+    await apply(paid("ord_1", "credits_100", userId));
+    const second = await apply(paid("ord_1", "credits_100", userId));
+
+    expect(second.status).toBe("ignored");
+    expect((await entitlement())?.creditBalance).toBe(300);
+    const purchases = await t.run((ctx) =>
+      ctx.db
+        .query("events")
+        .withIndex("by_name_and_createdAt", (q) => q.eq("name", "purchase"))
+        .collect(),
+    );
+    expect(purchases).toHaveLength(1);
+    expect(purchases[0].props).toMatchObject({
+      productKind: "credits_100",
+      amountCents: 499,
+    });
+  });
+
+  it("revokes only what is left on refund and never goes below zero", async () => {
+    const { userId, apply, entitlement, spend } = await setup();
+    await apply(paid("ord_1", "credits_100", userId));
+    await apply(refunded("ord_1", 0.5));
+    expect((await entitlement())?.creditBalance).toBe(150);
+
+    await spend({ creditBalance: 40 });
+    await apply(refunded("ord_1", 1));
+    await apply(refunded("ord_1", 1));
+    expect(await entitlement()).toMatchObject({
+      creditBalance: 0,
+      plan: "free",
+    });
+  });
+
+  it("does not grant an order whose full refund arrived first", async () => {
+    const { userId, apply, entitlement } = await setup();
+    expect((await apply(refunded("ord_early", 1))).status).toBe("unfulfilled");
+    expect(
+      (await apply(paid("ord_early", "credits_100", userId))).status,
+    ).toBe("ignored");
+    expect(await entitlement()).toBeNull();
+  });
+
+  it("flags a refund it cannot size instead of guessing", async () => {
+    const { userId, apply, entitlement } = await setup();
+    await apply(paid("ord_1", "credits_100", userId));
+    expect((await apply(refunded("ord_1"))).status).toBe("unfulfilled");
+    expect((await entitlement())?.creditBalance).toBe(300);
+  });
+
+  it("turns a one-time host_pass order into a 30-day pass and removes it on refund", async () => {
+    const { userId, apply, entitlement } = await setup();
+    await apply(paid("ord_pass", "host_pass", userId));
+    expect(await entitlement()).toMatchObject({
+      plan: "host_pass",
+      passCreditBalance: HOST_PASS_PERIOD_IMAGE_CREDITS,
+      expiresAt: NOW_MS + 30 * DAY_MS,
+    });
+
+    await apply(refunded("ord_pass", 1), NOW_MS + DAY_MS);
+    const after = await entitlement();
+    expect(after?.plan).toBe("free");
+    expect(after?.expiresAt).toBeUndefined();
+    expect(after?.passCreditBalance).toBeUndefined();
+  });
+
+  it("refills the pass allowance on a paid renewal, not on subscription.updated", async () => {
+    const { userId, apply, entitlement, spend } = await setup();
+    const updated: WebhookEvent = {
+      kind: "subscription.updated",
+      eventType: "subscription.updated",
+      polarSubscriptionId: "sub_1",
+      status: "active",
+      userId,
+      productKind: "host_pass",
+      expiresAt: NOW_MS + 30 * DAY_MS,
+    };
+    await apply(paid("ord_p1", "host_pass", userId, "sub_1"));
+    await apply(updated);
+    await spend({ passCreditBalance: 3 });
+
+    await apply({ ...updated, expiresAt: NOW_MS + 60 * DAY_MS }, NOW_MS + 1);
+    expect((await entitlement())?.passCreditBalance).toBe(3);
+
+    await apply(paid("ord_p2", "host_pass", userId, "sub_1"), NOW_MS + 2);
+    expect((await entitlement())?.passCreditBalance).toBe(700);
+
+    await apply(refunded("ord_p1", 1), NOW_MS + 3);
+    expect((await entitlement())?.passCreditBalance).toBe(700);
+    await apply(refunded("ord_p2", 1), NOW_MS + 4);
+    expect((await entitlement())?.passCreditBalance).toBe(0);
+  });
+
+  it("records an order for an unknown product as unfulfilled", async () => {
+    const { t, userId, apply, entitlement } = await setup();
+    expect((await apply(paid("ord_x", undefined, userId))).status).toBe(
+      "unfulfilled",
+    );
+    expect(await entitlement()).toBeNull();
+    expect(
+      await t.run((ctx) =>
+        ctx.db
+          .query("polarOrders")
+          .withIndex("by_status", (q) => q.eq("status", "unfulfilled"))
+          .collect(),
+      ),
+    ).toHaveLength(1);
   });
 });
 

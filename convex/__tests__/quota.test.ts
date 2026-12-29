@@ -5,7 +5,9 @@ import schema from "../schema";
 import {
   DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
   DEFAULT_DAILY_HOST_IMAGE_LIMIT,
+  DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
   evaluateGenerationQuota,
+  findGameQuotaShortfall,
   getUtcDayKey,
   parseNonNegativeIntEnv,
   parseQuotaConfig,
@@ -14,6 +16,7 @@ import {
 
 const BASE_CONFIG: QuotaLimitsConfig = {
   dailyGlobalImageLimit: DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
+  dailyPaidGlobalImageLimit: DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
   dailyHostImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
 };
 
@@ -33,8 +36,9 @@ describe("quota pure logic", () => {
   describe("env parsing", () => {
     it("uses defaults when env vars are unset", () => {
       expect(parseQuotaConfig({})).toEqual({
-        dailyGlobalImageLimit: 200,
-        dailyHostImageLimit: 30,
+        dailyGlobalImageLimit: 1000,
+        dailyPaidGlobalImageLimit: 5000,
+        dailyHostImageLimit: 40,
       });
     });
 
@@ -42,10 +46,12 @@ describe("quota pure logic", () => {
       expect(
         parseQuotaConfig({
           DAILY_GLOBAL_IMAGE_LIMIT: "500",
+          DAILY_PAID_GLOBAL_IMAGE_LIMIT: "900",
           DAILY_HOST_IMAGE_LIMIT: "0",
         }),
       ).toEqual({
         dailyGlobalImageLimit: 500,
+        dailyPaidGlobalImageLimit: 900,
         dailyHostImageLimit: 0,
       });
     });
@@ -70,9 +76,9 @@ describe("quota pure logic", () => {
 
       expect(decision).toEqual({
         allowed: true,
-        remaining: 25,
-        globalRemaining: 190,
-        hostRemaining: 25,
+        remaining: 35,
+        globalRemaining: 990,
+        hostRemaining: 35,
         usesCredit: false,
         cacheHitExempt: false,
       });
@@ -80,7 +86,7 @@ describe("quota pure logic", () => {
 
     it("blocks with global_daily_limit when the global cap is reached", () => {
       const decision = evaluateGenerationQuota({
-        globalUsedToday: 200,
+        globalUsedToday: 1000,
         hostUsedToday: 1,
         entitlement: null,
         config: BASE_CONFIG,
@@ -98,7 +104,7 @@ describe("quota pure logic", () => {
     it("blocks with host_daily_limit when free host reaches daily cap", () => {
       const decision = evaluateGenerationQuota({
         globalUsedToday: 50,
-        hostUsedToday: 30,
+        hostUsedToday: 40,
         entitlement: null,
         config: BASE_CONFIG,
         now: NOW,
@@ -114,7 +120,7 @@ describe("quota pure logic", () => {
 
     it("caps remaining at the smaller of global and host remaining", () => {
       const decision = evaluateGenerationQuota({
-        globalUsedToday: 197,
+        globalUsedToday: 997,
         hostUsedToday: 0,
         entitlement: null,
         config: BASE_CONFIG,
@@ -125,140 +131,128 @@ describe("quota pure logic", () => {
       if (decision.allowed) {
         expect(decision.remaining).toBe(3);
         expect(decision.globalRemaining).toBe(3);
-        expect(decision.hostRemaining).toBe(30);
+        expect(decision.hostRemaining).toBe(40);
       }
     });
   });
 
-  describe("Polar-ready entitlement overrides", () => {
-    it("allows higher daily usage for an active host_pass entitlement", () => {
-      const decision = evaluateGenerationQuota({
-        globalUsedToday: 60,
-        hostUsedToday: 45,
-        entitlement: {
-          plan: "host_pass",
-          dailyImageLimit: 150,
-          creditBalance: 0,
-          expiresAt: NOW + 60_000,
-        },
-        config: BASE_CONFIG,
-        now: NOW,
-      });
+  describe("paid entitlements", () => {
+    const activePass = {
+      plan: "host_pass" as const,
+      creditBalance: 0,
+      passCreditBalance: 700,
+      expiresAt: NOW + 60_000,
+    };
 
-      expect(decision).toEqual({
+    it("spends the free allowance, then the pass allowance, then prepaid credits", () => {
+      const evaluate = (hostUsedToday: number, passCreditBalance: number) =>
+        evaluateGenerationQuota({
+          globalUsedToday: 0,
+          hostUsedToday,
+          entitlement: { ...activePass, passCreditBalance, creditBalance: 12 },
+          config: BASE_CONFIG,
+          now: NOW,
+        });
+
+      expect(evaluate(10, 700)).toMatchObject({
         allowed: true,
-        remaining: 105,
-        globalRemaining: 140,
-        hostRemaining: 105,
+        remaining: 742,
         usesCredit: false,
-        cacheHitExempt: false,
       });
-    });
-
-    it("falls back to free daily limit when a host_pass entitlement is expired", () => {
-      const decision = evaluateGenerationQuota({
-        globalUsedToday: 40,
-        hostUsedToday: 30,
-        entitlement: {
-          plan: "host_pass",
-          dailyImageLimit: 150,
-          creditBalance: 0,
-          expiresAt: NOW - 1,
-        },
-        config: BASE_CONFIG,
-        now: NOW,
-      });
-
-      expect(decision.allowed).toBe(false);
-      if (!decision.allowed) {
-        expect(decision.reason).toBe("host_daily_limit");
-        expect(decision.remaining).toBe(0);
-      }
-    });
-
-    it("still enforces the global daily cap for paid host_pass users", () => {
-      const decision = evaluateGenerationQuota({
-        globalUsedToday: 200,
-        hostUsedToday: 10,
-        entitlement: {
-          plan: "host_pass",
-          dailyImageLimit: 500,
-          creditBalance: 0,
-          expiresAt: NOW + 60_000,
-        },
-        config: BASE_CONFIG,
-        now: NOW,
-      });
-
-      expect(decision.allowed).toBe(false);
-      if (!decision.allowed) {
-        expect(decision.reason).toBe("global_daily_limit");
-        expect(decision.remaining).toBe(0);
-      }
-    });
-
-    it("uses daily allowance first and then prepaid credits on the credits plan", () => {
-      const withinDaily = evaluateGenerationQuota({
-        globalUsedToday: 10,
-        hostUsedToday: 10,
-        entitlement: {
-          plan: "credits",
-          dailyImageLimit: 30,
-          creditBalance: 12,
-        },
-        config: BASE_CONFIG,
-        now: NOW,
-      });
-
-      expect(withinDaily).toEqual({
-        allowed: true,
-        remaining: 32,
-        globalRemaining: 190,
-        hostRemaining: 32,
-        usesCredit: false,
-        cacheHitExempt: false,
-      });
-
-      const usingCredit = evaluateGenerationQuota({
-        globalUsedToday: 35,
-        hostUsedToday: 30,
-        entitlement: {
-          plan: "credits",
-          dailyImageLimit: 30,
-          creditBalance: 12,
-        },
-        config: BASE_CONFIG,
-        now: NOW,
-      });
-
-      expect(usingCredit).toEqual({
-        allowed: true,
-        remaining: 12,
-        globalRemaining: 165,
-        hostRemaining: 12,
+      expect(evaluate(40, 700)).toMatchObject({
+        remaining: 712,
         usesCredit: true,
-        cacheHitExempt: false,
+        creditSource: "host_pass",
+      });
+      expect(evaluate(40, 0)).toMatchObject({
+        remaining: 12,
+        usesCredit: true,
+        creditSource: "prepaid",
       });
     });
 
-    it("blocks credits plan when both daily allowance and creditBalance are exhausted", () => {
+    it("ignores the pass allowance once the pass has expired", () => {
       const decision = evaluateGenerationQuota({
         globalUsedToday: 40,
-        hostUsedToday: 30,
-        entitlement: {
-          plan: "credits",
-          dailyImageLimit: 30,
-          creditBalance: 0,
-        },
+        hostUsedToday: 40,
+        entitlement: { ...activePass, expiresAt: NOW - 1 },
         config: BASE_CONFIG,
         now: NOW,
       });
 
-      expect(decision.allowed).toBe(false);
-      if (!decision.allowed) {
-        expect(decision.reason).toBe("host_daily_limit");
-        expect(decision.remaining).toBe(0);
-      }
+      expect(decision).toMatchObject({
+        allowed: false,
+        reason: "host_daily_limit",
+      });
+    });
+
+    it("measures paid hosts against the paid global cap instead of the free one", () => {
+      const evaluate = (
+        globalUsedToday: number,
+        entitlement: Parameters<
+          typeof evaluateGenerationQuota
+        >[0]["entitlement"],
+      ) =>
+        evaluateGenerationQuota({
+          globalUsedToday,
+          hostUsedToday: 10,
+          entitlement,
+          config: BASE_CONFIG,
+          now: NOW,
+        });
+      const prepaid = { plan: "credits" as const, creditBalance: 5 };
+
+      expect(evaluate(1000, null)).toMatchObject({
+        allowed: false,
+        reason: "global_daily_limit",
+      });
+      expect(evaluate(1000, activePass).allowed).toBe(true);
+      expect(evaluate(1000, prepaid).allowed).toBe(true);
+      expect(evaluate(5000, prepaid)).toMatchObject({
+        allowed: false,
+        reason: "paid_global_daily_limit",
+      });
+    });
+
+    it("blocks the credits plan when the allowance and balance are both spent", () => {
+      const decision = evaluateGenerationQuota({
+        globalUsedToday: 40,
+        hostUsedToday: 40,
+        entitlement: { plan: "credits", creditBalance: 0 },
+        config: BASE_CONFIG,
+        now: NOW,
+      });
+
+      expect(decision).toMatchObject({
+        allowed: false,
+        reason: "host_daily_limit",
+        remaining: 0,
+      });
+    });
+  });
+
+  describe("findGameQuotaShortfall", () => {
+    const input = {
+      globalUsedToday: 0,
+      hostUsedToday: 20,
+      entitlement: null,
+      config: BASE_CONFIG,
+      now: NOW,
+    };
+
+    it("passes a game that exactly fits and blocks one image more", () => {
+      expect(findGameQuotaShortfall(input, 20)).toBeNull();
+      expect(findGameQuotaShortfall(input, 21)).toMatchObject({
+        reason: "host_daily_limit",
+        requiredImages: 21,
+        remainingImages: 20,
+      });
+    });
+
+    it("blames the global cap when the host still has allowance", () => {
+      expect(
+        findGameQuotaShortfall({ ...input, globalUsedToday: 990 }, 12),
+      ).toMatchObject({ reason: "global_daily_limit", remainingImages: 10 });
     });
   });
 
@@ -269,11 +263,11 @@ describe("quota pure logic", () => {
         hostUsedToday: 500,
         entitlement: {
           plan: "credits",
-          dailyImageLimit: 0,
           creditBalance: 0,
         },
         config: {
           dailyGlobalImageLimit: 0,
+          dailyPaidGlobalImageLimit: 0,
           dailyHostImageLimit: 0,
         },
         now: NOW,
@@ -329,7 +323,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
         await ctx.db.insert("hostEntitlements", {
           userId: hostId,
           plan: "credits",
-          dailyImageLimit: 1,
           creditBalance: 5,
           polarCustomerId: "cus_test_123",
           updatedAt: NOW,
@@ -346,7 +339,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
 
     const dayKey = getUtcDayKey(NOW);
 
-    // 1. Succeeded non-cached image by host (consumes 1 daily slot + 1 credit)
     await t.mutation(internal.game.recordGenerationLedger, {
       dayKey,
       hostUserId,
@@ -361,7 +353,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       createdAt: NOW,
     });
 
-    // 2. Cache hit by host (must NOT count toward quota or deduct credits)
     await t.mutation(internal.game.recordGenerationLedger, {
       dayKey,
       hostUserId,
@@ -376,7 +367,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       createdAt: NOW + 1,
     });
 
-    // 3. Failed and quota_blocked entries (must NOT count toward quota)
     await t.mutation(internal.game.recordGenerationLedger, {
       dayKey,
       hostUserId,
@@ -402,7 +392,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       createdAt: NOW + 3,
     });
 
-    // 4. Succeeded non-cached image by another host on the same day (counts in global only)
     await t.mutation(internal.game.recordGenerationLedger, {
       dayKey,
       hostUserId: otherUserId,
@@ -425,7 +414,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
     expect(usage.hostUsedToday).toBe(1);
     expect(usage.entitlement).toEqual({
       plan: "credits",
-      dailyImageLimit: 1,
       creditBalance: 4,
     });
   });
@@ -450,7 +438,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       now: NOW,
     });
 
-    // Hit before expiry bumps generationCount and lastUsedAt
     const hit = await t.mutation(internal.game.lookupAndTouchImageCache, {
       promptHashes: ["hash_missing", "hash_live"],
       now: NOW + 5_000,
@@ -472,7 +459,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
     expect(updatedDoc?.metadata?.generationCount).toBe(2);
     expect(updatedDoc?.lastUsedAt).toBe(NOW + 5_000);
 
-    // Miss after TTL expires
     const expiredMiss = await t.mutation(
       internal.game.lookupAndTouchImageCache,
       {
@@ -540,11 +526,9 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
           text: "Prompt 3",
           submittedAt: NOW,
         });
-        // Daily limit 1 + 1 prepaid credit = 2 total allowed images
         await ctx.db.insert("hostEntitlements", {
           userId: hostId,
           plan: "credits",
-          dailyImageLimit: 1,
           creditBalance: 1,
           updatedAt: NOW,
         });
@@ -559,7 +543,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
 
     const dayKey = getUtcDayKey(NOW);
 
-    // Reserve 2 slots first (1 daily + 1 credit), leaving 0 remaining
     const firstBatch = await t.mutation(internal.game.reserveGenerationSlots, {
       dayKey,
       hostUserId,
@@ -568,7 +551,8 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       provider: "fal",
       model: "fal/flux-schnell",
       promptIds: [promptIds[0], promptIds[1]],
-      dailyGlobalImageLimit: 100,
+      dailyGlobalImageLimit: 0,
+      dailyPaidGlobalImageLimit: 100,
       dailyHostImageLimit: 1,
       now: NOW,
     });
@@ -578,7 +562,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
     expect(firstBatch[1].allowed).toBe(true);
     expect(firstBatch[1].usesCredit).toBe(true);
 
-    // A second concurrent round reserving before the first batch finishes must be blocked
     const secondBatch = await t.mutation(internal.game.reserveGenerationSlots, {
       dayKey,
       hostUserId,
@@ -587,13 +570,13 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
       provider: "fal",
       model: "fal/flux-schnell",
       promptIds: [promptIds[2]],
-      dailyGlobalImageLimit: 100,
+      dailyGlobalImageLimit: 0,
+      dailyPaidGlobalImageLimit: 100,
       dailyHostImageLimit: 1,
       now: NOW,
     });
     expect(secondBatch[0].allowed).toBe(false);
 
-    // Reserved rows count toward usage and credit is already deducted
     const midUsage = await t.query(internal.game.getQuotaUsageAndEntitlement, {
       hostUserId,
       dayKey,
@@ -601,7 +584,6 @@ describe("generationLedger, hostEntitlements, and imageCache Convex functions", 
     expect(midUsage.hostUsedToday).toBe(2);
     expect(midUsage.entitlement?.creditBalance).toBe(0);
 
-    // Finalizing the credit-backed reservation as failed refunds the credit and frees the reserved slot
     await t.mutation(internal.game.finalizeGenerationReservation, {
       ledgerId: firstBatch[1].ledgerId,
       status: "failed",

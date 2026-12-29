@@ -16,7 +16,7 @@ const steps = [
   {
     icon: Trophy,
     title: "Vote & Win",
-    description: "Card Czar picks the winner each round",
+    description: "Everyone votes, and the most votes wins the round",
   },
 ];
 

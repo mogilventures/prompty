@@ -4,6 +4,7 @@ import { Id } from "../../convex/_generated/dataModel";
 import { useAuth } from "./useAuth";
 import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect } from "react";
+import { getAttribution } from "@/lib/analytics";
 
 export function useRoom(roomId: string | undefined) {
   const { user } = useAuth();
@@ -69,7 +70,7 @@ export function useRoom(roomId: string | undefined) {
     if (!roomId) return;
     
     try {
-      await startGame({ roomId: roomId as Id<"rooms"> });
+      return await startGame({ roomId: roomId as Id<"rooms"> });
     } catch (error) {
       console.error("Failed to start game:", error);
       throw error;
@@ -94,7 +95,7 @@ export function useRoom(roomId: string | undefined) {
     handleUpdateSettings,
     handleStartGame,
     isLoading: roomState === undefined,
-    error: null, // Error handling can be added later if needed
+    error: null,
   };
 }
 
@@ -104,7 +105,10 @@ export function useJoinRoom() {
   
   const handleJoinRoom = useCallback(async (code: string) => {
     try {
-      const result = await joinRoom({ code: code.toUpperCase() });
+      const result = await joinRoom({
+        code: code.toUpperCase(),
+        attribution: getAttribution(),
+      });
       if (result.roomId) {
         navigate(`/room/${result.roomId}`);
         return { success: true, roomId: result.roomId };
@@ -126,20 +130,11 @@ export function useCreateRoom() {
   const createRoom = useMutation(api.rooms.create.createRoom);
   const navigate = useNavigate();
   
-  const handleCreateRoom = useCallback(async (
-    name?: string, 
-    settings?: {
-      maxPlayers?: number;
-      roundsPerGame?: number;
-      timePerRound?: number;
-      isPrivate?: boolean;
-      categories?: string[];
-    }
-  ) => {
+  const handleCreateRoom = useCallback(async () => {
     try {
       const result = await createRoom({
-        name: name || "New Game Room",
-        settings: settings || {}
+        name: "New Game Room",
+        attribution: getAttribution(),
       });
       
       if (result.roomId) {

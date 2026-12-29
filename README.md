@@ -1,6 +1,6 @@
-# AI Image Party
+# Prompty
 
-A multiplayer party game where players generate AI images to match creative prompts. Think Cards Against Humanity meets FAL AI — players submit text prompts to create images, and a rotating "Card Czar" picks the best/funniest submission each round.
+A multiplayer party game where players generate AI images to match creative prompts. Think Cards Against Humanity meets FAL AI — players submit text prompts to create images, then everyone votes and the most votes wins the round.
 
 ## Tech Stack
 

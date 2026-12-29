@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/8bit/button";
 import { LogIn, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { getAttribution } from "@/lib/analytics";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { useToast } from "@/hooks/useToast";
@@ -88,7 +89,7 @@ export const JoinRoomForm = () => {
     setIsJoining(true);
 
     try {
-      const result = await joinRoom({ code: normalizedCode });
+      const result = await joinRoom({ code: normalizedCode, attribution: getAttribution() });
       if (result.success && result.roomId) {
         navigateToRoom(result.roomId);
       }
@@ -108,7 +109,7 @@ export const JoinRoomForm = () => {
         setShowNameModal(false);
 
         try {
-          const result = await joinRoom({ code: code.toUpperCase() });
+          const result = await joinRoom({ code: code.toUpperCase(), attribution: getAttribution() });
           if (result.success && result.roomId) {
             navigateToRoom(result.roomId);
           }

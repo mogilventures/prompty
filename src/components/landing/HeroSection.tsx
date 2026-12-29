@@ -105,7 +105,7 @@ export const HeroSection = () => {
           transition={{ duration: 0.8, delay: 0.2, ease: [0.25, 0.46, 0.45, 0.94] }}
           className="font-display text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight motion-reduce:opacity-100 motion-reduce:transform-none"
         >
-          <TypewriterText text="AI Image Party" delay={reduceMotion ? 0 : 0.3} />
+          <TypewriterText text="Prompty" delay={reduceMotion ? 0 : 0.3} />
         </motion.h1>
 
         {/* Subtitle */}

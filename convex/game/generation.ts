@@ -6,7 +6,18 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { IMAGE_CACHE_TTL_MS } from "../generate/providers";
-import { evaluateGenerationQuota } from "../lib/quota";
+import { recordEvent } from "../lib/events";
+import {
+  evaluateGenerationQuota,
+  getPassCreditBalance,
+  isHostPassActive,
+  isPaidHost,
+} from "../lib/quota";
+import {
+  countGlobalImagesToday,
+  countHostImagesToday,
+  getHostEntitlement,
+} from "../lib/quotaUsage";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.generation;
@@ -460,9 +471,6 @@ export const storeImageCache = internalMutation({
   },
 });
 
-/**
- * Query daily non-cached succeeded generation counts (global + host) and host entitlement.
- */
 export const getQuotaUsageAndEntitlement = internalQuery({
   args: {
     hostUserId: v.id("users"),
@@ -470,6 +478,7 @@ export const getQuotaUsageAndEntitlement = internalQuery({
   },
   returns: v.object({
     globalUsedToday: v.number(),
+    paidGlobalUsedToday: v.number(),
     hostUsedToday: v.number(),
     entitlement: v.union(
       v.null(),
@@ -479,63 +488,28 @@ export const getQuotaUsageAndEntitlement = internalQuery({
           v.literal("host_pass"),
           v.literal("credits")
         ),
-        dailyImageLimit: v.number(),
         creditBalance: v.number(),
+        passCreditBalance: v.optional(v.number()),
         expiresAt: v.optional(v.number()),
       })
     ),
   }),
   handler: async (ctx, args) => {
-    const dayEntries = await ctx.db
-      .query("generationLedger")
-      .withIndex("by_day", (q) => q.eq("dayKey", args.dayKey))
-      .collect();
-
-    let globalUsedToday = 0;
-    for (const entry of dayEntries) {
-      if (
-        (entry.status === "succeeded" || entry.status === "reserved") &&
-        !entry.cacheHit
-      ) {
-        globalUsedToday++;
-      }
-    }
-
-    const hostEntries = await ctx.db
-      .query("generationLedger")
-      .withIndex("by_host_and_day", (q) =>
-        q.eq("hostUserId", args.hostUserId).eq("dayKey", args.dayKey)
-      )
-      .collect();
-
-    let hostUsedToday = 0;
-    for (const entry of hostEntries) {
-      if (
-        (entry.status === "succeeded" || entry.status === "reserved") &&
-        !entry.cacheHit
-      ) {
-        hostUsedToday++;
-      }
-    }
-
-    const entitlementDoc = await ctx.db
-      .query("hostEntitlements")
-      .withIndex("by_user", (q) => q.eq("userId", args.hostUserId))
-      .unique();
-
-    const entitlement = entitlementDoc
-      ? {
-          plan: entitlementDoc.plan,
-          dailyImageLimit: entitlementDoc.dailyImageLimit,
-          creditBalance: entitlementDoc.creditBalance,
-          expiresAt: entitlementDoc.expiresAt,
-        }
-      : null;
-
+    const entitlement = await getHostEntitlement(ctx, args.hostUserId);
     return {
-      globalUsedToday,
-      hostUsedToday,
-      entitlement,
+      globalUsedToday: await countGlobalImagesToday(ctx, args.dayKey, false),
+      paidGlobalUsedToday: await countGlobalImagesToday(ctx, args.dayKey, true),
+      hostUsedToday: await countHostImagesToday(
+        ctx,
+        args.hostUserId,
+        args.dayKey
+      ),
+      entitlement: entitlement && {
+        plan: entitlement.plan,
+        creditBalance: entitlement.creditBalance,
+        passCreditBalance: entitlement.passCreditBalance,
+        expiresAt: entitlement.expiresAt,
+      },
     };
   },
 });
@@ -595,11 +569,6 @@ export const recordGenerationLedger = internalMutation({
   },
 });
 
-/**
- * Atomically check quota limits, reserve ledger slots, and deduct prepaid credits
- * in a single Convex transaction so concurrent rounds cannot overshoot caps or
- * double-spend credits.
- */
 export const reserveGenerationSlots = internalMutation({
   args: {
     dayKey: v.string(),
@@ -610,6 +579,7 @@ export const reserveGenerationSlots = internalMutation({
     model: v.string(),
     promptIds: v.array(v.id("prompts")),
     dailyGlobalImageLimit: v.number(),
+    dailyPaidGlobalImageLimit: v.number(),
     dailyHostImageLimit: v.number(),
     now: v.optional(v.number()),
   },
@@ -624,54 +594,27 @@ export const reserveGenerationSlots = internalMutation({
   ),
   handler: async (ctx, args) => {
     const now = args.now ?? Date.now();
+    const entitlement = await getHostEntitlement(ctx, args.hostUserId);
+    const isPaid = isPaidHost(entitlement, now);
+    let runningGlobalUsed = await countGlobalImagesToday(
+      ctx,
+      args.dayKey,
+      isPaid
+    );
+    let runningHostUsed = await countHostImagesToday(
+      ctx,
+      args.hostUserId,
+      args.dayKey
+    );
+    const runningEntitlement = entitlement && {
+      plan: entitlement.plan,
+      creditBalance: entitlement.creditBalance,
+      passCreditBalance: getPassCreditBalance(entitlement, now),
+      expiresAt: entitlement.expiresAt,
+    };
 
-    const dayEntries = await ctx.db
-      .query("generationLedger")
-      .withIndex("by_day", (q) => q.eq("dayKey", args.dayKey))
-      .collect();
-
-    let runningGlobalUsed = 0;
-    for (const entry of dayEntries) {
-      if (
-        (entry.status === "succeeded" || entry.status === "reserved") &&
-        !entry.cacheHit
-      ) {
-        runningGlobalUsed++;
-      }
-    }
-
-    const hostEntries = await ctx.db
-      .query("generationLedger")
-      .withIndex("by_host_and_day", (q) =>
-        q.eq("hostUserId", args.hostUserId).eq("dayKey", args.dayKey)
-      )
-      .collect();
-
-    let runningHostUsed = 0;
-    for (const entry of hostEntries) {
-      if (
-        (entry.status === "succeeded" || entry.status === "reserved") &&
-        !entry.cacheHit
-      ) {
-        runningHostUsed++;
-      }
-    }
-
-    const entitlementDoc = await ctx.db
-      .query("hostEntitlements")
-      .withIndex("by_user", (q) => q.eq("userId", args.hostUserId))
-      .unique();
-
-    const runningEntitlement = entitlementDoc
-      ? {
-          plan: entitlementDoc.plan,
-          dailyImageLimit: entitlementDoc.dailyImageLimit,
-          creditBalance: entitlementDoc.creditBalance,
-          expiresAt: entitlementDoc.expiresAt,
-        }
-      : null;
-
-    let creditsToDeduct = 0;
+    let blockedCount = 0;
+    let blockReason: string | undefined;
     const reservations: Array<{
       promptId: typeof args.promptIds[number];
       allowed: boolean;
@@ -687,6 +630,7 @@ export const reserveGenerationSlots = internalMutation({
         entitlement: runningEntitlement,
         config: {
           dailyGlobalImageLimit: args.dailyGlobalImageLimit,
+          dailyPaidGlobalImageLimit: args.dailyPaidGlobalImageLimit,
           dailyHostImageLimit: args.dailyHostImageLimit,
         },
         now,
@@ -694,6 +638,8 @@ export const reserveGenerationSlots = internalMutation({
       });
 
       if (!decision.allowed) {
+        blockedCount++;
+        blockReason ??= decision.reason;
         const ledgerId = await ctx.db.insert("generationLedger", {
           dayKey: args.dayKey,
           hostUserId: args.hostUserId,
@@ -726,17 +672,17 @@ export const reserveGenerationSlots = internalMutation({
         estimatedCostUsd: 0,
         cacheHit: false,
         status: "reserved",
+        isPaid: isPaid ? true : undefined,
+        creditSource: decision.creditSource,
         createdAt: now,
       });
 
       runningGlobalUsed++;
       runningHostUsed++;
-      if (decision.usesCredit && runningEntitlement) {
-        runningEntitlement.creditBalance = Math.max(
-          0,
-          runningEntitlement.creditBalance - 1
-        );
-        creditsToDeduct++;
+      if (runningEntitlement && decision.creditSource === "host_pass") {
+        runningEntitlement.passCreditBalance--;
+      } else if (runningEntitlement && decision.creditSource === "prepaid") {
+        runningEntitlement.creditBalance--;
       }
 
       reservations.push({
@@ -747,10 +693,26 @@ export const reserveGenerationSlots = internalMutation({
       });
     }
 
-    if (creditsToDeduct > 0 && entitlementDoc) {
-      await ctx.db.patch(entitlementDoc._id, {
-        creditBalance: Math.max(0, entitlementDoc.creditBalance - creditsToDeduct),
+    if (entitlement && runningEntitlement) {
+      await ctx.db.patch(entitlement._id, {
+        creditBalance: runningEntitlement.creditBalance,
+        ...(isHostPassActive(entitlement, now)
+          ? { passCreditBalance: runningEntitlement.passCreditBalance }
+          : {}),
         updatedAt: now,
+      });
+    }
+
+    if (blockedCount > 0) {
+      await recordEvent(ctx, {
+        name: "quota_blocked",
+        userId: args.hostUserId,
+        roomId: args.roomId,
+        props: {
+          stage: "generation",
+          reason: blockReason ?? "unknown",
+          blockedImages: blockedCount,
+        },
       });
     }
 
@@ -758,10 +720,6 @@ export const reserveGenerationSlots = internalMutation({
   },
 });
 
-/**
- * Finalize a previously reserved generation slot as succeeded or failed.
- * Refunds the reserved credit if generation failed.
- */
 export const finalizeGenerationReservation = internalMutation({
   args: {
     ledgerId: v.id("generationLedger"),
@@ -786,12 +744,16 @@ export const finalizeGenerationReservation = internalMutation({
     });
 
     if (args.status === "failed" && args.refundCredit) {
-      const entitlement = await ctx.db
-        .query("hostEntitlements")
-        .withIndex("by_user", (q) => q.eq("userId", entry.hostUserId))
-        .unique();
+      const entitlement = await getHostEntitlement(ctx, entry.hostUserId);
 
-      if (entitlement) {
+      if (entitlement && entry.creditSource === "host_pass") {
+        if (entitlement.passCreditBalance !== undefined) {
+          await ctx.db.patch(entitlement._id, {
+            passCreditBalance: entitlement.passCreditBalance + 1,
+            updatedAt: Date.now(),
+          });
+        }
+      } else if (entitlement) {
         await ctx.db.patch(entitlement._id, {
           creditBalance: entitlement.creditBalance + 1,
           updatedAt: Date.now(),

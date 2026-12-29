@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
+import { useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/8bit/button";
 import { api } from "../../../../convex/_generated/api";
 import { OnboardingStepProps } from "../OnboardingWizard";
 import { Loader2, CheckCircle } from "lucide-react";
+import { hasCreateRoomIntent } from "@/lib/postLogin";
 
 export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStepProps) {
   const [loading, setLoading] = useState(false);
   const [completed, setCompleted] = useState(false);
   const completeOnboarding = useMutation(api.users.completeOnboarding);
+
+  const isCreatingRoom = hasCreateRoomIntent(useLocation().state);
 
   const username = data.username?.username || "";
   const displayName = data.display?.displayName || username;
@@ -54,7 +58,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
   if (completed) {
     return (
       <div className="space-y-6 text-center">
-        {/* Success animation */}
         <div className="flex justify-center">
           <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center animate-pulse">
             <CheckCircle className="w-10 h-10 text-green-600" />
@@ -64,7 +67,9 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         <div className="space-y-3">
           <h3 className="text-2xl font-bold text-green-700">Welcome aboard! 🎉</h3>
           <p className="text-muted-foreground">
-            Your profile has been set up successfully. Let's start playing!
+            {isCreatingRoom
+              ? "Your profile is ready. Opening your room now."
+              : "Your profile has been set up successfully. Let's start playing!"}
           </p>
         </div>
       </div>
@@ -73,7 +78,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="text-center space-y-2">
         <h3 className="text-lg font-semibold">Ready to play!</h3>
         <p className="text-sm text-muted-foreground">
@@ -81,9 +85,7 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         </p>
       </div>
 
-      {/* Profile summary */}
       <div className="bg-muted/30 rounded-lg p-4 space-y-3">
-        {/* Username */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
             <span className="text-sm">@</span>
@@ -94,7 +96,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
           </div>
         </div>
 
-        {/* Display name */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -107,7 +108,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
           </div>
         </div>
 
-        {/* Avatar */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center">
             {avatarData ? (
@@ -127,7 +127,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         </div>
       </div>
 
-      {/* What's next */}
       <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
         <h4 className="font-medium text-primary mb-2">What's next?</h4>
         <ul className="text-sm text-muted-foreground space-y-1">
@@ -138,7 +137,6 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         </ul>
       </div>
       
-      {/* Navigation buttons */}
       <div className="flex gap-3">
         <Button
           variant="outline"
@@ -158,6 +156,8 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               Completing...
             </>
+          ) : isCreatingRoom ? (
+            "Open My Room"
           ) : (
             "Complete Setup"
           )}

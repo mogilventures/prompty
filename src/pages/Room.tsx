@@ -17,17 +17,16 @@ import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { getPromptPackLabel } from "../../convex/lib/promptPacks";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { HostBillingPanel, type QuotaBlock } from "@/components/billing/HostBillingPanel";
+import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
 
 const Room = () => {
-  // Get roomId from URL params
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
 
-  // User authentication
   const { user, isLoading: userLoading, isAuthenticated } = useAuth();
   const updateUsername = useMutation(api.users.updateUsername);
   
-  // Use the room hook for real data
   const {
     roomState,
     isHost,
@@ -39,23 +38,22 @@ const Room = () => {
     isLoading: roomLoading,
   } = useRoom(roomId);
 
-  // State for UI
   const [showSettings, setShowSettings] = useState(false);
+  const [quotaBlock, setQuotaBlock] = useState<QuotaBlock | null>(null);
+  useCheckoutSuccessToast();
   const reduceMotion = useReducedMotion();
   
-  // Only show username dialog for non-guest accounts missing a username
   const showUsernameDialog =
     !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
 
-  // Page metadata
   useEffect(() => {
     const code = roomState?.room?.code || 'Unknown';
-    document.title = `Room ${code} — AI Image Party`;
+    document.title = `Room ${code} — Prompty`;
     const meta = document.querySelector('meta[name="description"]');
     if (meta) {
       meta.setAttribute(
         "content",
-        `Room ${code} lobby. Invite friends and start the AI Image Party game.`
+        `Room ${code} lobby. Invite friends and start the Prompty game.`
       );
     }
   }, [roomState?.room?.code]);
@@ -67,7 +65,11 @@ const Room = () => {
     }
     
     try {
-      await handleStartGame();
+      const result = await handleStartGame();
+      if (result && result.ok === false) {
+        setQuotaBlock({ message: result.error.message });
+        return;
+      }
       toast.success("Game started!");
       navigate(`/play/${roomId}`);
     } catch (error) {
@@ -82,20 +84,17 @@ const Room = () => {
     
     try {
       await updateUsername({ username: trimmed });
-      // The user query will automatically refresh after the mutation
     } catch (error) {
       console.error("Failed to update username:", error);
     }
   };
 
   const handleUsernameDialogClose = () => {
-    // If user tries to close without setting username, redirect to dashboard
     if (user && !user.username) {
       navigate("/app/dashboard");
     }
   };
 
-  // Show loading state while authentication is being checked
   if (userLoading || roomLoading) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
@@ -107,12 +106,11 @@ const Room = () => {
     );
   }
 
-  // Show room not found if no room state
   if (!roomState) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
         <Helmet>
-          <title>Room not found — AI Image Party</title>
+          <title>Room not found — Prompty</title>
           <meta name="description" content="The room you requested was not found." />
         </Helmet>
         <Header />
@@ -140,10 +138,10 @@ const Room = () => {
   return (
     <>
       <Helmet>
-        <title>Room {room.code} — AI Image Party</title>
+        <title>Room {room.code} — Prompty</title>
         <meta
           name="description"
-          content={`Room ${room.code} lobby. Invite friends and get ready to play AI Image Party.`}
+          content={`Room ${room.code} lobby. Invite friends and get ready to play Prompty.`}
         />
         <link rel="canonical" href={`${window.location.origin}/room/${room._id}`} />
       </Helmet>
@@ -151,14 +149,12 @@ const Room = () => {
       <main className="container mx-auto min-h-screen px-4 pt-16 pb-28">
         <h1 className="sr-only">Room Lobby {room.code}</h1>
 
-        {/* Room Header Card */}
         <motion.div
           initial={reduceMotion ? undefined : { opacity: 0, y: 20 }}
           animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         >
           <Card className="mb-6 relative">
-            {/* Corner pixel decorations */}
             <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
             <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
             <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
@@ -196,18 +192,28 @@ const Room = () => {
         </Card>
         </motion.div>
 
-        {/* Jackbox-style QR Code + Invite Card */}
         <motion.div
           initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
           animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
         >
           <LobbyShareCard
+            roomId={room._id}
             roomCode={room.code}
             roomName={room.name}
             className="mb-6"
           />
         </motion.div>
+
+        {isHost && room.status === "waiting" && (
+          <HostBillingPanel
+            surface="room"
+            returnPath={`/room/${room._id}`}
+            roomId={room._id}
+            quotaBlock={quotaBlock}
+            className="mb-6"
+          />
+        )}
 
         {isFull && (
           <motion.div 
@@ -220,7 +226,6 @@ const Room = () => {
           </motion.div>
         )}
 
-        {/* Room Statistics */}
         <div className="grid grid-cols-3 gap-4 mb-6">
           <Card className="p-4 text-center">
             <p className="text-sm text-muted-foreground">Status</p>
@@ -242,7 +247,6 @@ const Room = () => {
           </Card>
         </div>
 
-        {/* Players Section */}
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -313,7 +317,6 @@ const Room = () => {
           </CardContent>
         </Card>
 
-        {/* Game Settings Display */}
         <Card className="mb-6">
           <CardHeader>
             <CardTitle>Game Settings</CardTitle>
@@ -353,7 +356,6 @@ const Room = () => {
           </CardContent>
         </Card>
 
-        {/* Actions Section (desktop) */}
         <section className="mt-8 hidden md:block">
           {isHost && room.status === "waiting" ? (
             <div className="space-y-4">
@@ -382,7 +384,6 @@ const Room = () => {
         </section>
       </main>
 
-      {/* Mobile fixed action bar */}
       <div className="mobile-bottom-bar fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/90 backdrop-blur md:hidden">
         <div className="container mx-auto flex items-center gap-3 px-4 py-3">
           {isHost && room.status === "waiting" ? (
@@ -414,7 +415,6 @@ const Room = () => {
         </div>
       </div>
 
-      {/* Settings Dialog */}
       {showSettings && isHost && (
         <RoomSettingsDialog
           roomId={room._id}
@@ -430,7 +430,6 @@ const Room = () => {
         />
       )}
 
-      {/* Username Dialog - force open for users without a name */}
       <UsernameDialog 
         open={!!showUsernameDialog} 
         onSubmit={handleUsernameSaved} 

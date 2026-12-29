@@ -2,13 +2,18 @@
 
 import type { Id } from "../_generated/dataModel";
 import { createEnhancedPrompt, resizeAndConvertToWebp } from "./lib";
-import type { ProviderGenerationOutput } from "./providers";
+import {
+  IMAGE_MODEL_COST_USD,
+  ImageSafetyBlockError,
+  type ProviderGenerationOutput,
+} from "./providers";
 
 export const FAL_FLUX_SCHNELL_ENDPOINT =
   "https://fal.run/fal-ai/flux/schnell";
 export const FAL_FLUX_SCHNELL_MODEL = "fal/flux-schnell" as const;
 export const FAL_FLUX_SCHNELL_INFERENCE_STEPS = 4;
-export const FAL_FLUX_SCHNELL_COST_USD = 0.003;
+export const FAL_FLUX_SCHNELL_COST_USD =
+  IMAGE_MODEL_COST_USD[FAL_FLUX_SCHNELL_MODEL];
 
 export interface FalStoragePort {
   store: (blob: Blob) => Promise<Id<"_storage">>;
@@ -53,9 +58,6 @@ export function buildFalFluxRequestBody(
   };
 }
 
-/**
- * Runtime-validate a JSON response from Fal.ai Flux Schnell.
- */
 export function parseFalFluxResponse(payload: unknown): ParsedFalFluxResponse {
   if (!isRecord(payload)) {
     throw new Error("Fal.ai response must be a JSON object");
@@ -63,7 +65,9 @@ export function parseFalFluxResponse(payload: unknown): ParsedFalFluxResponse {
 
   const nsfwFlags = payload.has_nsfw_concepts;
   if (Array.isArray(nsfwFlags) && nsfwFlags[0] === true) {
-    throw new Error("Fal.ai safety checker blocked the generated image");
+    throw new ImageSafetyBlockError(
+      "Fal.ai safety checker blocked the generated image",
+    );
   }
 
   const images = payload.images;
@@ -100,9 +104,6 @@ export function parseFalFluxResponse(payload: unknown): ParsedFalFluxResponse {
   };
 }
 
-/**
- * Generate a 1024x1024 image with Fal.ai Flux Schnell and persist it to Convex Storage as WebP.
- */
 export async function generateWithFal(
   ctx: { storage: FalStoragePort },
   prompt: string,
@@ -133,16 +134,14 @@ export async function generateWithFal(
   });
 
   if (!response.ok) {
-    let detail = response.statusText || "request failed";
-    try {
-      const errorText = (await response.text()).trim();
-      if (errorText.length > 0) {
-        detail = errorText.slice(0, 200);
-      }
-    } catch {
-      // Ignore secondary body read errors; status code is already captured.
+    const errorText = (await response.text().catch(() => "")).trim();
+    const detail =
+      errorText.slice(0, 200) || response.statusText || "request failed";
+    const message = `Fal.ai API error (${response.status}): ${detail}`;
+    if (errorText.includes("content_policy_violation")) {
+      throw new ImageSafetyBlockError(message);
     }
-    throw new Error(`Fal.ai API error (${response.status}): ${detail}`);
+    throw new Error(message);
   }
 
   let payload: unknown;

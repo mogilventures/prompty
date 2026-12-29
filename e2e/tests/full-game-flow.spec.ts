@@ -375,7 +375,7 @@ test.describe("Authentication Flow", () => {
 
     await page.getByRole("button", { name: /sign out/i }).click();
 
-    await expect(page.getByRole("heading", { name: /ai image party/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: /prompty/i })).toBeVisible({ timeout: 10000 });
   });
 });
 

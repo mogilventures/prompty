@@ -1,33 +1,35 @@
-/**
- * Pure image generation quota and Polar-ready entitlement evaluation.
- *
- * All time, usage, entitlement, and configuration inputs are explicit so
- * decisions are deterministic and testable in any runtime (Convex V8, Node, Vitest).
- */
+import { HOST_PASS_PERIOD_IMAGE_CREDITS } from "./polarWebhook";
 
-export const DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT = 200;
-export const DEFAULT_DAILY_HOST_IMAGE_LIMIT = 30;
+export const DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT = 1000;
+export const DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT = 5000;
+export const DEFAULT_DAILY_HOST_IMAGE_LIMIT = 40;
 
 export type HostPlan = "free" | "host_pass" | "credits";
+export type CreditSource = "host_pass" | "prepaid";
 
 export interface HostEntitlementSnapshot {
   plan: HostPlan;
-  dailyImageLimit: number;
   creditBalance: number;
+  passCreditBalance?: number;
   expiresAt?: number;
 }
 
 export interface QuotaLimitsConfig {
   dailyGlobalImageLimit: number;
+  dailyPaidGlobalImageLimit: number;
   dailyHostImageLimit: number;
 }
 
 export interface QuotaEnv {
   DAILY_GLOBAL_IMAGE_LIMIT?: string;
+  DAILY_PAID_GLOBAL_IMAGE_LIMIT?: string;
   DAILY_HOST_IMAGE_LIMIT?: string;
 }
 
-export type QuotaBlockReason = "global_daily_limit" | "host_daily_limit";
+export type QuotaBlockReason =
+  | "global_daily_limit"
+  | "paid_global_daily_limit"
+  | "host_daily_limit";
 
 export type QuotaDecision =
   | {
@@ -36,6 +38,7 @@ export type QuotaDecision =
       globalRemaining: number;
       hostRemaining: number;
       usesCredit: boolean;
+      creditSource?: CreditSource;
       cacheHitExempt: boolean;
     }
   | {
@@ -56,17 +59,26 @@ export interface QuotaEvaluationInput {
   cacheHit?: boolean;
 }
 
-/**
- * Format a UTC day key (`YYYY-MM-DD`) from an epoch timestamp in milliseconds.
- */
+export interface GameQuotaShortfall {
+  reason: QuotaBlockReason;
+  requiredImages: number;
+  remainingImages: number;
+  message: string;
+}
+
+const BLOCK_MESSAGES: Readonly<Record<QuotaBlockReason, string>> = {
+  global_daily_limit:
+    "Free image capacity is used up for today. A Party Pack keeps your room playing, or try again after 00:00 UTC.",
+  paid_global_daily_limit:
+    "Image generation is at capacity for today. Your credits are safe. Please try again after 00:00 UTC.",
+  host_daily_limit:
+    "Host image allowance used up for today. Grab a Party Pack or try again after 00:00 UTC.",
+};
+
 export function getUtcDayKey(timestampMs: number): string {
   return new Date(timestampMs).toISOString().slice(0, 10);
 }
 
-/**
- * Parse a non-negative integer env var, allowing `0` as an explicit kill switch.
- * Falls back to `fallback` when unset or malformed.
- */
 export function parseNonNegativeIntEnv(
   raw: string | undefined,
   fallback: number,
@@ -85,14 +97,15 @@ export function parseNonNegativeIntEnv(
   return parsed;
 }
 
-/**
- * Parse global and default per-host daily image limits from environment variables.
- */
 export function parseQuotaConfig(env: QuotaEnv): QuotaLimitsConfig {
   return {
     dailyGlobalImageLimit: parseNonNegativeIntEnv(
       env.DAILY_GLOBAL_IMAGE_LIMIT,
       DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
+    ),
+    dailyPaidGlobalImageLimit: parseNonNegativeIntEnv(
+      env.DAILY_PAID_GLOBAL_IMAGE_LIMIT,
+      DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
     ),
     dailyHostImageLimit: parseNonNegativeIntEnv(
       env.DAILY_HOST_IMAGE_LIMIT,
@@ -101,75 +114,79 @@ export function parseQuotaConfig(env: QuotaEnv): QuotaLimitsConfig {
   };
 }
 
-function isEntitlementExpired(
-  entitlement: HostEntitlementSnapshot,
-  now: number,
-): boolean {
-  return entitlement.expiresAt !== undefined && entitlement.expiresAt <= now;
+export function getQuotaLimitsConfig(): QuotaLimitsConfig {
+  return parseQuotaConfig({
+    DAILY_GLOBAL_IMAGE_LIMIT: process.env.DAILY_GLOBAL_IMAGE_LIMIT,
+    DAILY_PAID_GLOBAL_IMAGE_LIMIT: process.env.DAILY_PAID_GLOBAL_IMAGE_LIMIT,
+    DAILY_HOST_IMAGE_LIMIT: process.env.DAILY_HOST_IMAGE_LIMIT,
+  });
 }
 
-/**
- * Compute remaining host allowance and whether the next image will consume a prepaid credit.
- */
-function resolveHostAllowance(
-  hostUsedToday: number,
+export function isHostPassActive(
   entitlement: HostEntitlementSnapshot | null,
-  defaultHostDailyLimit: number,
   now: number,
-): { hostRemaining: number; usesCredit: boolean } {
-  const safeHostUsed = Math.max(0, hostUsedToday);
+): boolean {
+  return (
+    entitlement?.plan === "host_pass" &&
+    (entitlement.expiresAt === undefined || entitlement.expiresAt > now)
+  );
+}
 
-  if (!entitlement) {
-    return {
-      hostRemaining: Math.max(0, defaultHostDailyLimit - safeHostUsed),
-      usesCredit: false,
-    };
+export function getPassCreditBalance(
+  entitlement: HostEntitlementSnapshot | null,
+  now: number,
+): number {
+  if (!entitlement || !isHostPassActive(entitlement, now)) {
+    return 0;
   }
+  return Math.max(
+    0,
+    entitlement.passCreditBalance ?? HOST_PASS_PERIOD_IMAGE_CREDITS,
+  );
+}
 
-  const expired = isEntitlementExpired(entitlement, now);
-  const availableCredits = Math.max(0, entitlement.creditBalance);
+export function isPaidHost(
+  entitlement: HostEntitlementSnapshot | null,
+  now: number,
+): boolean {
+  return (
+    isHostPassActive(entitlement, now) || (entitlement?.creditBalance ?? 0) > 0
+  );
+}
 
-  if (entitlement.plan === "free" || expired) {
-    const dailyLimit =
-      entitlement.plan === "free"
-        ? Math.max(0, entitlement.dailyImageLimit)
-        : defaultHostDailyLimit;
-    const dailyRemaining = Math.max(0, dailyLimit - safeHostUsed);
-    return {
-      hostRemaining: dailyRemaining + availableCredits,
-      usesCredit: dailyRemaining === 0 && availableCredits > 0,
-    };
+function resolveHostAllowance(input: QuotaEvaluationInput): {
+  hostRemaining: number;
+  creditSource?: CreditSource;
+} {
+  const dailyRemaining = Math.max(
+    0,
+    input.config.dailyHostImageLimit - Math.max(0, input.hostUsedToday),
+  );
+  const passCredits = getPassCreditBalance(input.entitlement, input.now);
+  const prepaidCredits = Math.max(0, input.entitlement?.creditBalance ?? 0);
+  const hostRemaining = dailyRemaining + passCredits + prepaidCredits;
+
+  if (dailyRemaining > 0 || hostRemaining === 0) {
+    return { hostRemaining };
   }
-
-  // `host_pass` and `credits` plans: daily allowance is consumed first; prepaid credits stack cleanly once exhausted.
-  const dailyLimit = Math.max(0, entitlement.dailyImageLimit);
-  const dailyRemaining = Math.max(0, dailyLimit - safeHostUsed);
-
   return {
-    hostRemaining: dailyRemaining + availableCredits,
-    usesCredit: dailyRemaining === 0 && availableCredits > 0,
+    hostRemaining,
+    creditSource: passCredits > 0 ? "host_pass" : "prepaid",
   };
 }
 
-/**
- * Evaluate whether an image generation is allowed under global and host daily quotas.
- *
- * Cache hits never consume external provider quota and are always allowed.
- */
 export function evaluateGenerationQuota(
   input: QuotaEvaluationInput,
 ): QuotaDecision {
-  const safeGlobalUsed = Math.max(0, input.globalUsedToday);
+  const isPaid = isPaidHost(input.entitlement, input.now);
+  const globalLimit = isPaid
+    ? input.config.dailyPaidGlobalImageLimit
+    : input.config.dailyGlobalImageLimit;
   const globalRemaining = Math.max(
     0,
-    input.config.dailyGlobalImageLimit - safeGlobalUsed,
+    globalLimit - Math.max(0, input.globalUsedToday),
   );
-  const { hostRemaining, usesCredit } = resolveHostAllowance(
-    input.hostUsedToday,
-    input.entitlement,
-    input.config.dailyHostImageLimit,
-    input.now,
-  );
+  const { hostRemaining, creditSource } = resolveHostAllowance(input);
 
   if (input.cacheHit) {
     return {
@@ -182,27 +199,20 @@ export function evaluateGenerationQuota(
     };
   }
 
-  if (globalRemaining <= 0) {
+  if (hostRemaining <= 0 || globalRemaining <= 0) {
+    const reason: QuotaBlockReason =
+      hostRemaining <= 0
+        ? "host_daily_limit"
+        : isPaid
+          ? "paid_global_daily_limit"
+          : "global_daily_limit";
     return {
       allowed: false,
-      reason: "global_daily_limit",
-      remaining: 0,
-      globalRemaining: 0,
-      hostRemaining,
-      message:
-        "Daily image generation limit reached across the game. Please try again tomorrow (UTC).",
-    };
-  }
-
-  if (hostRemaining <= 0) {
-    return {
-      allowed: false,
-      reason: "host_daily_limit",
+      reason,
       remaining: 0,
       globalRemaining,
-      hostRemaining: 0,
-      message:
-        "Host daily image generation limit reached. Upgrade your host plan or try again tomorrow (UTC).",
+      hostRemaining,
+      message: BLOCK_MESSAGES[reason],
     };
   }
 
@@ -211,7 +221,34 @@ export function evaluateGenerationQuota(
     remaining: Math.min(globalRemaining, hostRemaining),
     globalRemaining,
     hostRemaining,
-    usesCredit,
+    usesCredit: creditSource !== undefined,
+    creditSource,
     cacheHitExempt: false,
+  };
+}
+
+export function findGameQuotaShortfall(
+  input: QuotaEvaluationInput,
+  requiredImages: number,
+): GameQuotaShortfall | null {
+  const decision = evaluateGenerationQuota(input);
+  if (decision.remaining >= requiredImages) {
+    return null;
+  }
+
+  const base = { requiredImages, remainingImages: decision.remaining };
+  if (!decision.allowed) {
+    return { ...base, reason: decision.reason, message: decision.message };
+  }
+  if (decision.hostRemaining >= requiredImages) {
+    const reason = isPaidHost(input.entitlement, input.now)
+      ? "paid_global_daily_limit"
+      : "global_daily_limit";
+    return { ...base, reason, message: BLOCK_MESSAGES[reason] };
+  }
+  return {
+    ...base,
+    reason: "host_daily_limit",
+    message: `This game needs up to ${requiredImages} images and you have ${decision.remaining} left. Lower the rounds, grab a Party Pack, or try again after 00:00 UTC.`,
   };
 }

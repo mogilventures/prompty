@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
+import { eventPropsValidator } from "./lib/events";
 
 export default defineSchema({
   ...authTables,
@@ -50,6 +51,7 @@ export default defineSchema({
       categories: v.optional(v.array(v.string())),
     }),
     currentRound: v.optional(v.float64()),
+    currentGameId: v.optional(v.string()),
     createdAt: v.float64(),
     startedAt: v.optional(v.float64()),
     finishedAt: v.optional(v.float64()),
@@ -88,6 +90,7 @@ export default defineSchema({
   // Game rounds
   rounds: defineTable({
     roomId: v.id("rooms"),
+    gameId: v.optional(v.string()),
     roundNumber: v.float64(),
     questionCardId: v.id("questionCards"),
     status: v.union(
@@ -205,9 +208,8 @@ export default defineSchema({
     .index("by_model", ["model"])
     .index("by_usage", ["lastUsedAt"]),
 
-  // Per-event image generation ledger for quota enforcement and cost accounting
   generationLedger: defineTable({
-    dayKey: v.string(), // YYYY-MM-DD UTC
+    dayKey: v.string(),
     hostUserId: v.id("users"),
     roomId: v.id("rooms"),
     roundId: v.id("rounds"),
@@ -221,12 +223,15 @@ export default defineSchema({
       v.literal("failed"),
       v.literal("quota_blocked")
     ),
+    isPaid: v.optional(v.boolean()),
+    creditSource: v.optional(
+      v.union(v.literal("host_pass"), v.literal("prepaid"))
+    ),
     createdAt: v.number(),
   })
-    .index("by_day", ["dayKey"])
+    .index("by_day_and_isPaid", ["dayKey", "isPaid"])
     .index("by_host_and_day", ["hostUserId", "dayKey"]),
 
-  // Polar.sh-ready host entitlement seam for paid plans and credit balances
   hostEntitlements: defineTable({
     userId: v.id("users"),
     plan: v.union(
@@ -234,8 +239,9 @@ export default defineSchema({
       v.literal("host_pass"),
       v.literal("credits")
     ),
-    dailyImageLimit: v.number(),
+    dailyImageLimit: v.optional(v.number()),
     creditBalance: v.number(),
+    passCreditBalance: v.optional(v.number()),
     polarCustomerId: v.optional(v.string()),
     polarSubscriptionId: v.optional(v.string()),
     expiresAt: v.optional(v.number()),
@@ -246,7 +252,48 @@ export default defineSchema({
     .index("by_polar_customer", ["polarCustomerId"])
     .index("by_polar_subscription", ["polarSubscriptionId"]),
 
-  // Idempotency log for verified Polar.sh webhooks
+  polarOrders: defineTable({
+    orderId: v.string(),
+    userId: v.optional(v.id("users")),
+    productKind: v.optional(
+      v.union(
+        v.literal("host_pass"),
+        v.literal("credits_100"),
+        v.literal("credits_500")
+      )
+    ),
+    productId: v.optional(v.string()),
+    polarSubscriptionId: v.optional(v.string()),
+    status: v.union(
+      v.literal("fulfilled"),
+      v.literal("unfulfilled"),
+      v.literal("partially_refunded"),
+      v.literal("refunded")
+    ),
+    creditsGranted: v.number(),
+    creditsRevoked: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_order_id", ["orderId"])
+    .index("by_user_and_product_kind", ["userId", "productKind"])
+    .index("by_status", ["status"]),
+
+  events: defineTable({
+    name: v.string(),
+    anonId: v.string(),
+    userId: v.optional(v.id("users")),
+    roomId: v.optional(v.id("rooms")),
+    gameId: v.optional(v.string()),
+    source: v.optional(v.string()),
+    isInternal: v.boolean(),
+    props: v.optional(eventPropsValidator),
+    createdAt: v.number(),
+  })
+    .index("by_name_and_createdAt", ["name", "createdAt"])
+    .index("by_createdAt", ["createdAt"])
+    .index("by_room", ["roomId"]),
+
   polarWebhookEvents: defineTable({
     webhookId: v.string(),
     eventType: v.string(),

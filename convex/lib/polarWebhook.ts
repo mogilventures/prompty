@@ -6,9 +6,10 @@
  */
 
 export const POLAR_WEBHOOK_TOLERANCE_SECONDS = 300;
-export const HOST_PASS_DAILY_IMAGE_LIMIT = 250;
-export const CREDITS_PACK_100_AMOUNT = 100;
-export const CREDITS_PACK_500_AMOUNT = 500;
+export const HOST_PASS_PERIOD_IMAGE_CREDITS = 700;
+export const HOST_PASS_ONE_TIME_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
+export const PARTY_PACK_IMAGE_CREDITS = 300;
+export const LARGE_PACK_IMAGE_CREDITS = 500;
 
 export type PolarProductKind = "host_pass" | "credits_100" | "credits_500";
 
@@ -59,6 +60,14 @@ export type ParsedPolarWebhookEvent =
       readonly productId?: string;
       readonly polarCustomerId?: string;
       readonly polarSubscriptionId?: string;
+      readonly customerEmail?: string;
+      readonly amountCents?: number;
+    }
+  | {
+      readonly kind: "order.refunded";
+      readonly eventType: "order.refunded";
+      readonly orderId: string;
+      readonly refundedFraction?: number;
     }
   | {
       readonly kind: "subscription.active";
@@ -69,6 +78,7 @@ export type ParsedPolarWebhookEvent =
       readonly productKind?: PolarProductKind;
       readonly productId?: string;
       readonly polarCustomerId?: string;
+      readonly customerEmail?: string;
       readonly expiresAt?: number;
       readonly eventTimestampMs?: number;
     }
@@ -81,6 +91,7 @@ export type ParsedPolarWebhookEvent =
       readonly productKind?: PolarProductKind;
       readonly productId?: string;
       readonly polarCustomerId?: string;
+      readonly customerEmail?: string;
       readonly expiresAt?: number;
       readonly eventTimestampMs?: number;
     }
@@ -195,9 +206,6 @@ function timingSafeEqualBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/**
- * Verify a Polar.sh Standard Webhooks request using HMAC-SHA256 and a replay window.
- */
 export async function verifyPolarWebhookSignature(
   input: VerifyPolarWebhookInput,
 ): Promise<PolarWebhookVerifyResult> {
@@ -327,7 +335,6 @@ function resolveProductKind(
   productId: string | undefined,
   productIdMap?: PolarProductIdMap,
 ): PolarProductKind | undefined {
-  // Prefer authoritative configured product ID over checkout metadata when present.
   if (productId && productIdMap) {
     if (
       productIdMap.hostPassProductId &&
@@ -354,7 +361,6 @@ function resolveProductKind(
 
 function parseTimestampMs(value: unknown): number | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
-    // Polar sends ISO strings, but accept epoch milliseconds if normalized upstream.
     return value < 1e12 ? Math.round(value * 1000) : Math.round(value);
   }
   if (typeof value === "string") {
@@ -410,9 +416,38 @@ function extractUserId(
   return undefined;
 }
 
-/**
- * Parse a verified Polar webhook body into a strict discriminated union.
- */
+function extractCustomerEmail(
+  data: Record<string, unknown>,
+): string | undefined {
+  return isPlainObject(data.customer)
+    ? readOptionalNonEmptyString(data.customer, "email")
+    : undefined;
+}
+
+function readAmountCents(
+  data: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const value = data[key];
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function resolveRefundedFraction(
+  data: Record<string, unknown>,
+): number | undefined {
+  if (data.status === "refunded") {
+    return 1;
+  }
+  const refunded = readAmountCents(data, "refunded_amount");
+  const net = readAmountCents(data, "net_amount");
+  if (refunded === undefined || net === undefined || net === 0) {
+    return undefined;
+  }
+  return Math.min(1, refunded / net);
+}
+
 export function parsePolarWebhookEvent(
   rawBody: string,
   productIdMap?: PolarProductIdMap,
@@ -457,6 +492,7 @@ export function parsePolarWebhookEvent(
   const metadata = isPlainObject(data.metadata) ? data.metadata : null;
   const userId = extractUserId(data, metadata);
   const polarCustomerId = extractCustomerId(data);
+  const customerEmail = extractCustomerEmail(data);
   const productId = extractProductId(data);
   const productKind = resolveProductKind(metadata, productId, productIdMap);
 
@@ -485,6 +521,28 @@ export function parsePolarWebhookEvent(
           productId,
           polarCustomerId,
           polarSubscriptionId,
+          customerEmail,
+          amountCents: readAmountCents(data, "net_amount"),
+        },
+      };
+    }
+
+    case "order.refunded": {
+      const orderId = readOptionalNonEmptyString(data, "id");
+      if (!orderId) {
+        return {
+          ok: false,
+          reason: "invalid_payload",
+          message: "order.refunded payload is missing data.id.",
+        };
+      }
+      return {
+        ok: true,
+        event: {
+          kind: "order.refunded",
+          eventType: "order.refunded",
+          orderId,
+          refundedFraction: resolveRefundedFraction(data),
         },
       };
     }
@@ -515,6 +573,7 @@ export function parsePolarWebhookEvent(
         productKind,
         productId,
         polarCustomerId,
+        customerEmail,
         expiresAt,
         eventTimestampMs,
       };

@@ -5,25 +5,19 @@ import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/8bit/card";
 import { Button } from "@/components/ui/8bit/button";
 import { generateQrCode, qrMatrixToSvgPath } from "@/lib/qrCode";
+import { buildInviteUrl } from "@/lib/inviteUrl";
 import { cn } from "@/lib/utils";
+import { useTrackEvent } from "@/hooks/useAnalytics";
 
 export interface LobbyShareCardProps {
+  roomId: string;
   roomCode: string;
   roomName: string;
   className?: string;
 }
 
-function getInviteUrl(roomCode: string): string {
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://app.prompty.games";
-  return `${origin}/join/${roomCode}`;
-}
-
-function formatDisplayUrl(inviteUrl: string): string {
-  return inviteUrl.replace(/^https?:\/\//, "");
-}
-
 export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
+  roomId,
   roomCode,
   roomName,
   className,
@@ -32,23 +26,29 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const reduceMotion = useReducedMotion();
 
-  const inviteUrl = useMemo(() => getInviteUrl(roomCode), [roomCode]);
-  const displayUrl = useMemo(() => formatDisplayUrl(inviteUrl), [inviteUrl]);
+  const trackEvent = useTrackEvent();
+
+  const { origin, host } = window.location;
+  const displayUrl = `${host}/join/${roomCode}`;
   const canNativeShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const qrSvg = useMemo(() => {
     try {
-      const qr = generateQrCode(inviteUrl, "M");
+      const qr = generateQrCode(buildInviteUrl(origin, roomCode, "qr"), "M");
       return qrMatrixToSvgPath(qr.matrix, 4);
     } catch {
       return null;
     }
-  }, [inviteUrl]);
+  }, [origin, roomCode]);
+
+  const trackInvite = (channel: "code" | "link" | "native") =>
+    trackEvent("invite_shared", { roomId, props: { channel } });
 
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(roomCode);
+      trackInvite("code");
       setCopiedCode(true);
       toast.success("Room code copied!");
       window.setTimeout(() => setCopiedCode(false), 2000);
@@ -59,7 +59,10 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
 
   const handleCopyInviteLink = async () => {
     try {
-      await navigator.clipboard.writeText(inviteUrl);
+      await navigator.clipboard.writeText(
+        buildInviteUrl(origin, roomCode, "invite")
+      );
+      trackInvite("link");
       setCopiedLink(true);
       toast.success("Invite link copied!");
       window.setTimeout(() => setCopiedLink(false), 2000);
@@ -72,10 +75,11 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
     if (!canNativeShare) return;
     try {
       await navigator.share({
-        title: `Join ${roomName} — AI Image Party`,
-        text: `Join my AI Image Party room with code ${roomCode}!`,
-        url: inviteUrl,
+        title: `Join ${roomName} — Prompty`,
+        text: `Join my Prompty room with code ${roomCode}!`,
+        url: buildInviteUrl(origin, roomCode, "share"),
       });
+      trackInvite("native");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
@@ -89,7 +93,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
       className={cn("relative border-primary/50 bg-card", className)}
       data-testid="lobby-share-card"
     >
-      {/* 8-bit pixel corner accents */}
       <div
         className="absolute top-0 left-0 w-1.5 h-1.5 bg-primary -translate-x-px -translate-y-px"
         aria-hidden="true"
@@ -109,7 +112,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
 
       <CardContent className="p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row items-center gap-6">
-          {/* High-contrast pixel QR plate */}
           {qrSvg && (
             <div className="shrink-0 flex flex-col items-center gap-2">
               <div
@@ -138,7 +140,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
             </div>
           )}
 
-          {/* Jackbox-style join instructions & code */}
           <div className="flex-1 w-full text-center sm:text-left space-y-4">
             <div className="space-y-1">
               <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
@@ -150,7 +151,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
               </p>
             </div>
 
-            {/* Big copyable 6-char room code */}
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <button
                 type="button"
@@ -200,7 +200,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
               </Button>
             </div>
 
-            {/* Invite link & native share buttons */}
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
               <Button
                 type="button"

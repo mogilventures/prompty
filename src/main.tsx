@@ -3,6 +3,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { ConvexReactClient } from "convex/react";
 import App from "./App.tsx";
+import { captureFirstTouch } from "./lib/analytics";
 import "./index.css";
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
@@ -41,6 +42,8 @@ const createPersistentStorage = () => {
     }
   };
 };
+
+captureFirstTouch(window.location.search);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
