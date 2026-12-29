@@ -92,7 +92,11 @@ export const getDisplayRoomState = query({
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", room._id))
       .collect();
-    const players = allPlayers.filter((player) => player.status !== "kicked");
+    const players = allPlayers.filter(
+      (player) =>
+        player.status !== "kicked" &&
+        !(player.isBot === true && player.status === "disconnected")
+    );
 
     const currentRound = room.currentRound;
     const roundDoc =

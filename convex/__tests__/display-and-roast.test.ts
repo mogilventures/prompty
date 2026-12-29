@@ -355,6 +355,104 @@ describe("phone and big screen agreement", () => {
   });
 });
 
+describe("solo rooms on the big screen", () => {
+  it("mints a token, counts bot votes and drops bots replaced by a late joiner", async () => {
+    const t = convexTest(schema);
+    const [hostId, joinerId] = await t.run((ctx) =>
+      Promise.all(
+        ["Host", "Joiner"].map((displayName) =>
+          ctx.db.insert("users", { displayName, onboardingCompleted: true })
+        )
+      )
+    );
+    const { roomId, code } = await asUser(t, hostId).mutation(api.rooms.create.createSoloRoom, {
+      autoStart: false,
+    });
+    const token = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken!;
+    expect(token).toMatch(/^[0-9a-f]{48}$/);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(roomId, { status: "playing", currentRound: 1 });
+      const players = await ctx.db
+        .query("players")
+        .withIndex("by_room", (q) => q.eq("roomId", roomId))
+        .collect();
+      const questionCardId = await ctx.db.insert("questionCards", { text: "Q", isActive: true });
+      const roundId = await ctx.db.insert("rounds", {
+        roomId,
+        roundNumber: 1,
+        questionCardId,
+        status: "voting",
+        startedAt: Date.now(),
+        phaseEndTime: Date.now() + 40_000,
+      });
+      const imageIds: Id<"generatedImages">[] = [];
+      for (const player of players) {
+        const promptId = await ctx.db.insert("prompts", {
+          roundId,
+          playerId: player._id,
+          text: "answer",
+          submittedAt: Date.now(),
+        });
+        imageIds.push(
+          await ctx.db.insert("generatedImages", {
+            promptId,
+            imageUrl: "https://example.com/image.webp",
+            generatedAt: Date.now(),
+          })
+        );
+      }
+      const hostImage = imageIds[players.findIndex((player) => player.isHost)];
+      for (const bot of players.filter((player) => player.isBot)) {
+        await ctx.db.insert("votes", {
+          roundId,
+          voterId: bot._id,
+          imageId: hostImage,
+          submittedAt: Date.now(),
+        });
+      }
+    });
+
+    const read = () => t.query(api.rooms.display.getDisplayRoomState, { code, token });
+    const before = await read();
+    expect(before!.players).toHaveLength(4);
+    expect(before!.round).toMatchObject({ votedCount: 3, voterCount: 4 });
+
+    await asUser(t, joinerId).mutation(api.rooms.join.joinRoom, { code });
+
+    const after = await read();
+    const phone = await asUser(t, hostId).query(api.game.getGameState, { roomId });
+    expect(after!.players.map((player) => player._id)).toEqual(
+      phone!.players.map((player) => player._id)
+    );
+    expect(after!.players).toHaveLength(4);
+    expect(after!.round).toMatchObject({ votedCount: 2, voterCount: 4 });
+  });
+
+  it("skips bots when the host leaves and rotates the token for the human successor", async () => {
+    const t = convexTest(schema);
+    const [hostId, joinerId] = await t.run((ctx) =>
+      Promise.all(
+        ["Host", "Joiner"].map((displayName) =>
+          ctx.db.insert("users", { displayName, onboardingCompleted: true })
+        )
+      )
+    );
+    const { roomId, code } = await asUser(t, hostId).mutation(api.rooms.create.createSoloRoom, {
+      autoStart: false,
+    });
+    await asUser(t, joinerId).mutation(api.rooms.join.joinRoom, { code });
+    const oldToken = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken;
+
+    await asUser(t, hostId).mutation(api.rooms.players.leaveRoom, { roomId });
+
+    const room = (await t.run((ctx) => ctx.db.get(roomId)))!;
+    expect(room.hostId).toBe(joinerId);
+    expect(room.displayToken).toMatch(/^[0-9a-f]{48}$/);
+    expect(room.displayToken).not.toBe(oldToken);
+  });
+});
+
 describe("host transfer", () => {
   it("revokes the former host's big screen link and gives the new host a fresh one", async () => {
     const t = convexTest(schema);

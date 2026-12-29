@@ -6,6 +6,7 @@ import { JoinQrCode } from "@/components/room/JoinQrCode";
 import { RoastBubble, VoiceToggle } from "@/components/room/RoastHost";
 import { useDisplayRoom, type DisplayState } from "@/hooks/useDisplayRoom";
 import { useVoiceHost } from "@/hooks/useVoiceHost";
+import { buildInviteUrl } from "@/lib/inviteUrl";
 import { cn } from "@/lib/utils";
 
 type Round = NonNullable<DisplayState["round"]>;
@@ -16,8 +17,8 @@ const IMAGE_OUTLINE =
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 function joinAddress(state: DisplayState) {
-  const url = `${window.location.origin}${state.joinPath}`;
-  return { url, text: url.replace(/^https?:\/\//, "") };
+  const { origin, host } = window.location;
+  return { url: buildInviteUrl(origin, state.code, "qr"), text: `${host}${state.joinPath}` };
 }
 
 function rankPlayers(players: Player[]) {
