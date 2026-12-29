@@ -1,12 +1,14 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "convex/react";
-import { Gamepad2, Image, Sparkles, Users } from "lucide-react";
+import { Bot, Gamepad2, Image, Loader2, Sparkles, Users, Zap } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import CreateRoomButton from "./CreateRoomButton";
 import JoinRoomForm from "./JoinRoomForm";
 import TypewriterText from "@/components/animation/TypewriterText";
 import StatBadge from "./StatBadge";
 import PixelDecoration from "./PixelDecoration";
+import { Button } from "@/components/ui/8bit/button";
+import { useSoloPlay } from "@/hooks/useSoloPlay";
 
 const PRODUCT_HIGHLIGHTS = [
   {
@@ -29,6 +31,7 @@ const PRODUCT_HIGHLIGHTS = [
 export const HeroSection = () => {
   const reduceMotion = useReducedMotion();
   const platformStats = useQuery(api.rooms.state.getPlatformStats);
+  const { startSoloGame, isStartingSolo } = useSoloPlay();
 
   const hasMeaningfulStats = Boolean(
     platformStats &&
@@ -118,32 +121,56 @@ export const HeroSection = () => {
           Generate hilarious AI images to match crazy prompts with friends
         </motion.p>
 
-        {/* Action buttons */}
         <motion.div
-          initial={reduceMotion ? undefined : { opacity: 0, y: 20 }}
+          initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
           animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 1.2, ease: "easeOut" }}
-          className="mx-auto mt-10 flex w-full max-w-3xl flex-col items-stretch gap-4 md:flex-row md:items-start motion-reduce:opacity-100 motion-reduce:transform-none"
+          transition={{ duration: 0.35, delay: 0.9, ease: [0.23, 1, 0.32, 1] }}
+          className="mx-auto mt-10 flex w-full max-w-3xl flex-col gap-4 motion-reduce:opacity-100 motion-reduce:transform-none"
         >
-          <div className="flex-1 flex items-center gap-2">
-            <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
-            <CreateRoomButton />
+          <div className="flex flex-col items-center gap-2">
+            <Button
+              size="xl"
+              variant="neon"
+              onClick={() => void startSoloGame()}
+              disabled={isStartingSolo}
+              data-testid="try-solo-now-button"
+              className="w-full sm:w-auto sm:min-w-[320px] active:scale-[0.96] transition-transform duration-150"
+            >
+              {isStartingSolo ? (
+                <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Zap className="mr-2 h-5 w-5" aria-hidden="true" />
+              )}
+              {isStartingSolo
+                ? "Summoning AI Gremlins..."
+                : "Try Solo Now (No Signup)"}
+            </Button>
+            <p className="text-xs font-mono text-muted-foreground inline-flex items-center gap-1.5">
+              <Bot className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              Instant 2-round match vs visibly-labeled AI Gremlins · Share the code to hot-swap friends in
+            </p>
           </div>
-          <div className="flex-1 flex items-center gap-2">
-            <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
-            <JoinRoomForm />
+
+          <div className="flex w-full flex-col items-stretch gap-4 md:flex-row md:items-start">
+            <div className="flex-1 flex items-center gap-2">
+              <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
+              <CreateRoomButton />
+            </div>
+            <div className="flex-1 flex items-center gap-2">
+              <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
+              <JoinRoomForm />
+            </div>
           </div>
         </motion.div>
 
-        {/* How it works link */}
         <motion.a
-          href="#how-it-works"
+          href="#live-demo"
           initial={reduceMotion ? undefined : { opacity: 0 }}
           animate={reduceMotion ? undefined : { opacity: 1 }}
-          transition={{ duration: 0.4, delay: 1.4 }}
-          className="mt-8 inline-block text-base text-muted-foreground hover:text-foreground hover:underline transition-colors motion-reduce:opacity-100"
+          transition={{ duration: 0.3, delay: 1.1, ease: [0.23, 1, 0.32, 1] }}
+          className="mt-7 inline-block text-base text-muted-foreground hover:text-foreground hover:underline transition-colors motion-reduce:opacity-100"
         >
-          See how it works ↓
+          Or vote on a 5-second sample round ↓
         </motion.a>
 
         {/* Live stats (when meaningful) or honest product highlights */}

@@ -6,6 +6,8 @@ export interface Player {
   score: number;
   hasSubmitted: boolean;
   hasVoted: boolean;
+  isBot?: boolean;
+  botPersona?: string;
 }
 
 export interface GameImage {
@@ -13,6 +15,8 @@ export interface GameImage {
   promptId: string;
   imageUrl: string;
   promptText: string;
+  authorName?: string;
+  authorIsBot?: boolean;
   voteCount: number;
   isWinner: boolean;
   isOwn: boolean;
@@ -23,10 +27,14 @@ export interface RoundInfo {
   status: string;
   phaseEndTime?: number;
   question: string;
+  generationExpectedCount?: number;
+  generationCompletedCount?: number;
 }
 
 export interface RoomInfo {
+  code?: string;
   status: string;
+  isSolo?: boolean;
   currentRound?: number;
   totalRounds: number;
 }

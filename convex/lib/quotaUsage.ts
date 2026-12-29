@@ -26,18 +26,50 @@ export async function countHostImagesToday(
   return countConsumedImages(entries);
 }
 
-export async function countGlobalImagesToday(
+async function listDayEntries(
   ctx: QueryCtx,
   dayKey: string,
   isPaid: boolean,
-): Promise<number> {
-  const entries = await ctx.db
+): Promise<Doc<"generationLedger">[]> {
+  return await ctx.db
     .query("generationLedger")
     .withIndex("by_day_and_isPaid", (q) =>
       q.eq("dayKey", dayKey).eq("isPaid", isPaid ? true : undefined),
     )
     .collect();
-  return countConsumedImages(entries);
+}
+
+export async function countGlobalImagesToday(
+  ctx: QueryCtx,
+  dayKey: string,
+  isPaid: boolean,
+): Promise<number> {
+  const entries = await listDayEntries(ctx, dayKey, isPaid);
+  return countConsumedImages(
+    entries.filter((entry) => entry.isGuestSolo !== true),
+  );
+}
+
+export async function countGuestSoloImagesToday(
+  ctx: QueryCtx,
+  dayKey: string,
+): Promise<number> {
+  const entries = await listDayEntries(ctx, dayKey, false);
+  return countConsumedImages(
+    entries.filter((entry) => entry.isGuestSolo === true),
+  );
+}
+
+export async function isGuestSoloHost(
+  ctx: QueryCtx,
+  room: Doc<"rooms"> | null,
+  hostUserId: Id<"users">,
+): Promise<boolean> {
+  if (room?.isSolo !== true) {
+    return false;
+  }
+  const hostUser = await ctx.db.get(hostUserId);
+  return hostUser?.isAnonymous === true;
 }
 
 export async function getHostEntitlement(

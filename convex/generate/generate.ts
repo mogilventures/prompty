@@ -24,7 +24,7 @@ import {
 } from "./providers";
 import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
 
-const MAX_CONCURRENT_GENERATIONS = 2;
+export const MAX_CONCURRENT_GENERATIONS = 6;
 
 function readProviderEnv(): ProviderEnv {
   return {

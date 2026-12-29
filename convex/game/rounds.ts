@@ -88,7 +88,7 @@ export const startNextRound = internalMutation({
     const scheduledJobId = await ctx.scheduler.runAt(
       phaseEndTime,
       internal.game.transitionPhase,
-      { roundId }
+      { roundId, expectedStatus: "prompt" }
     );
 
     await ctx.db.patch(roundId, {

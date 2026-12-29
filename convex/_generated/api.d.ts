@@ -44,6 +44,7 @@ import type * as lib_constants from "../lib/constants.js";
 import type * as lib_e2eHttpGuard from "../lib/e2eHttpGuard.js";
 import type * as lib_events from "../lib/events.js";
 import type * as lib_gameLogic from "../lib/gameLogic.js";
+import type * as lib_gremlins from "../lib/gremlins.js";
 import type * as lib_logger from "../lib/logger.js";
 import type * as lib_polarCheckout from "../lib/polarCheckout.js";
 import type * as lib_polarWebhook from "../lib/polarWebhook.js";
@@ -99,6 +100,7 @@ declare const fullApi: ApiFromModules<{
   "lib/e2eHttpGuard": typeof lib_e2eHttpGuard;
   "lib/events": typeof lib_events;
   "lib/gameLogic": typeof lib_gameLogic;
+  "lib/gremlins": typeof lib_gremlins;
   "lib/logger": typeof lib_logger;
   "lib/polarCheckout": typeof lib_polarCheckout;
   "lib/polarWebhook": typeof lib_polarWebhook;

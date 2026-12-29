@@ -8,6 +8,7 @@ import { internal } from "../_generated/api";
 import { IMAGE_CACHE_TTL_MS } from "../generate/providers";
 import { recordEvent } from "../lib/events";
 import {
+  DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
   evaluateGenerationQuota,
   getPassCreditBalance,
   isHostPassActive,
@@ -15,8 +16,10 @@ import {
 } from "../lib/quota";
 import {
   countGlobalImagesToday,
+  countGuestSoloImagesToday,
   countHostImagesToday,
   getHostEntitlement,
+  isGuestSoloHost,
 } from "../lib/quotaUsage";
 import { gameLog } from "../lib/logger";
 
@@ -225,9 +228,17 @@ export const checkAllImagesGenerated = internalMutation({
         });
       }
 
-      // Trigger immediate transition to voting with a small delay
-      await ctx.scheduler.runAfter(500, internal.game.transitionPhase, {
-        roundId: args.roundId,
+      const earlyTransitionJobId = await ctx.scheduler.runAfter(
+        500,
+        internal.game.transitionPhase,
+        {
+          roundId: args.roundId,
+          expectedStatus: "generating",
+        }
+      );
+      await ctx.db.patch(args.roundId, {
+        scheduledTransitionId: earlyTransitionJobId,
+        generationCompletedAt: Date.now(),
       });
       log.info("early_transition_scheduled", { roundId: args.roundId });
     }
@@ -297,9 +308,9 @@ export const verifyAndTriggerGeneration = internalMutation({
         generationCompletedCount: 0,
       });
 
-      // Transition to voting phase anyway
       await ctx.scheduler.runAfter(2000, internal.game.transitionPhase, {
         roundId: args.roundId,
+        expectedStatus: "generating",
       });
     }
 
@@ -479,6 +490,7 @@ export const getQuotaUsageAndEntitlement = internalQuery({
   returns: v.object({
     globalUsedToday: v.number(),
     paidGlobalUsedToday: v.number(),
+    guestSoloUsedToday: v.number(),
     hostUsedToday: v.number(),
     entitlement: v.union(
       v.null(),
@@ -499,6 +511,7 @@ export const getQuotaUsageAndEntitlement = internalQuery({
     return {
       globalUsedToday: await countGlobalImagesToday(ctx, args.dayKey, false),
       paidGlobalUsedToday: await countGlobalImagesToday(ctx, args.dayKey, true),
+      guestSoloUsedToday: await countGuestSoloImagesToday(ctx, args.dayKey),
       hostUsedToday: await countHostImagesToday(
         ctx,
         args.hostUserId,
@@ -514,9 +527,6 @@ export const getQuotaUsageAndEntitlement = internalQuery({
   },
 });
 
-/**
- * Record a generation event in generationLedger and optionally deduct 1 prepaid credit.
- */
 export const recordGenerationLedger = internalMutation({
   args: {
     dayKey: v.string(),
@@ -527,6 +537,7 @@ export const recordGenerationLedger = internalMutation({
     model: v.string(),
     estimatedCostUsd: v.number(),
     cacheHit: v.boolean(),
+    isGuestSolo: v.optional(v.boolean()),
     status: v.union(
       v.literal("succeeded"),
       v.literal("failed"),
@@ -538,6 +549,14 @@ export const recordGenerationLedger = internalMutation({
   returns: v.id("generationLedger"),
   handler: async (ctx, args) => {
     const now = args.createdAt ?? Date.now();
+    const isGuestSolo =
+      args.isGuestSolo ??
+      (await isGuestSoloHost(
+        ctx,
+        await ctx.db.get(args.roomId),
+        args.hostUserId
+      ));
+
     const ledgerId = await ctx.db.insert("generationLedger", {
       dayKey: args.dayKey,
       hostUserId: args.hostUserId,
@@ -547,6 +566,7 @@ export const recordGenerationLedger = internalMutation({
       model: args.model,
       estimatedCostUsd: args.estimatedCostUsd,
       cacheHit: args.cacheHit,
+      ...(isGuestSolo ? { isGuestSolo: true } : {}),
       status: args.status,
       createdAt: now,
     });
@@ -581,6 +601,7 @@ export const reserveGenerationSlots = internalMutation({
     dailyGlobalImageLimit: v.number(),
     dailyPaidGlobalImageLimit: v.number(),
     dailyHostImageLimit: v.number(),
+    dailyGuestSoloImageLimit: v.optional(v.number()),
     now: v.optional(v.number()),
   },
   returns: v.array(
@@ -594,13 +615,21 @@ export const reserveGenerationSlots = internalMutation({
   ),
   handler: async (ctx, args) => {
     const now = args.now ?? Date.now();
-    const entitlement = await getHostEntitlement(ctx, args.hostUserId);
-    const isPaid = isPaidHost(entitlement, now);
-    let runningGlobalUsed = await countGlobalImagesToday(
+    const isGuestSolo = await isGuestSoloHost(
       ctx,
-      args.dayKey,
-      isPaid
+      await ctx.db.get(args.roomId),
+      args.hostUserId
     );
+    const dailyGuestSoloImageLimit =
+      args.dailyGuestSoloImageLimit ?? DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT;
+    const entitlement = await getHostEntitlement(ctx, args.hostUserId);
+    const isPaid = !isGuestSolo && isPaidHost(entitlement, now);
+    let runningGlobalUsed = isGuestSolo
+      ? 0
+      : await countGlobalImagesToday(ctx, args.dayKey, isPaid);
+    let runningGuestSoloUsed = isGuestSolo
+      ? await countGuestSoloImagesToday(ctx, args.dayKey)
+      : 0;
     let runningHostUsed = await countHostImagesToday(
       ctx,
       args.hostUserId,
@@ -626,12 +655,15 @@ export const reserveGenerationSlots = internalMutation({
     for (const promptId of args.promptIds) {
       const decision = evaluateGenerationQuota({
         globalUsedToday: runningGlobalUsed,
+        guestSoloUsedToday: runningGuestSoloUsed,
         hostUsedToday: runningHostUsed,
+        isGuestSolo,
         entitlement: runningEntitlement,
         config: {
           dailyGlobalImageLimit: args.dailyGlobalImageLimit,
           dailyPaidGlobalImageLimit: args.dailyPaidGlobalImageLimit,
           dailyHostImageLimit: args.dailyHostImageLimit,
+          dailyGuestSoloImageLimit,
         },
         now,
         cacheHit: false,
@@ -649,6 +681,7 @@ export const reserveGenerationSlots = internalMutation({
           model: args.model,
           estimatedCostUsd: 0,
           cacheHit: false,
+          ...(isGuestSolo ? { isGuestSolo: true } : {}),
           status: "quota_blocked",
           createdAt: now,
         });
@@ -671,13 +704,18 @@ export const reserveGenerationSlots = internalMutation({
         model: args.model,
         estimatedCostUsd: 0,
         cacheHit: false,
+        ...(isGuestSolo ? { isGuestSolo: true } : {}),
         status: "reserved",
         isPaid: isPaid ? true : undefined,
         creditSource: decision.creditSource,
         createdAt: now,
       });
 
-      runningGlobalUsed++;
+      if (isGuestSolo) {
+        runningGuestSoloUsed++;
+      } else {
+        runningGlobalUsed++;
+      }
       runningHostUsed++;
       if (runningEntitlement && decision.creditSource === "host_pass") {
         runningEntitlement.passCreditBalance--;

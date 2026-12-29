@@ -7,6 +7,9 @@ import { gameLog } from "../lib/logger";
 
 const log = gameLog.phases;
 
+export const MINIMUM_PHASE_DURATION_MS = 1000;
+export const EARLY_TRANSITION_MIN_DELAY_MS = 500;
+
 export function getPromptPhaseDurationMs(timePerRound?: number): number {
   return Math.min(300, Math.max(30, timePerRound || 60)) * 1000;
 }
@@ -26,9 +29,42 @@ export function getPhaseDuration(status: string, promptDurationMs?: number): num
   }
 }
 
+export function computeMinimumPhaseRemainingMs(
+  status: string,
+  phaseEndTime: number | undefined,
+  now: number,
+  promptDurationMs?: number
+): number {
+  if (!phaseEndTime || status === "generating" || status === "complete") {
+    return 0;
+  }
+  const phaseDuration = getPhaseDuration(status, promptDurationMs);
+  const phaseStartTime = phaseEndTime - phaseDuration;
+  const elapsedMs = now - phaseStartTime;
+  return elapsedMs < MINIMUM_PHASE_DURATION_MS
+    ? MINIMUM_PHASE_DURATION_MS - elapsedMs
+    : 0;
+}
+
+export function computeEarlyTransitionDelayMs(
+  status: string,
+  phaseEndTime: number | undefined,
+  now: number,
+  promptDurationMs?: number
+): number {
+  const remainingMinMs = computeMinimumPhaseRemainingMs(
+    status,
+    phaseEndTime,
+    now,
+    promptDurationMs
+  );
+  return Math.max(EARLY_TRANSITION_MIN_DELAY_MS, remainingMinMs);
+}
+
 export const transitionPhase = internalMutation({
   args: {
     roundId: v.id("rounds"),
+    expectedStatus: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -40,25 +76,56 @@ export const transitionPhase = internalMutation({
       return null;
     }
 
+    if (args.expectedStatus && round.status !== args.expectedStatus) {
+      log.debug("stale_transition_ignored", {
+        roundId: args.roundId,
+        expectedStatus: args.expectedStatus,
+        actualStatus: round.status,
+      });
+      return null;
+    }
+
     log.debug("current_status", { roundId: args.roundId, status: round.status });
 
-    const MINIMUM_PHASE_DURATION_MS = 1000; // 1 second minimum
+    const now = Date.now();
     if (round.phaseEndTime && round.status !== "generating" && round.status !== "complete") {
       let promptDurationMs: number | undefined;
       if (round.status === "prompt") {
         const roomForTiming = await ctx.db.get(round.roomId);
         promptDurationMs = getPromptPhaseDurationMs(roomForTiming?.settings.timePerRound);
       }
-      const phaseDuration = getPhaseDuration(round.status, promptDurationMs);
-      const phaseStartTime = round.phaseEndTime - phaseDuration;
-      const timeInPhase = Date.now() - phaseStartTime;
+      const remainingMinMs = computeMinimumPhaseRemainingMs(
+        round.status,
+        round.phaseEndTime,
+        now,
+        promptDurationMs
+      );
 
-      if (timeInPhase < MINIMUM_PHASE_DURATION_MS) {
-        log.warn("duplicate_transition_ignored", {
-          roundId: args.roundId,
-          status: round.status,
-          timeInPhaseMs: timeInPhase,
-        });
+      if (remainingMinMs > 0) {
+        if (!round.scheduledTransitionId) {
+          const rescheduledJobId = await ctx.scheduler.runAfter(
+            remainingMinMs,
+            internal.game.transitionPhase,
+            {
+              roundId: args.roundId,
+              expectedStatus: round.status,
+            }
+          );
+          await ctx.db.patch(args.roundId, {
+            scheduledTransitionId: rescheduledJobId,
+          });
+          log.info("early_transition_rescheduled", {
+            roundId: args.roundId,
+            status: round.status,
+            delayMs: remainingMinMs,
+          });
+        } else {
+          log.warn("duplicate_transition_ignored", {
+            roundId: args.roundId,
+            status: round.status,
+            remainingMinMs,
+          });
+        }
         return null;
       }
     }
@@ -77,10 +144,11 @@ export const transitionPhase = internalMutation({
           .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
           .collect();
 
+        const phaseEndTime = now + GAME_CONFIG.GENERATION_PHASE_DURATION;
         await ctx.db.patch(args.roundId, {
           status: "generating",
-          phaseEndTime: Date.now() + GAME_CONFIG.GENERATION_PHASE_DURATION,
-          generationStartedAt: Date.now(),
+          phaseEndTime,
+          generationStartedAt: now,
           generationExpectedCount: prompts.length,
           generationCompletedCount: 0,
         });
@@ -96,9 +164,9 @@ export const transitionPhase = internalMutation({
         });
 
         const generatingScheduledJobId = await ctx.scheduler.runAt(
-          Date.now() + GAME_CONFIG.GENERATION_PHASE_DURATION,
+          phaseEndTime,
           internal.game.transitionPhase,
-          { roundId: args.roundId }
+          { roundId: args.roundId, expectedStatus: "generating" }
         );
 
         await ctx.db.patch(args.roundId, {
@@ -108,17 +176,22 @@ export const transitionPhase = internalMutation({
       }
 
       case "generating": {
+        const phaseEndTime = now + GAME_CONFIG.VOTING_PHASE_DURATION;
         await ctx.db.patch(args.roundId, {
           status: "voting",
-          phaseEndTime: Date.now() + GAME_CONFIG.VOTING_PHASE_DURATION,
+          phaseEndTime,
         });
 
         log.info("transitioning_to_voting", { roundId: args.roundId });
 
+        await ctx.scheduler.runAfter(0, internal.game.castGremlinVotes, {
+          roundId: args.roundId,
+        });
+
         const votingScheduledJobId = await ctx.scheduler.runAt(
-          Date.now() + GAME_CONFIG.VOTING_PHASE_DURATION,
+          phaseEndTime,
           internal.game.transitionPhase,
-          { roundId: args.roundId }
+          { roundId: args.roundId, expectedStatus: "voting" }
         );
 
         await ctx.db.patch(args.roundId, {
@@ -128,9 +201,10 @@ export const transitionPhase = internalMutation({
       }
 
       case "voting": {
+        const phaseEndTime = now + GAME_CONFIG.RESULTS_PHASE_DURATION;
         await ctx.db.patch(args.roundId, {
           status: "results",
-          phaseEndTime: Date.now() + GAME_CONFIG.RESULTS_PHASE_DURATION,
+          phaseEndTime,
         });
 
         log.info("transitioning_to_results", { roundId: args.roundId });
@@ -140,9 +214,9 @@ export const transitionPhase = internalMutation({
         });
 
         const resultsScheduledJobId = await ctx.scheduler.runAt(
-          Date.now() + GAME_CONFIG.RESULTS_PHASE_DURATION,
+          phaseEndTime,
           internal.game.transitionPhase,
-          { roundId: args.roundId }
+          { roundId: args.roundId, expectedStatus: "results" }
         );
 
         await ctx.db.patch(args.roundId, {
@@ -154,7 +228,7 @@ export const transitionPhase = internalMutation({
       case "results": {
         await ctx.db.patch(args.roundId, {
           status: "complete",
-          endedAt: Date.now(),
+          endedAt: now,
         });
 
         log.info("round_complete", { roundId: args.roundId });

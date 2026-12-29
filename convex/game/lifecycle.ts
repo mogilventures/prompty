@@ -13,10 +13,13 @@ import {
 } from "../lib/quota";
 import {
   countGlobalImagesToday,
+  countGuestSoloImagesToday,
   countHostImagesToday,
   getHostEntitlement,
+  isGuestSoloHost,
 } from "../lib/quotaUsage";
 import { getPromptPhaseDurationMs } from "./phases";
+import { buildPublicRecapSnapshot } from "./scoring";
 
 const log = gameLog.lifecycle;
 
@@ -29,7 +32,8 @@ const startGameResultValidator = v.union(
       reason: v.union(
         v.literal("global_daily_limit"),
         v.literal("paid_global_daily_limit"),
-        v.literal("host_daily_limit")
+        v.literal("host_daily_limit"),
+        v.literal("guest_solo_daily_limit")
       ),
       requiredImages: v.number(),
       remainingImages: v.number(),
@@ -75,13 +79,20 @@ export const startGame = mutation({
     const now = Date.now();
     const dayKey = getUtcDayKey(now);
     const entitlement = await getHostEntitlement(ctx, room.hostId);
+    const isGuestSolo = await isGuestSoloHost(ctx, room, room.hostId);
     const shortfall = findGameQuotaShortfall(
       {
-        globalUsedToday: await countGlobalImagesToday(
-          ctx,
-          dayKey,
-          isPaidHost(entitlement, now)
-        ),
+        isGuestSolo,
+        guestSoloUsedToday: isGuestSolo
+          ? await countGuestSoloImagesToday(ctx, dayKey)
+          : 0,
+        globalUsedToday: isGuestSolo
+          ? 0
+          : await countGlobalImagesToday(
+              ctx,
+              dayKey,
+              isPaidHost(entitlement, now)
+            ),
         hostUsedToday: await countHostImagesToday(ctx, room.hostId, dayKey),
         entitlement,
         config: getQuotaLimitsConfig(),
@@ -210,7 +221,7 @@ export const initializeGame = internalMutation({
     const scheduledJobId = await ctx.scheduler.runAt(
       phaseEndTime,
       internal.game.transitionPhase,
-      { roundId }
+      { roundId, expectedStatus: "prompt" }
     );
 
     await ctx.db.patch(roundId, {
@@ -239,9 +250,20 @@ export const endGame = internalMutation({
       return null;
     }
 
+    const finishedAt = Date.now();
     await ctx.db.patch(args.roomId, {
       status: "finished",
-      finishedAt: Date.now(),
+      finishedAt,
+    });
+
+    const snapshot = await buildPublicRecapSnapshot(
+      ctx,
+      { ...room, status: "finished", finishedAt },
+      finishedAt
+    );
+    const recapId = await ctx.db.insert("gameRecaps", {
+      roomId: args.roomId,
+      ...snapshot,
     });
 
     const allPlayers = await ctx.db
@@ -249,10 +271,13 @@ export const endGame = internalMutation({
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .collect();
 
-    const activePlayers = allPlayers.filter((p) => p.status !== "kicked");
+    const activePlayers = allPlayers.filter(
+      (p) => p.status !== "kicked" && !(p.isBot === true && p.status === "disconnected")
+    );
     const topScore = activePlayers.reduce((max, p) => Math.max(max, p.score), 0);
 
     for (const player of activePlayers) {
+      if (player.isBot === true) continue;
       const user = await ctx.db.get(player.userId);
       if (!user) continue;
 
@@ -277,6 +302,7 @@ export const endGame = internalMutation({
 
     log.info("game_ended", {
       roomId: args.roomId,
+      recapId,
       playerCount: activePlayers.length,
       topScore,
     });
@@ -298,6 +324,13 @@ export const playAgain = mutation({
 
     if (room.hostId !== userId) {
       throw new Error("Only the host can start a rematch");
+    }
+
+    const hostUser = await ctx.db.get(userId);
+    if (room.isSolo && hostUser?.isAnonymous === true) {
+      throw new Error(
+        "Your gremlins want a rematch — sign in with email to host full games with friends."
+      );
     }
 
     if (room.status !== "finished") {

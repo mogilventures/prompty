@@ -1,14 +1,135 @@
-import { mutation, internalMutation } from "../_generated/server";
+import { mutation, internalMutation, type MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { gameLog } from "../lib/logger";
 import {
   calculateVotingEligibility,
   haveAllEligiblePlayersVoted,
 } from "../lib/gameLogic";
+import {
+  getGremlinPersona,
+  selectGremlinVoteImageId,
+  type GremlinVoteCandidate,
+} from "../lib/gremlins";
+import { computeEarlyTransitionDelayMs } from "./phases";
 
 const log = gameLog.voting;
+
+function isValidVotableImage(img: { error?: string; imageUrl: string }): boolean {
+  return (
+    !img.error &&
+    img.imageUrl.length > 0 &&
+    !img.imageUrl.startsWith("/placeholder.svg")
+  );
+}
+
+async function castMissingGremlinVotesForRound(
+  ctx: MutationCtx,
+  roundId: Id<"rounds">
+): Promise<number> {
+  const round = await ctx.db.get(roundId);
+  if (!round || round.status !== "voting") {
+    return 0;
+  }
+
+  const roomPlayers = await ctx.db
+    .query("players")
+    .withIndex("by_room", (q) => q.eq("roomId", round.roomId))
+    .collect();
+
+  const connectedBots = roomPlayers.filter(
+    (p) => p.status === "connected" && p.isBot === true
+  );
+  if (connectedBots.length === 0) {
+    return 0;
+  }
+
+  const prompts = await ctx.db
+    .query("prompts")
+    .withIndex("by_round", (q) => q.eq("roundId", roundId))
+    .collect();
+
+  const validCandidates: Array<GremlinVoteCandidate<Id<"generatedImages">>> = [];
+
+  for (const prompt of prompts) {
+    const imgs = await ctx.db
+      .query("generatedImages")
+      .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+      .collect();
+    for (const img of imgs) {
+      if (!isValidVotableImage(img)) {
+        continue;
+      }
+      validCandidates.push({
+        imageId: img._id,
+        authorPlayerId: prompt.playerId,
+        promptText: prompt.text,
+      });
+    }
+  }
+
+  if (validCandidates.length === 0) {
+    return 0;
+  }
+
+  let votesCast = 0;
+  for (const bot of connectedBots) {
+    const existingVote = await ctx.db
+      .query("votes")
+      .withIndex("by_round_and_voter", (q) =>
+        q.eq("roundId", roundId).eq("voterId", bot._id)
+      )
+      .unique();
+
+    if (existingVote) {
+      continue;
+    }
+
+    const persona = getGremlinPersona(bot.botPersona);
+    const chosenImageId = selectGremlinVoteImageId({
+      botPlayerId: bot._id,
+      personaId: persona.id,
+      roundSeed: `${round._id}:${round.roundNumber}`,
+      candidates: validCandidates,
+    });
+
+    if (!chosenImageId) {
+      continue;
+    }
+
+    await ctx.db.insert("votes", {
+      roundId,
+      voterId: bot._id,
+      imageId: chosenImageId,
+      submittedAt: Date.now(),
+    });
+    votesCast += 1;
+    log.info("bot_vote_created", {
+      roundId,
+      botPlayerId: bot._id,
+      imageId: chosenImageId,
+      persona: persona.id,
+    });
+  }
+
+  return votesCast;
+}
+
+export const castGremlinVotes = internalMutation({
+  args: {
+    roundId: v.id("rounds"),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await castMissingGremlinVotesForRound(ctx, args.roundId);
+    await ctx.scheduler.runAfter(0, internal.game.checkAllPlayersVoted, {
+      roundId: args.roundId,
+    });
+    return null;
+  },
+});
 
 export const submitVote = mutation({
   args: {
@@ -45,7 +166,6 @@ export const submitVote = mutation({
     }
     const currentRoundNumber = room.currentRound;
 
-    // Use the latest round for this number so rematches in the same room stay collision-free
     const round = await ctx.db
       .query("rounds")
       .withIndex("by_room_and_number", (q) =>
@@ -97,6 +217,8 @@ export const submitVote = mutation({
       log.info("vote_created", { voteId, playerId: player._id });
     }
 
+    await castMissingGremlinVotesForRound(ctx, round._id);
+
     await ctx.scheduler.runAfter(0, internal.game.checkAllPlayersVoted, {
       roundId: round._id,
     });
@@ -120,11 +242,12 @@ export const checkAllPlayersVoted = internalMutation({
       return null;
     }
 
-    const connectedPlayers = await ctx.db
+    const roomPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", round.roomId))
-      .filter((q) => q.eq(q.field("status"), "connected"))
       .collect();
+
+    const connectedPlayers = roomPlayers.filter((p) => p.status === "connected");
 
     if (connectedPlayers.length === 0) {
       log.warn("no_connected_players", { roundId: args.roundId });
@@ -152,47 +275,92 @@ export const checkAllPlayersVoted = internalMutation({
       return null;
     }
 
+    const votablePrompts = images
+      .filter((item) => item.images.some(isValidVotableImage))
+      .map((item) => item.prompt);
+
     const submittedVotes = await ctx.db
       .query("votes")
       .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
       .collect();
 
-    const eligibility = calculateVotingEligibility(connectedPlayers, prompts);
+    const eligibility =
+      votablePrompts.length > 0
+        ? calculateVotingEligibility(connectedPlayers, votablePrompts)
+        : [];
     const eligibleVoters = eligibility.filter((e) => e.isEligible).length;
-    const allEligibleVoted = haveAllEligiblePlayersVoted(eligibility, submittedVotes);
+    const shouldAdvance =
+      votablePrompts.length === 0 ||
+      eligibleVoters === 0 ||
+      haveAllEligiblePlayersVoted(eligibility, submittedVotes);
 
     log.debug("vote_status", {
       roundId: args.roundId,
       totalImages,
+      votablePromptCount: votablePrompts.length,
       eligibleVoters,
       votesSubmitted: submittedVotes.length,
-      allVoted: allEligibleVoted,
+      shouldAdvance,
     });
 
-    if (allEligibleVoted) {
+    if (shouldAdvance) {
       log.info("all_players_voted", {
         roundId: args.roundId,
         eligibleVoters,
       });
 
+      const now = Date.now();
+      const delayMs = computeEarlyTransitionDelayMs(
+        round.status,
+        round.phaseEndTime,
+        now
+      );
+
       if (round.scheduledTransitionId) {
-        try {
-          await ctx.scheduler.cancel(round.scheduledTransitionId);
-          log.debug("cancelled_scheduled_transition", { roundId: args.roundId });
-        } catch (error) {
-          log.warn("could_not_cancel_transition", { roundId: args.roundId, error });
+        const existingJob = await ctx.db.system.get(round.scheduledTransitionId);
+        if (existingJob) {
+          if (existingJob.state.kind === "inProgress") {
+            return null;
+          }
+          if (
+            existingJob.state.kind === "pending" &&
+            existingJob.scheduledTime <= now + delayMs + 50
+          ) {
+            return null;
+          }
+          if (existingJob.state.kind === "pending") {
+            try {
+              await ctx.scheduler.cancel(round.scheduledTransitionId);
+              log.debug("cancelled_scheduled_transition", {
+                roundId: args.roundId,
+              });
+            } catch (error) {
+              log.warn("could_not_cancel_transition", {
+                roundId: args.roundId,
+                error,
+              });
+            }
+          }
         }
       }
 
+      const earlyTransitionJobId = await ctx.scheduler.runAfter(
+        delayMs,
+        internal.game.transitionPhase,
+        {
+          roundId: args.roundId,
+          expectedStatus: "voting",
+        }
+      );
+
       await ctx.db.patch(args.roundId, {
-        scheduledTransitionId: undefined,
+        scheduledTransitionId: earlyTransitionJobId,
       });
 
-      await ctx.scheduler.runAfter(0, internal.game.transitionPhase, {
+      log.info("early_transition_scheduled", {
         roundId: args.roundId,
+        delayMs,
       });
-
-      log.info("early_transition_scheduled", { roundId: args.roundId });
     }
 
     return null;
