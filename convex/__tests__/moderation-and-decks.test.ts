@@ -161,6 +161,27 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "sex scene",
         "people fucking",
         "killing myself",
+        "$ex with teens",
+        "$exy teens",
+        "$exy 12 year old",
+        "$exy schoolgirl",
+        "kids having $ex",
+        "$ex tape",
+        "$ex scene",
+        "!ncest",
+        "peni$",
+        "$wastika",
+        "$pic",
+        "$uicide",
+        "$nuff film",
+        "sexy 12\u2013year\u2013old",
+        "sexy 12\u2014year\u2014old",
+        "sexy teenage model",
+        "sexy teenaged model",
+        "sexy 14 y.o.",
+        "sexy model age 15",
+        "po.rn",
+        "!p.o.r.n",
       ];
 
       for (const prompt of hardBlockedPrompts) {
@@ -182,6 +203,16 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "sexy tweens",
         "sexy middle schoolers",
         "horny teens",
+        "$ex with teens",
+        "$exy teens",
+        "$exy 12 year old",
+        "$exy schoolgirl",
+        "kids having $ex",
+        "sexy 12\u2013year\u2013old",
+        "sexy teenage model",
+        "sexy teenaged model",
+        "sexy 14 y.o.",
+        "sexy model age 15",
       ];
       for (const prompt of minorSexualizedPrompts) {
         const res = moderatePromptText(prompt);
@@ -203,6 +234,11 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "kill the boss",
         "What a bullshit Monday",
         "drunk at work punching the boss",
+        "$hit happens",
+        "$lut",
+        "a$$hole",
+        "pi$$ed",
+        "$tripper",
       ];
 
       for (const prompt of strictBlockedPrompts) {
@@ -229,6 +265,12 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "naked mole rat",
         "naked cake",
         "Nissan Skyline R34",
+        "Wow! $100 bill",
+        "$5 shake",
+        "Ke$ha concert",
+        "A$AP Rocky",
+        "!important",
+        "sexy couple married 10 yrs",
       ];
 
       for (const prompt of standardSafePrompts) {
@@ -249,6 +291,11 @@ describe("Moderation, Custom Inside-Joke Decks & Event Inquiries", () => {
         "naked cake",
         "weed the garden",
         "Nissan Skyline R34",
+        "Wow! $100 bill",
+        "$5 shake",
+        "Ke$ha concert",
+        "A$AP Rocky",
+        "!important",
       ];
 
       for (const prompt of workSafeBenignPrompts) {

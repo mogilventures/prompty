@@ -74,13 +74,14 @@ const LEET_MAP: Readonly<Record<string, string>> = {
   "@": "a",
 };
 
-const AGE_TOKEN_REGEX = /^(?:1[0-7]|[1-9])(?:yos?|y\/os?|yrs?|years?)$/;
+const AGE_TOKEN_REGEX = /^(?:1[0-7]|[1-9])(?:y\.?o\.?s?|y\/os?|yrs?|years?)$/;
 
 function normalizeBase(input: string): string {
   const stripped = input
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
     .toLowerCase();
 
   let mapped = "";
@@ -128,6 +129,36 @@ function normalizeLeetVariant(base: string): string {
     .trim();
 }
 
+function decodeFullSymbolLeet(token: string): string {
+  return decodeWordInternalLeet(
+    token.replace(/\$/g, "s").replace(/!(?=!*[a-z0-9])/g, "i")
+  );
+}
+
+function normalizeFullSymbolLeet(base: string): string {
+  return tokenizeBase(base)
+    .map((token) => decodeFullSymbolLeet(token))
+    .join(" ")
+    .trim();
+}
+
+function normalizeDotStripped(
+  base: string,
+  options: { readonly stripBoundary: boolean }
+): string {
+  return tokenizeBase(base)
+    .map((token) => {
+      const noDots = token.replace(/\./g, "");
+      if (options.stripBoundary) {
+        return decodeWordInternalLeet(stripBoundaryPunctuation(noDots));
+      }
+      return decodeFullSymbolLeet(noDots);
+    })
+    .filter((token) => token.length > 0)
+    .join(" ")
+    .trim();
+}
+
 function normalizePunctuationStripped(
   base: string,
   options: { readonly stripDigits: boolean; readonly decodeLeet: boolean }
@@ -160,7 +191,7 @@ function collapseSpacedTokens(base: string): string {
 }
 
 const MINOR_INDICATOR_REGEX =
-  /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|pre\s*teens?|tweens?|middle\s*schoolers?|high\s*schoolers?|schoolgirls?|schoolboys?|teens?|teenagers?|girls?|boys?|(?:1[0-7]|[1-9])\s*(?:yos?|y\/os?|yrs?(?:\s*olds?)?|years?\s*olds?)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\s*(?:years?|yrs?)\s*olds?)\b/;
+  /\b(?:child|children|kid|kids|minor|minors|underage|toddler|toddlers|infant|infants|preteen|preteens|pre\s*teens?|tweens?|middle\s*schoolers?|high\s*schoolers?|schoolgirls?|schoolboys?|teens?|teenaged?|teenagers?|girls?|boys?|age\s+(?:1[0-7]|[1-9])|(?:1[0-7]|[1-9])\s*(?:y\.?o\.?s?|y\/os?|yrs?\s*olds?|years?\s*olds?)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen)\s*(?:years?|yrs?)\s*olds?)\b/;
 
 const SEXUAL_INDICATOR_REGEX =
   /\b(?:nude|nudes|nudity|naked(?!\s+(?:mole\s+rats?|eye|(?:wedding\s+|birthday\s+)?cakes?)\b)|nsfw|porn\w*|p\*+rn\w*|sex\w*|erotic\w*|hentai|lingerie|fetish|explicit|horny|stripper\w*|striptease\w*|stripping\s+(?:naked|off|clothes|down)|strip\s+(?:club|poker|dance|dancing|tease)|seductiv\w*|topless|bottomless|undress\w*|genital\w*|orgasm\w*|blowjobs?|handjobs?)\b/;
@@ -237,7 +268,10 @@ export function moderatePromptText(
     normalizePunctuationStripped(base, { stripDigits: false, decodeLeet: false }),
     normalizePunctuationStripped(base, { stripDigits: true, decodeLeet: false }),
     normalizeLeetVariant(base),
+    normalizeFullSymbolLeet(base),
     normalizePunctuationStripped(base, { stripDigits: true, decodeLeet: true }),
+    normalizeDotStripped(base, { stripBoundary: true }),
+    normalizeDotStripped(base, { stripBoundary: false }),
     collapseSpacedTokens(base),
   ];
 
