@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
+import { SAFE_ROAST_LINE } from "../lib/roast";
 
 const llm = vi.hoisted(() => ({ create: vi.fn() }));
 
@@ -211,6 +212,23 @@ describe("display state secrecy", () => {
   });
 });
 
+describe("display vote progress", () => {
+  it("ignores votes from disconnected players", async () => {
+    const t = convexTest(schema);
+    const { roomCode, roundId, playerIds, imageIds } = await seedGame(t, "voting");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await vote(t, roundId, playerIds[1], imageIds[0]);
+    await t.run((ctx) => ctx.db.patch(playerIds[0], { status: "disconnected" }));
+
+    const state = await t.query(api.rooms.display.getDisplayRoomState, {
+      code: roomCode,
+      token: "secret-token",
+    });
+
+    expect(state?.round).toMatchObject({ votedCount: 1, voterCount: 2 });
+  });
+});
+
 describe("roast master", () => {
   it("falls back to the curated bank without API keys", async () => {
     const t = convexTest(schema);
@@ -258,19 +276,39 @@ describe("roast master", () => {
     expect(JSON.stringify(llm.create.mock.calls)).not.toContain("TestPlayer");
   });
 
+  it.each(["Go kill  yourself!", "Go kill__yourself!", "Go kill - yourself!"])(
+    "replaces the model line %j with the safe line",
+    async (unsafe) => {
+      vi.stubEnv("OPENAI_API_KEY", "test-key");
+      llm.create.mockResolvedValue({
+        choices: [{ message: { content: JSON.stringify({ intro: "Here we go", winner: unsafe }) } }],
+      });
+      const t = convexTest(schema);
+      const { roundId } = await seedGame(t, "results");
+
+      const [, winner] = await roastAndRead(t, roundId);
+
+      expect(winner.line).toBe(SAFE_ROAST_LINE);
+    }
+  );
+
   it.each([
-    ["an API error", () => llm.create.mockRejectedValue(new Error("offline"))],
+    ["an API error", "request_failed", () => llm.create.mockRejectedValue(new Error("secret payload"))],
     [
       "malformed output",
-      () => llm.create.mockResolvedValue({ choices: [{ message: { content: "nope" } }] }),
+      "invalid_response",
+      () => llm.create.mockResolvedValue({ choices: [{ message: { content: "secret payload" } }] }),
     ],
-  ])("falls back on %s", async (_name, arrange) => {
+  ])("falls back on %s and logs only the reason", async (_name, reason, arrange) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     arrange();
     const t = convexTest(schema);
     const { roundId } = await seedGame(t, "results");
 
     expect(await roastAndRead(t, roundId)).toHaveLength(2);
+    expect(warn.mock.calls).toEqual([["[roast] LLM failed, using fallback", { reason }]]);
+    warn.mockRestore();
   });
 
   it.each([

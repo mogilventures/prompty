@@ -162,6 +162,11 @@ export const getDisplayRoomState = query({
           : [];
 
       const card = await ctx.db.get(roundDoc.questionCardId);
+      const eligible = calculateVotingEligibility(
+        players.filter((player) => player.status === "connected"),
+        prompts
+      ).filter((entry) => entry.isEligible);
+      const votedIds = new Set(votes.map((vote) => vote.voterId));
 
       round = {
         status: roundDoc.status,
@@ -174,11 +179,8 @@ export const getDisplayRoomState = query({
         submittedCount: prompts.length,
         generationExpectedCount: roundDoc.generationExpectedCount ?? 0,
         generationCompletedCount: roundDoc.generationCompletedCount ?? 0,
-        votedCount: new Set(votes.map((vote) => vote.voterId)).size,
-        voterCount: calculateVotingEligibility(
-          players.filter((player) => player.status === "connected"),
-          prompts
-        ).filter((entry) => entry.isEligible).length,
+        votedCount: eligible.filter(({ playerId }) => votedIds.has(playerId)).length,
+        voterCount: eligible.length,
         images: sortByImageId(images.flat()),
         ...(revealed && roundDoc.roastLines ? { roastLines: roundDoc.roastLines } : {}),
       };

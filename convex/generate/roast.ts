@@ -83,7 +83,12 @@ async function writeRoast(
       }
     }
   } catch (error) {
-    console.warn("[roast] LLM failed, using fallback", error instanceof Error ? error.message : error);
+    const reason = deadline.signal.aborted
+      ? "timeout"
+      : error instanceof SyntaxError
+        ? "invalid_response"
+        : "request_failed";
+    console.warn("[roast] LLM failed, using fallback", { reason });
   } finally {
     clearTimeout(timer);
   }

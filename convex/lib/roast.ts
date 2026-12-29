@@ -41,9 +41,9 @@ export function isSafeLine(line: string): boolean {
     plain.toLowerCase().replace(/_/g, " ").replace(/[013457@$]/g, (char) => LEET[char]),
     plain.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().replace(/[\d_]+/g, " "),
   ];
-  return variants.map(joinSpacedLetters).every(
-    (text) => !BLOCKED_ANYWHERE.test(text) && !BLOCKED_WORDS.test(text)
-  );
+  return variants
+    .map((text) => joinSpacedLetters(text).replace(/[\s_-]+/gu, " ").trim())
+    .every((text) => !BLOCKED_ANYWHERE.test(text) && !BLOCKED_WORDS.test(text));
 }
 
 function winnerLabel(names: string[], shown: number): string {
