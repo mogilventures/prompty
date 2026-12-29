@@ -11,6 +11,7 @@ type Round = NonNullable<DisplayState["round"]>;
 
 const PANEL = "rounded-2xl bg-black/80 p-[1.5vmin]";
 const IMAGE = "rounded-lg object-cover outline outline-1 -outline-offset-1 outline-[oklch(1_0_0/0.1)]";
+const MAX_WINNER_CARDS = 4;
 
 function PopIn({ children, className }: { children: ReactNode; className?: string }) {
   return (
@@ -45,21 +46,32 @@ function WinnerPopIn({ round }: { round: Round }) {
   if (winners.length === 0 && !roast) return null;
 
   return (
-    <PopIn key="winner" className="max-w-[55vw] space-y-[1vmin]">
-      {winners.map((winner) => (
-        <div key={winner._id} className="flex items-center gap-[1.5vmin]">
-          <img src={winner.imageUrl} alt={winner.promptText} className={cn(IMAGE, "h-[18vmin] w-[18vmin]")} />
-          <div className="min-w-0">
-            <p className="flex items-center gap-[1vmin] text-[3.5vmin] leading-tight text-yellow-300">
-              <Crown className="h-[1em] w-[1em] shrink-0" strokeWidth={2} aria-hidden="true" />
-              <span className="truncate">{winner.authorName}</span>
-            </p>
-            <p className="line-clamp-2 text-[2.5vmin] leading-tight">“{winner.promptText}”</p>
-            <p className="text-[2.2vmin] tabular-nums text-white/70">{winner.voteCount} votes</p>
+    <PopIn key="winner" className="flex max-w-[70vw] flex-col gap-[1vmin]">
+      <div className={cn("grid gap-[1.5vmin]", winners.length > 1 && "grid-cols-2")}>
+        {winners.slice(0, MAX_WINNER_CARDS).map((winner) => (
+          <div key={winner._id} data-testid="overlay-winner" className="flex min-w-0 items-center gap-[1.5vmin]">
+            <img
+              src={winner.imageUrl}
+              alt={winner.promptText}
+              className={cn(IMAGE, "h-[16vmin] w-[16vmin] shrink-0")}
+            />
+            <div className="min-w-0">
+              <p className="flex items-center gap-[1vmin] text-[3.2vmin] leading-tight text-yellow-300">
+                <Crown className="h-[1em] w-[1em] shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span className="truncate">{winner.authorName}</span>
+              </p>
+              <p className="line-clamp-2 break-words text-[2.3vmin] leading-tight">“{winner.promptText}”</p>
+              <p className="text-[2vmin] tabular-nums text-white/70">{winner.voteCount} {winner.voteCount === 1 ? "vote" : "votes"}</p>
+            </div>
           </div>
-        </div>
-      ))}
-      {roast && <p className="text-pretty text-[2.6vmin] leading-tight">{roast}</p>}
+        ))}
+      </div>
+      {winners.length > MAX_WINNER_CARDS && (
+        <p className="self-start rounded-full bg-white/15 px-[1.5vmin] text-[2.4vmin] text-yellow-300">
+          +{winners.length - MAX_WINNER_CARDS} more winners
+        </p>
+      )}
+      {roast && <p className="shrink-0 text-pretty break-words text-[2.6vmin] leading-tight">{roast}</p>}
     </PopIn>
   );
 }

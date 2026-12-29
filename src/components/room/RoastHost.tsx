@@ -59,8 +59,8 @@ export function RoastBubble({ lines, className }: { lines: string[]; className?:
   );
 }
 
-export function RoastHost({ lines }: { lines: string[] }) {
-  const voice = useVoiceHost(lines);
+export function RoastHost({ lines, scope }: { lines: string[]; scope: string }) {
+  const voice = useVoiceHost(lines, scope);
   if (lines.length === 0) return null;
 
   return (

@@ -227,13 +227,6 @@ const VotingPhase: React.FC<VotingPhaseProps> = ({
                     {image.promptText}
                   </div>
 
-                  {/* Vote Count Badge */}
-                  {image.voteCount > 0 && (
-                    <div className="absolute top-2 right-2 bg-primary text-primary-foreground px-2 py-1 text-xs font-bold rounded-none">
-                      {image.voteCount} 🗳️
-                    </div>
-                  )}
-
                   {/* Own Image Indicator */}
                   {image.isOwn && (
                     <div
@@ -336,10 +329,9 @@ const VotingPhase: React.FC<VotingPhaseProps> = ({
               </Button>
               <div className="absolute bottom-2 left-2 bg-background/90 border border-foreground px-3 py-2 rounded-none">
                 <p className="text-sm font-medium">{imagesToShow[lightboxImage].promptText}</p>
-                <p className="text-xs text-muted-foreground">
-                  {imagesToShow[lightboxImage].voteCount} votes
-                  {imagesToShow[lightboxImage].isOwn && " • Your image"}
-                </p>
+                {imagesToShow[lightboxImage].isOwn && (
+                  <p className="text-xs text-muted-foreground">Your image</p>
+                )}
               </div>
             </motion.div>
           </motion.div>

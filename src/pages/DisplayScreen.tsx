@@ -30,7 +30,7 @@ function rankPlayers(players: Player[]) {
 
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <main className="flex h-dvh flex-col gap-[2vmin] overflow-hidden p-[3vmin] antialiased">
+    <main className="display-screen flex h-dvh flex-col gap-[2vmin] overflow-hidden p-[3vmin] antialiased">
       {children}
     </main>
   );
@@ -379,7 +379,7 @@ function Stage({
 export default function DisplayScreen() {
   const { state, secondsLeft } = useDisplayRoom();
   const roast = state?.round?.roastLines?.map((entry) => entry.line) ?? [];
-  const voice = useVoiceHost(roast);
+  const voice = useVoiceHost(roast, `${state?.code}:${state?.currentRound}`);
 
   if (state === undefined) {
     return (

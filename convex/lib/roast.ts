@@ -10,6 +10,60 @@ export type RoastLine = Infer<typeof roastLineValidator>;
 
 export type RoastOutcome = "single" | "tie" | "none";
 
+export const MAX_LINE_LENGTH = 220;
+
+export const SAFE_ROAST_LINE = "The crowd has spoken — this round was pure chaos!";
+
+const BLOCKED_ANYWHERE =
+  /f+u+c+k|s+h+i+t|b+i+t+c+h|c+u+n+t|n+i+g+g+(?:e+r|a+)|f+a+g+g+o+t|w+h+o+r+e|p+o+r+n|h+i+t+l+e+r|killyourself|https?:\/\/|www\./;
+
+const BLOCKED_WORDS =
+  /\b(?:ass|asses|asshole|arse|bastard|piss(?:ed)?|dick|cock|pussy|tits?|boobs?|penis|vagina|dildo|cum|jizz|wank(?:er)?|twat|slut|sex|sexy|sexual|nude|naked|horny|orgasm|rape[ds]?|raping|rapist|pedo|pedophile|molest(?:er|ed)?|incest|suicide|kys|fag|retard(?:ed)?|spic|chink|kike|gook|coon|dyke|tranny|wetback|paki|nazis?|kill yourself)\b/;
+
+const LEET: Record<string, string> = {
+  "0": "o",
+  "1": "i",
+  "3": "e",
+  "4": "a",
+  "5": "s",
+  "7": "t",
+  "@": "a",
+  $: "s",
+};
+
+function joinSpacedLetters(text: string): string {
+  return text.replace(/(?<=\b\w)[^\w]+(?=\w\b)/g, "");
+}
+
+export function isSafeLine(line: string): boolean {
+  const plain = line.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "");
+  const variants = [
+    plain.toLowerCase().replace(/_/g, " ").replace(/[013457@$]/g, (char) => LEET[char]),
+    plain.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().replace(/[\d_]+/g, " "),
+  ];
+  return variants.map(joinSpacedLetters).every(
+    (text) => !BLOCKED_ANYWHERE.test(text) && !BLOCKED_WORDS.test(text)
+  );
+}
+
+function winnerLabel(names: string[], shown: number): string {
+  if (shown >= names.length) return names.join(" and ");
+  const rest = names.length - shown;
+  const others = `and ${rest} ${rest === 1 ? "other" : "others"}`;
+  return shown === 1 ? `${names[0]} ${others}` : `${names.slice(0, shown).join(", ")}, ${others}`;
+}
+
+export function finalizeRoastLine(template: string, names: string[]): string {
+  let shown = names.length;
+  let line: string;
+  do {
+    line = template.split("{winner}").join(winnerLabel(names, shown));
+    shown--;
+  } while (line.length > MAX_LINE_LENGTH && shown > 0);
+  line = line.slice(0, MAX_LINE_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
+  return isSafeLine(line) ? line : SAFE_ROAST_LINE;
+}
+
 const INTRO_LINES = [
   "The votes are in, and frankly, I have concerns about all of you.",
   "Drumroll please. Or just bang on the coffee table, I'm not picky.",
@@ -43,6 +97,8 @@ const WINNER_LINES: Record<RoastOutcome, string[]> = {
 function pick(lines: string[]): string {
   return lines[Math.floor(Math.random() * lines.length)];
 }
+
+export const ROAST_BANKS = [...INTRO_LINES, ...Object.values(WINNER_LINES).flat()];
 
 export function fallbackRoast(outcome: RoastOutcome): { intro: string; winner: string } {
   return { intro: pick(INTRO_LINES), winner: pick(WINNER_LINES[outcome]) };

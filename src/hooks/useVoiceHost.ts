@@ -18,7 +18,7 @@ function saveMuted(muted: boolean): void {
   }
 }
 
-export function useVoiceHost(lines: string[]) {
+export function useVoiceHost(lines: string[], scope: string) {
   const supported =
     typeof window !== "undefined" &&
     "speechSynthesis" in window &&
@@ -45,7 +45,7 @@ export function useVoiceHost(lines: string[]) {
     () => () => {
       if (supported) window.speechSynthesis.cancel();
     },
-    [supported]
+    [supported, script, scope]
   );
 
   const unlock = useCallback(() => {

@@ -144,7 +144,7 @@ export function RoomSettingsDialog({
               })}
             />
           </div>
-          
+
           {/* Private Room */}
           <div className="flex items-center justify-between">
             <Label htmlFor="isPrivate">Private Room</Label>

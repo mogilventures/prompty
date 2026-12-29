@@ -6,10 +6,10 @@ import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { fallbackRoast, type RoastOutcome } from "../lib/roast";
+import { fallbackRoast, finalizeRoastLine, type RoastOutcome } from "../lib/roast";
 
 const LLM_TIMEOUT_MS = 6000;
-const MAX_LINE_LENGTH = 220;
+const MAX_OUTPUT_TOKENS = 200;
 
 const SYSTEM_PROMPT = [
   "You are the announcer of a Jackbox-style party game.",
@@ -20,19 +20,25 @@ const SYSTEM_PROMPT = [
   'Reply with JSON: {"intro": string, "winner": string}.',
 ].join(" ");
 
-async function requestRoastJson(input: string): Promise<string | null | undefined> {
+async function requestRoastJson(
+  input: string,
+  signal: AbortSignal,
+): Promise<string | null | undefined> {
   const openAiKey = process.env.OPENAI_API_KEY?.trim();
   if (openAiKey) {
-    const openai = new OpenAI({ apiKey: openAiKey, timeout: LLM_TIMEOUT_MS, maxRetries: 0 });
-    const response = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      response_format: { type: "json_object" },
-      max_tokens: 200,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: input },
-      ],
-    });
+    const openai = new OpenAI({ apiKey: openAiKey, maxRetries: 0 });
+    const response = await openai.chat.completions.create(
+      {
+        model: "gpt-4o-mini",
+        response_format: { type: "json_object" },
+        max_tokens: MAX_OUTPUT_TOKENS,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: input },
+        ],
+      },
+      { signal },
+    );
     return response.choices[0]?.message.content;
   }
 
@@ -48,7 +54,8 @@ async function requestRoastJson(input: string): Promise<string | null | undefine
       config: {
         systemInstruction: SYSTEM_PROMPT,
         responseMimeType: "application/json",
-        httpOptions: { timeout: LLM_TIMEOUT_MS },
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        abortSignal: signal,
       },
     });
     return response.text;
@@ -62,19 +69,23 @@ async function writeRoast(
   answers: string[],
   outcome: RoastOutcome,
 ): Promise<{ intro: string; winner: string }> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), LLM_TIMEOUT_MS);
   try {
-    const raw = await requestRoastJson(JSON.stringify({ question, winningAnswers: answers, outcome }));
+    const raw = await requestRoastJson(
+      JSON.stringify({ question, winningAnswers: answers, outcome }),
+      deadline.signal,
+    );
     if (raw) {
       const { intro, winner } = JSON.parse(raw);
       if (typeof intro === "string" && typeof winner === "string" && intro.trim() && winner.trim()) {
-        return {
-          intro: intro.trim().slice(0, MAX_LINE_LENGTH),
-          winner: winner.trim().slice(0, MAX_LINE_LENGTH),
-        };
+        return { intro: intro.trim(), winner: winner.trim() };
       }
     }
   } catch (error) {
     console.warn("[roast] LLM failed, using fallback", error instanceof Error ? error.message : error);
+  } finally {
+    clearTimeout(timer);
   }
   return fallbackRoast(outcome);
 }
@@ -97,15 +108,15 @@ export const generateRoast = internalAction({
       winners.map((winner) => winner.promptText),
       outcome,
     );
-    const names = winners.map((winner) => winner.name).join(" and ");
+    const names = winners.map((winner) => winner.name);
 
     await ctx.runMutation(internal.game.storeRoastLines, {
       roundId: args.roundId,
       roastLines: [
-        { kind: "intro", line: roast.intro.split("{winner}").join(names) },
+        { kind: "intro", line: finalizeRoastLine(roast.intro, names) },
         {
           kind: "winner",
-          line: roast.winner.split("{winner}").join(names),
+          line: finalizeRoastLine(roast.winner, names),
           ...(winners[0] ? { imageId: winners[0].imageId } : {}),
         },
       ],

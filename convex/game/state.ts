@@ -6,7 +6,7 @@ import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { countVotesPerImage } from "../lib/gameLogic";
+import { countVotesPerImage, sortByImageId } from "../lib/gameLogic";
 import { roastLineValidator, type RoastLine } from "../lib/roast";
 
 /**
@@ -81,7 +81,6 @@ export const getGameState = query({
           .unique()
       : null;
 
-    // Get current round
     let round:
       | {
           _id: Id<"rounds">;
@@ -96,7 +95,6 @@ export const getGameState = query({
 
     const currentRoundNum = room.currentRound;
     if (currentRoundNum) {
-      // Use the latest round for this number so rematches in the same room stay collision-free
       const roundData = await ctx.db
         .query("rounds")
         .withIndex("by_room_and_number", (q) =>
@@ -232,7 +230,7 @@ export const getGameState = query({
             promptText: prompt.text,
             ...(authorName !== undefined ? { authorName } : {}),
             ...(authorIsBot !== undefined ? { authorIsBot } : {}),
-            voteCount: voteCounts.get(img._id) || 0,
+            voteCount: round.status === "results" ? (voteCounts.get(img._id) ?? 0) : 0,
             isWinner:
               round.status === "results" &&
               (voteCounts.get(img._id) || 0) === maxVotes &&
@@ -240,10 +238,9 @@ export const getGameState = query({
             isOwn: currentPlayer?._id === prompt.playerId,
           }));
         })
-      ).then((results) => results.flat());
+      ).then((results) => sortByImageId(results.flat()));
     }
 
-    // Get current player's prompt and vote
     const myPrompt =
       round && currentPlayer
         ? await ctx.db

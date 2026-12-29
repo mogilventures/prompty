@@ -130,6 +130,7 @@ export default function GameClient() {
               <>
                 <section className="lg:col-span-8 space-y-4">
                   <RoastHost
+                    scope={`${roomId}:${gameState.round?._id}`}
                     lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
                   />
                   <PhaseComponent

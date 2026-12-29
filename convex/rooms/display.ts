@@ -2,7 +2,7 @@ import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { getPhaseDuration, getPromptPhaseDurationMs } from "../game/phases";
-import { calculateVotingEligibility, countVotesPerImage } from "../lib/gameLogic";
+import { calculateVotingEligibility, countVotesPerImage, sortByImageId } from "../lib/gameLogic";
 import { roastLineValidator } from "../lib/roast";
 import { createDisplayToken } from "./helpers";
 
@@ -136,33 +136,29 @@ export const getDisplayRoomState = query({
 
       const images =
         revealed || roundDoc.status === "voting"
-          ? (
-              await Promise.all(
-                prompts.map(async (prompt) => {
-                  const generated = await ctx.db
-                    .query("generatedImages")
-                    .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
-                    .collect();
-                  return generated.map((image) => {
-                    const voteCount = voteCounts.get(image._id) ?? 0;
-                    return {
-                      _id: image._id,
-                      imageUrl: image.imageUrl,
-                      promptText: prompt.text,
-                      ...(revealed
-                        ? {
-                            authorName: nameById.get(prompt.playerId) ?? "Guest",
-                            voteCount,
-                            isWinner: maxVotes > 0 && voteCount === maxVotes,
-                          }
-                        : {}),
-                    };
-                  });
-                })
-              )
+          ? await Promise.all(
+              prompts.map(async (prompt) => {
+                const generated = await ctx.db
+                  .query("generatedImages")
+                  .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+                  .collect();
+                return generated.map((image) => {
+                  const voteCount = voteCounts.get(image._id) ?? 0;
+                  return {
+                    _id: image._id,
+                    imageUrl: image.imageUrl,
+                    promptText: prompt.text,
+                    ...(revealed
+                      ? {
+                          authorName: nameById.get(prompt.playerId) ?? "Guest",
+                          voteCount,
+                          isWinner: maxVotes > 0 && voteCount === maxVotes,
+                        }
+                      : {}),
+                  };
+                });
+              })
             )
-              .flat()
-              .sort((a, b) => a._id.localeCompare(b._id))
           : [];
 
       const card = await ctx.db.get(roundDoc.questionCardId);
@@ -183,7 +179,7 @@ export const getDisplayRoomState = query({
           players.filter((player) => player.status === "connected"),
           prompts
         ).filter((entry) => entry.isEligible).length,
-        images,
+        images: sortByImageId(images.flat()),
         ...(revealed && roundDoc.roastLines ? { roastLines: roundDoc.roastLines } : {}),
       };
     }
