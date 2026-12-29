@@ -103,6 +103,10 @@ export function haveAllEligiblePlayersVoted(
   return eligiblePlayers.every(e => votedPlayerIds.has(e.playerId));
 }
 
+export function sortByImageId<T extends { _id: Id<"generatedImages"> }>(images: T[]): T[] {
+  return [...images].sort((a, b) => a._id.localeCompare(b._id));
+}
+
 export function countVotesPerImage(
   votes: Pick<Vote, "imageId">[]
 ): Map<Id<"generatedImages">, number> {

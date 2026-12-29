@@ -213,6 +213,13 @@ export const transitionPhase = internalMutation({
           roundId: args.roundId,
         });
 
+        const resultsRoom = await ctx.db.get(round.roomId);
+        if (resultsRoom && resultsRoom.settings.enableVoiceHost !== false) {
+          await ctx.scheduler.runAfter(0, internal.generate.roast.generateRoast, {
+            roundId: args.roundId,
+          });
+        }
+
         const resultsScheduledJobId = await ctx.scheduler.runAt(
           phaseEndTime,
           internal.game.transitionPhase,

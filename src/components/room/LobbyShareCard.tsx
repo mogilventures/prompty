@@ -1,25 +1,82 @@
-import React, { useMemo, useState } from "react";
-import { Check, Copy, Link2, QrCode, Share2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Check, Copy, Link2, QrCode, Share2, Tv, Video } from "lucide-react";
+import { useMutation } from "convex/react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/8bit/card";
 import { Button } from "@/components/ui/8bit/button";
-import { generateQrCode, qrMatrixToSvgPath } from "@/lib/qrCode";
+import { JoinQrCode } from "@/components/room/JoinQrCode";
 import { buildInviteUrl } from "@/lib/inviteUrl";
 import { cn } from "@/lib/utils";
 import { useTrackEvent } from "@/hooks/useAnalytics";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
 
 export interface LobbyShareCardProps {
   roomId: string;
   roomCode: string;
   roomName: string;
+  hostRoomId?: Id<"rooms">;
   className?: string;
+}
+
+function BroadcastLinks({ roomId, roomCode }: { roomId: Id<"rooms">; roomCode: string }) {
+  const ensureDisplayToken = useMutation(api.rooms.display.ensureDisplayToken);
+  const [token, setToken] = useState<string>();
+
+  useEffect(() => {
+    ensureDisplayToken({ roomId })
+      .then(setToken)
+      .catch(() => toast.error("Could not create the big screen link"));
+  }, [ensureDisplayToken, roomId]);
+
+  const linkFor = (route: "display" | "overlay") =>
+    `${window.location.origin}/${route}/${roomCode}?token=${token}`;
+
+  const handleCopyOverlayUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(linkFor("overlay"));
+      toast.success("OBS overlay URL copied!");
+    } catch {
+      toast.error("Could not copy the overlay URL");
+    }
+  };
+
+  return (
+    <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5 border-t border-border pt-4 sm:justify-start">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="gap-2 active:scale-[0.96] disabled:opacity-50"
+        disabled={!token}
+        onClick={() => window.open(linkFor("display"), "_blank", "noopener")}
+        data-testid="launch-big-screen"
+      >
+        <Tv className="h-4 w-4" strokeWidth={2} />
+        Launch Big Screen (TV)
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="gap-2 active:scale-[0.96] disabled:opacity-50"
+        disabled={!token}
+        onClick={handleCopyOverlayUrl}
+        data-testid="copy-overlay-url"
+      >
+        <Video className="h-4 w-4" strokeWidth={2} />
+        Copy OBS Overlay URL
+      </Button>
+    </div>
+  );
 }
 
 export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
   roomId,
   roomCode,
   roomName,
+  hostRoomId,
   className,
 }) => {
   const [copiedCode, setCopiedCode] = useState(false);
@@ -32,15 +89,6 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
   const displayUrl = `${host}/join/${roomCode}`;
   const canNativeShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
-
-  const qrSvg = useMemo(() => {
-    try {
-      const qr = generateQrCode(buildInviteUrl(origin, roomCode, "qr"), "M");
-      return qrMatrixToSvgPath(qr.matrix, 4);
-    } catch {
-      return null;
-    }
-  }, [origin, roomCode]);
 
   const trackInvite = (channel: "code" | "link" | "native") =>
     trackEvent("invite_shared", { roomId, props: { channel } });
@@ -112,33 +160,22 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
 
       <CardContent className="p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row items-center gap-6">
-          {qrSvg && (
-            <div className="shrink-0 flex flex-col items-center gap-2">
-              <div
-                className="bg-white p-2.5 border-2 border-foreground shadow-[4px_4px_0_0_hsl(var(--foreground)/0.25)]"
-                data-testid="lobby-qr-code"
-              >
-                <svg
-                  viewBox={`0 0 ${qrSvg.viewBoxSize} ${qrSvg.viewBoxSize}`}
-                  className="w-36 h-36 sm:w-40 sm:h-40 block"
-                  shapeRendering="crispEdges"
-                  role="img"
-                  aria-label={`QR code to join room ${roomCode}`}
-                >
-                  <rect
-                    width={qrSvg.viewBoxSize}
-                    height={qrSvg.viewBoxSize}
-                    fill="#ffffff"
-                  />
-                  <path d={qrSvg.path} fill="#0a0a0a" />
-                </svg>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-                <QrCode className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                Scan to join
-              </span>
+          <div className="shrink-0 flex flex-col items-center gap-2">
+            <div
+              className="bg-white p-2.5 border-2 border-foreground shadow-[4px_4px_0_0_hsl(var(--foreground)/0.25)]"
+              data-testid="lobby-qr-code"
+            >
+              <JoinQrCode
+                url={buildInviteUrl(origin, roomCode, "qr")}
+                label={`QR code to join room ${roomCode}`}
+                className="w-36 h-36 sm:w-40 sm:h-40 block"
+              />
             </div>
-          )}
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
+              <QrCode className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              Scan to join
+            </span>
+          </div>
 
           <div className="flex-1 w-full text-center sm:text-left space-y-4">
             <div className="space-y-1">
@@ -234,6 +271,7 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
             </div>
           </div>
         </div>
+        {hostRoomId && <BroadcastLinks roomId={hostRoomId} roomCode={roomCode} />}
       </CardContent>
     </Card>
   );

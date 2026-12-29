@@ -4,7 +4,10 @@ import ReactDOM from "react-dom/client";
 import { ConvexReactClient } from "convex/react";
 import App from "./App.tsx";
 import { captureFirstTouch } from "./lib/analytics";
+import { persistStreamerRef } from "./lib/streamerRef";
 import "./index.css";
+
+persistStreamerRef(window.location.search);
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
 

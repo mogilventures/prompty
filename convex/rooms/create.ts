@@ -13,7 +13,7 @@ import {
 } from "../lib/gremlins";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
 import { attributionValidator, recordEvent } from "../lib/events";
-import { assertValidRoomLimits, generateRoomCode } from "./helpers";
+import { assertValidRoomLimits, createDisplayToken, generateRoomCode } from "./helpers";
 
 async function allocateUniqueRoomCode(ctx: MutationCtx): Promise<string> {
   let code = "";
@@ -69,6 +69,7 @@ export const createRoom = mutation({
         timePerRound: v.optional(v.float64()),
         isPrivate: v.optional(v.boolean()),
         categories: v.optional(v.array(v.string())),
+        enableVoiceHost: v.optional(v.boolean()),
       })
     ),
     attribution: v.optional(attributionValidator),
@@ -118,7 +119,9 @@ export const createRoom = mutation({
         ...(validatedCategories !== undefined
           ? { categories: validatedCategories }
           : {}),
+        enableVoiceHost: args.settings?.enableVoiceHost ?? true,
       },
+      displayToken: createDisplayToken(),
       createdAt: now,
     });
 
@@ -261,6 +264,7 @@ export const createSoloRoom = mutation({
             currentGameId: crypto.randomUUID(),
           }
         : {}),
+      displayToken: createDisplayToken(),
       createdAt: now,
     });
 

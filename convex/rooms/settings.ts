@@ -14,6 +14,7 @@ export const updateRoomSettings = mutation({
       timePerRound: v.optional(v.float64()),
       isPrivate: v.optional(v.boolean()),
       categories: v.optional(v.array(v.string())),
+      enableVoiceHost: v.optional(v.boolean()),
     }),
   },
   returns: v.null(),
@@ -57,6 +58,10 @@ export const updateRoomSettings = mutation({
 
     if (args.settings.categories !== undefined) {
       newSettings.categories = assertValidPromptPackCategories(args.settings.categories);
+    }
+
+    if (args.settings.enableVoiceHost !== undefined) {
+      newSettings.enableVoiceHost = args.settings.enableVoiceHost;
     }
 
     await ctx.db.patch(args.roomId, { settings: newSettings });

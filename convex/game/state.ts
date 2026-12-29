@@ -6,7 +6,8 @@ import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { countVotesPerImage } from "../lib/gameLogic";
+import { countVotesPerImage, sortByImageId } from "../lib/gameLogic";
+import { roastLineValidator, type RoastLine } from "../lib/roast";
 
 /**
  * Get current game state for frontend rendering
@@ -33,6 +34,7 @@ export const getGameState = query({
           question: v.string(),
           generationExpectedCount: v.optional(v.float64()),
           generationCompletedCount: v.optional(v.float64()),
+          roastLines: v.optional(v.array(roastLineValidator)),
         })
       ),
       players: v.array(
@@ -79,7 +81,6 @@ export const getGameState = query({
           .unique()
       : null;
 
-    // Get current round
     let round:
       | {
           _id: Id<"rounds">;
@@ -88,12 +89,12 @@ export const getGameState = query({
           question: string;
           generationExpectedCount: number | undefined;
           generationCompletedCount: number | undefined;
+          roastLines?: RoastLine[];
         }
       | undefined = undefined;
 
     const currentRoundNum = room.currentRound;
     if (currentRoundNum) {
-      // Use the latest round for this number so rematches in the same room stay collision-free
       const roundData = await ctx.db
         .query("rounds")
         .withIndex("by_room_and_number", (q) =>
@@ -111,6 +112,10 @@ export const getGameState = query({
           question: card?.text ?? "Unknown question",
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
+          ...((roundData.status === "results" || roundData.status === "complete") &&
+          roundData.roastLines
+            ? { roastLines: roundData.roastLines }
+            : {}),
         };
       }
     }
@@ -225,7 +230,7 @@ export const getGameState = query({
             promptText: prompt.text,
             ...(authorName !== undefined ? { authorName } : {}),
             ...(authorIsBot !== undefined ? { authorIsBot } : {}),
-            voteCount: voteCounts.get(img._id) || 0,
+            voteCount: round.status === "results" ? (voteCounts.get(img._id) ?? 0) : 0,
             isWinner:
               round.status === "results" &&
               (voteCounts.get(img._id) || 0) === maxVotes &&
@@ -233,10 +238,9 @@ export const getGameState = query({
             isOwn: currentPlayer?._id === prompt.playerId,
           }));
         })
-      ).then((results) => results.flat());
+      ).then((results) => sortByImageId(results.flat()));
     }
 
-    // Get current player's prompt and vote
     const myPrompt =
       round && currentPlayer
         ? await ctx.db

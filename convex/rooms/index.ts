@@ -8,5 +8,6 @@ export {
 } from "./state";
 export { leaveRoom, kickPlayer } from "./players";
 export { updateRoomSettings } from "./settings";
+export { ensureDisplayToken, getDisplayRoomState } from "./display";
 
 export { generateRoomCode } from "./helpers";

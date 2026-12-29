@@ -1,0 +1,479 @@
+import { convexTest, type TestConvex } from "convex-test";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
+import { SAFE_ROAST_LINE } from "../lib/roast";
+
+const llm = vi.hoisted(() => ({ create: vi.fn() }));
+
+vi.mock("openai", () => ({
+  default: class {
+    chat = { completions: { create: llm.create } };
+  },
+}));
+
+type Harness = TestConvex<typeof schema>;
+
+function asUser(t: Harness, userId: Id<"users">) {
+  return t.withIdentity({ subject: `${userId}|test_session` });
+}
+
+async function seedGame(
+  t: Harness,
+  status: "prompt" | "voting" | "results",
+  playerCount = 3
+) {
+  const { roomId, roomCode, playerIds, userIds } = await t.mutation(
+    internal.__tests__.fixtures.createTestRoom,
+    { playerCount }
+  );
+  const seeded = await t.run(async (ctx) => {
+    await ctx.db.patch(roomId, {
+      status: "playing",
+      currentRound: 1,
+      startedAt: Date.now(),
+      displayToken: "secret-token",
+    });
+    const questionCardId = await ctx.db.insert("questionCards", {
+      text: "Worst pet for an astronaut",
+      isActive: true,
+    });
+    const roundId = await ctx.db.insert("rounds", {
+      roomId,
+      roundNumber: 1,
+      questionCardId,
+      status,
+      startedAt: Date.now() - 5_000,
+      phaseEndTime: Date.now() + 40_000,
+      roastLines: [{ kind: "intro", line: "not yet" }],
+    });
+    const imageIds: Id<"generatedImages">[] = [];
+    for (const [index, playerId] of playerIds.entries()) {
+      const promptId = await ctx.db.insert("prompts", {
+        roundId,
+        playerId,
+        text: `answer ${index + 1}`,
+        submittedAt: Date.now(),
+      });
+      imageIds.push(
+        await ctx.db.insert("generatedImages", {
+          promptId,
+          imageUrl: `https://example.com/${index}.webp`,
+          generatedAt: Date.now(),
+        })
+      );
+    }
+    return { roundId, imageIds };
+  });
+  return { roomId, roomCode, playerIds, userIds, ...seeded };
+}
+
+async function vote(
+  t: Harness,
+  roundId: Id<"rounds">,
+  voterId: Id<"players">,
+  imageId: Id<"generatedImages">
+) {
+  await t.run((ctx) =>
+    ctx.db.insert("votes", { roundId, voterId, imageId, submittedAt: Date.now() })
+  );
+}
+
+function shuffleImages(t: Harness, roundId: Id<"rounds">) {
+  return t.run(async (ctx) => {
+    const prompts = await ctx.db
+      .query("prompts")
+      .withIndex("by_round", (q) => q.eq("roundId", roundId))
+      .collect();
+    const imageIds: Id<"generatedImages">[] = [];
+    for (const prompt of prompts.reverse()) {
+      const image = await ctx.db
+        .query("generatedImages")
+        .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+        .unique();
+      const { _id, _creationTime, ...fields } = image!;
+      await ctx.db.delete(_id);
+      imageIds.push(await ctx.db.insert("generatedImages", fields));
+    }
+    return imageIds;
+  });
+}
+
+async function roastAndRead(t: Harness, roundId: Id<"rounds">) {
+  await t.action(internal.generate.roast.generateRoast, { roundId });
+  return (await t.run((ctx) => ctx.db.get(roundId)))!.roastLines!;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  llm.create.mockReset();
+  for (const key of [
+    "OPENAI_API_KEY",
+    "GOOGLE_AI_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_GENAI_API_KEY",
+  ]) {
+    vi.stubEnv(key, "");
+  }
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+describe("display token", () => {
+  it("is generated on room creation and required to read the display state", async () => {
+    const t = convexTest(schema);
+    const hostId = await t.run((ctx) =>
+      ctx.db.insert("users", { displayName: "Host", onboardingCompleted: true })
+    );
+    const { roomId, code } = await asUser(t, hostId).mutation(api.rooms.create.createRoom, {
+      name: "Party",
+    });
+    const token = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken!;
+    expect(token).toMatch(/^[0-9a-f]{48}$/);
+
+    const read = (args: { code: string; token: string }) =>
+      t.query(api.rooms.display.getDisplayRoomState, args);
+    expect(await read({ code, token: "" })).toBeNull();
+    expect(await read({ code, token: "wrong" })).toBeNull();
+    expect(await read({ code: "NOPE00", token })).toBeNull();
+
+    const state = await read({ code: code.toLowerCase(), token });
+    expect(state).toMatchObject({ code, joinPath: `/join/${code}`, status: "waiting", round: null });
+    expect(JSON.stringify(state)).not.toContain(token);
+  });
+
+  it("lets only the host mint a token for an existing room", async () => {
+    const t = convexTest(schema);
+    const { roomId, roomCode, userIds } = await t.mutation(
+      internal.__tests__.fixtures.createTestRoom,
+      { playerCount: 2 }
+    );
+    expect(
+      await t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token: "" })
+    ).toBeNull();
+    await expect(t.mutation(api.rooms.display.ensureDisplayToken, { roomId })).rejects.toThrow(
+      "Not authenticated"
+    );
+    await expect(
+      asUser(t, userIds[1]).mutation(api.rooms.display.ensureDisplayToken, { roomId })
+    ).rejects.toThrow("Only the host");
+
+    const host = asUser(t, userIds[0]);
+    const token = await host.mutation(api.rooms.display.ensureDisplayToken, { roomId });
+    expect(await host.mutation(api.rooms.display.ensureDisplayToken, { roomId })).toBe(token);
+  });
+});
+
+describe("display state secrecy", () => {
+  it("hides submissions during the prompt phase", async () => {
+    const t = convexTest(schema);
+    const { roomCode } = await seedGame(t, "prompt");
+
+    const state = await t.query(api.rooms.display.getDisplayRoomState, {
+      code: roomCode,
+      token: "secret-token",
+    });
+
+    expect(state?.round?.images).toEqual([]);
+    expect(state?.round?.submittedCount).toBe(3);
+    expect(JSON.stringify(state)).not.toContain("answer 1");
+  });
+
+  it("never exposes picks, authorship or commentary before results", async () => {
+    const t = convexTest(schema);
+    const { roomCode, roundId, playerIds, imageIds } = await seedGame(t, "voting");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+
+    const read = () =>
+      t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token: "secret-token" });
+    const voting = await read();
+
+    expect(voting?.round?.votedCount).toBe(1);
+    expect(voting?.round?.voterCount).toBe(3);
+    expect(voting?.round?.roastLines).toBeUndefined();
+    expect(voting?.round?.images).toHaveLength(3);
+    for (const image of voting!.round!.images) {
+      expect(Object.keys(image).sort()).toEqual(["_id", "imageUrl", "promptText"]);
+    }
+
+    await t.run((ctx) => ctx.db.patch(roundId, { status: "results" }));
+    const results = await read();
+
+    expect(results?.round?.images.find((image) => image._id === imageIds[1])).toMatchObject({
+      authorName: "TestPlayer2",
+      voteCount: 1,
+      isWinner: true,
+    });
+    expect(results?.round?.roastLines).toEqual([{ kind: "intro", line: "not yet" }]);
+  });
+});
+
+describe("display vote progress", () => {
+  it("ignores votes from disconnected players", async () => {
+    const t = convexTest(schema);
+    const { roomCode, roundId, playerIds, imageIds } = await seedGame(t, "voting");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await vote(t, roundId, playerIds[1], imageIds[0]);
+    await t.run((ctx) => ctx.db.patch(playerIds[0], { status: "disconnected" }));
+
+    const state = await t.query(api.rooms.display.getDisplayRoomState, {
+      code: roomCode,
+      token: "secret-token",
+    });
+
+    expect(state?.round).toMatchObject({ votedCount: 1, voterCount: 2 });
+  });
+});
+
+describe("roast master", () => {
+  it("falls back to the curated bank without API keys", async () => {
+    const t = convexTest(schema);
+    const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+
+    const [intro, winner] = await roastAndRead(t, roundId);
+
+    expect(intro.kind).toBe("intro");
+    expect(intro.line.length).toBeGreaterThan(0);
+    expect(winner).toMatchObject({ kind: "winner", imageId: imageIds[1] });
+    expect(winner.line).toContain("TestPlayer2");
+    expect(winner.line).not.toContain("{winner}");
+    expect(llm.create).not.toHaveBeenCalled();
+  });
+
+  it("names everyone in a tie and handles a round with no votes", async () => {
+    const t = convexTest(schema);
+    const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+
+    const [, nobody] = await roastAndRead(t, roundId);
+    expect(nobody.imageId).toBeUndefined();
+    expect(nobody.line.length).toBeGreaterThan(0);
+
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await vote(t, roundId, playerIds[1], imageIds[0]);
+    const [, tie] = await roastAndRead(t, roundId);
+    expect(tie.line).toContain("TestPlayer1");
+    expect(tie.line).toContain("TestPlayer2");
+  });
+
+  it("uses the LLM when configured and keeps player names out of the request", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    llm.create.mockResolvedValue({
+      choices: [{ message: { content: '{"intro":"Here we go","winner":"{winner} did that."}' } }],
+    });
+    const t = convexTest(schema);
+    const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+
+    const [intro, winner] = await roastAndRead(t, roundId);
+
+    expect(intro.line).toBe("Here we go");
+    expect(winner.line).toBe("TestPlayer2 did that.");
+    expect(JSON.stringify(llm.create.mock.calls)).not.toContain("TestPlayer");
+  });
+
+  it.each(["Go kill  yourself!", "Go kill__yourself!", "Go kill - yourself!"])(
+    "replaces the model line %j with the safe line",
+    async (unsafe) => {
+      vi.stubEnv("OPENAI_API_KEY", "test-key");
+      llm.create.mockResolvedValue({
+        choices: [{ message: { content: JSON.stringify({ intro: "Here we go", winner: unsafe }) } }],
+      });
+      const t = convexTest(schema);
+      const { roundId } = await seedGame(t, "results");
+
+      const [, winner] = await roastAndRead(t, roundId);
+
+      expect(winner.line).toBe(SAFE_ROAST_LINE);
+    }
+  );
+
+  it.each([
+    ["an API error", "request_failed", () => llm.create.mockRejectedValue(new Error("secret payload"))],
+    [
+      "malformed output",
+      "invalid_response",
+      () => llm.create.mockResolvedValue({ choices: [{ message: { content: "secret payload" } }] }),
+    ],
+  ])("falls back on %s and logs only the reason", async (_name, reason, arrange) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    arrange();
+    const t = convexTest(schema);
+    const { roundId } = await seedGame(t, "results");
+
+    expect(await roastAndRead(t, roundId)).toHaveLength(2);
+    expect(warn.mock.calls).toEqual([["[roast] LLM failed, using fallback", { reason }]]);
+    warn.mockRestore();
+  });
+
+  it.each([
+    [undefined, 1],
+    [true, 1],
+    [false, 0],
+  ])("is scheduled on results when enableVoiceHost is %s", async (enableVoiceHost, expected) => {
+    const t = convexTest(schema);
+    const { roomId, roundId } = await seedGame(t, "voting");
+    await t.run(async (ctx) => {
+      const room = (await ctx.db.get(roomId))!;
+      await ctx.db.patch(roomId, { settings: { ...room.settings, enableVoiceHost } });
+    });
+    vi.advanceTimersByTime(10_000);
+
+    await t.mutation(internal.game.transitionPhase, { roundId });
+
+    const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.filter((job) => job.name.includes("generateRoast"))).toHaveLength(expected);
+  });
+});
+
+describe("phone and big screen agreement", () => {
+  it("numbers an 8-submission round identically and hides counts until results", async () => {
+    const t = convexTest(schema);
+    const { roomId, roomCode, playerIds, userIds, roundId } = await seedGame(t, "voting", 8);
+    await vote(t, roundId, playerIds[0], (await shuffleImages(t, roundId))[1]);
+
+    const phone = () => asUser(t, userIds[0]).query(api.game.getGameState, { roomId });
+    const tv = () =>
+      t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token: "secret-token" });
+
+    const voting = await phone();
+    const votingIds = voting!.images.map((image) => image._id);
+    expect(votingIds).toHaveLength(8);
+    expect((await tv())!.round!.images.map((image) => image._id)).toEqual(votingIds);
+    expect(voting!.images.map((image) => image.voteCount)).toEqual(Array(8).fill(0));
+
+    await t.run((ctx) => ctx.db.patch(roundId, { status: "results" }));
+    const results = await phone();
+    expect(results!.images.map((image) => image._id)).toEqual(votingIds);
+    expect((await tv())!.round!.images.map((image) => image._id)).toEqual(votingIds);
+    expect(results!.images.reduce((sum, image) => sum + image.voteCount, 0)).toBe(1);
+  });
+});
+
+describe("solo rooms on the big screen", () => {
+  it("mints a token, counts bot votes and drops bots replaced by a late joiner", async () => {
+    const t = convexTest(schema);
+    const [hostId, joinerId] = await t.run((ctx) =>
+      Promise.all(
+        ["Host", "Joiner"].map((displayName) =>
+          ctx.db.insert("users", { displayName, onboardingCompleted: true })
+        )
+      )
+    );
+    const { roomId, code } = await asUser(t, hostId).mutation(api.rooms.create.createSoloRoom, {
+      autoStart: false,
+    });
+    const token = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken!;
+    expect(token).toMatch(/^[0-9a-f]{48}$/);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(roomId, { status: "playing", currentRound: 1 });
+      const players = await ctx.db
+        .query("players")
+        .withIndex("by_room", (q) => q.eq("roomId", roomId))
+        .collect();
+      const questionCardId = await ctx.db.insert("questionCards", { text: "Q", isActive: true });
+      const roundId = await ctx.db.insert("rounds", {
+        roomId,
+        roundNumber: 1,
+        questionCardId,
+        status: "voting",
+        startedAt: Date.now(),
+        phaseEndTime: Date.now() + 40_000,
+      });
+      const imageIds: Id<"generatedImages">[] = [];
+      for (const player of players) {
+        const promptId = await ctx.db.insert("prompts", {
+          roundId,
+          playerId: player._id,
+          text: "answer",
+          submittedAt: Date.now(),
+        });
+        imageIds.push(
+          await ctx.db.insert("generatedImages", {
+            promptId,
+            imageUrl: "https://example.com/image.webp",
+            generatedAt: Date.now(),
+          })
+        );
+      }
+      const hostImage = imageIds[players.findIndex((player) => player.isHost)];
+      for (const bot of players.filter((player) => player.isBot)) {
+        await ctx.db.insert("votes", {
+          roundId,
+          voterId: bot._id,
+          imageId: hostImage,
+          submittedAt: Date.now(),
+        });
+      }
+    });
+
+    const read = () => t.query(api.rooms.display.getDisplayRoomState, { code, token });
+    const before = await read();
+    expect(before!.players).toHaveLength(4);
+    expect(before!.round).toMatchObject({ votedCount: 3, voterCount: 4 });
+
+    await asUser(t, joinerId).mutation(api.rooms.join.joinRoom, { code });
+
+    const after = await read();
+    const phone = await asUser(t, hostId).query(api.game.getGameState, { roomId });
+    expect(after!.players.map((player) => player._id)).toEqual(
+      phone!.players.map((player) => player._id)
+    );
+    expect(after!.players).toHaveLength(4);
+    expect(after!.round).toMatchObject({ votedCount: 2, voterCount: 4 });
+  });
+
+  it("skips bots when the host leaves and rotates the token for the human successor", async () => {
+    const t = convexTest(schema);
+    const [hostId, joinerId] = await t.run((ctx) =>
+      Promise.all(
+        ["Host", "Joiner"].map((displayName) =>
+          ctx.db.insert("users", { displayName, onboardingCompleted: true })
+        )
+      )
+    );
+    const { roomId, code } = await asUser(t, hostId).mutation(api.rooms.create.createSoloRoom, {
+      autoStart: false,
+    });
+    await asUser(t, joinerId).mutation(api.rooms.join.joinRoom, { code });
+    const oldToken = (await t.run((ctx) => ctx.db.get(roomId)))!.displayToken;
+
+    await asUser(t, hostId).mutation(api.rooms.players.leaveRoom, { roomId });
+
+    const room = (await t.run((ctx) => ctx.db.get(roomId)))!;
+    expect(room.hostId).toBe(joinerId);
+    expect(room.displayToken).toMatch(/^[0-9a-f]{48}$/);
+    expect(room.displayToken).not.toBe(oldToken);
+  });
+});
+
+describe("host transfer", () => {
+  it("revokes the former host's big screen link and gives the new host a fresh one", async () => {
+    const t = convexTest(schema);
+    const { roomId, roomCode, userIds } = await t.mutation(
+      internal.__tests__.fixtures.createTestRoom,
+      { playerCount: 3 }
+    );
+    const read = (token: string) =>
+      t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token });
+    const oldToken = await asUser(t, userIds[0]).mutation(api.rooms.display.ensureDisplayToken, {
+      roomId,
+    });
+
+    await asUser(t, userIds[0]).mutation(api.rooms.players.leaveRoom, { roomId });
+
+    expect(await read(oldToken)).toBeNull();
+    const newToken = await asUser(t, userIds[1]).mutation(api.rooms.display.ensureDisplayToken, {
+      roomId,
+    });
+    expect(newToken).toMatch(/^[0-9a-f]{48}$/);
+    expect(newToken).not.toBe(oldToken);
+    expect(await read(newToken)).toMatchObject({ code: roomCode });
+  });
+});

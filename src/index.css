@@ -241,3 +241,24 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+html:not(.dark) .display-screen {
+  --primary: 84 85% 23%;
+  --accent: 175 80% 22%;
+  --muted-foreground: 150 15% 34%;
+  --destructive: 0 74% 40%;
+}
+
+html.stream-overlay {
+  color-scheme: normal !important;
+}
+
+html.stream-overlay,
+html.stream-overlay body {
+  background: transparent;
+}
+
+html.stream-overlay .dark\:crt-scanlines::after,
+html.stream-overlay .dark\:crt-vignette::before {
+  display: none;
+}

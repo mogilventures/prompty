@@ -20,6 +20,7 @@ interface RoomSettingsDialogProps {
     timePerRound: number;
     isPrivate: boolean;
     categories?: string[];
+    enableVoiceHost: boolean;
   };
   onClose: () => void;
   onSave: (settings: {
@@ -28,6 +29,7 @@ interface RoomSettingsDialogProps {
     timePerRound?: number;
     isPrivate?: boolean;
     categories?: string[];
+    enableVoiceHost?: boolean;
   }) => Promise<void>;
 }
 
@@ -130,6 +132,18 @@ export function RoomSettingsDialog({
             }
             disabled={saving}
           />
+
+          <div className="flex items-center justify-between">
+            <Label htmlFor="enableVoiceHost">AI Roast-Master commentary</Label>
+            <Switch
+              id="enableVoiceHost"
+              checked={settings.enableVoiceHost}
+              onCheckedChange={(checked) => setSettings({
+                ...settings,
+                enableVoiceHost: checked
+              })}
+            />
+          </div>
 
           {/* Private Room */}
           <div className="flex items-center justify-between">
