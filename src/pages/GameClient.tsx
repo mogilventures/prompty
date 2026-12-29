@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/8bit/card";
 import { LoadingSpinner } from "@/components/ui/loading";
 import { DynamicIcon } from "@/components/ui/dynamic-icon";
 import { useGame } from "@/hooks/useGame";
+import { RoastHost } from "@/components/room/RoastHost";
 
 // Import optimized game phase loader
 import {
@@ -128,7 +129,9 @@ export default function GameClient() {
             ) : (
               <>
                 <section className="lg:col-span-8 space-y-4">
-                  {/* Dynamically loaded phase component */}
+                  <RoastHost
+                    lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
+                  />
                   <PhaseComponent
                     roomId={roomId!}
                     gameState={gameState}

@@ -205,6 +205,7 @@ const Room = () => {
             roomId={room._id}
             roomCode={room.code}
             roomName={room.name}
+            hostRoomId={isHost ? room._id : undefined}
             className="mb-6"
           />
         </motion.div>
@@ -458,6 +459,7 @@ const Room = () => {
             timePerRound: room.settings.timePerRound,
             isPrivate: room.settings.isPrivate,
             categories: room.settings.categories ?? [],
+            enableVoiceHost: room.settings.enableVoiceHost ?? true,
           }}
           onClose={() => setShowSettings(false)}
           onSave={handleUpdateSettings}

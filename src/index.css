@@ -241,3 +241,17 @@
     padding-right: env(safe-area-inset-right);
   }
 }
+
+html.stream-overlay {
+  color-scheme: normal !important;
+}
+
+html.stream-overlay,
+html.stream-overlay body {
+  background: transparent;
+}
+
+html.stream-overlay .dark\:crt-scanlines::after,
+html.stream-overlay .dark\:crt-vignette::before {
+  display: none;
+}

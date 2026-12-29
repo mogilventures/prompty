@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { countVotesPerImage } from "../lib/gameLogic";
+import { roastLineValidator, type RoastLine } from "../lib/roast";
 
 /**
  * Get current game state for frontend rendering
@@ -33,6 +34,7 @@ export const getGameState = query({
           question: v.string(),
           generationExpectedCount: v.optional(v.float64()),
           generationCompletedCount: v.optional(v.float64()),
+          roastLines: v.optional(v.array(roastLineValidator)),
         })
       ),
       players: v.array(
@@ -88,6 +90,7 @@ export const getGameState = query({
           question: string;
           generationExpectedCount: number | undefined;
           generationCompletedCount: number | undefined;
+          roastLines?: RoastLine[];
         }
       | undefined = undefined;
 
@@ -111,6 +114,10 @@ export const getGameState = query({
           question: card?.text ?? "Unknown question",
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
+          ...((roundData.status === "results" || roundData.status === "complete") &&
+          roundData.roastLines
+            ? { roastLines: roundData.roastLines }
+            : {}),
         };
       }
     }

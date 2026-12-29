@@ -22,6 +22,7 @@ export const getRoomState = query({
           isPrivate: v.boolean(),
           allowLateJoin: v.boolean(),
           categories: v.optional(v.array(v.string())),
+          enableVoiceHost: v.optional(v.boolean()),
         }),
         currentRound: v.optional(v.float64()),
       }),

@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { eventPropsValidator } from "./lib/events";
+import { roastLineValidator } from "./lib/roast";
 
 export default defineSchema({
   ...authTables,
@@ -31,7 +32,6 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_username", ["username"]),
 
-  // Room management tables
   rooms: defineTable({
     code: v.string(),
     name: v.string(),
@@ -49,7 +49,9 @@ export default defineSchema({
       isPrivate: v.boolean(),
       allowLateJoin: v.boolean(),
       categories: v.optional(v.array(v.string())),
+      enableVoiceHost: v.optional(v.boolean()),
     }),
+    displayToken: v.optional(v.string()),
     currentRound: v.optional(v.float64()),
     currentGameId: v.optional(v.string()),
     isSolo: v.optional(v.boolean()),
@@ -90,7 +92,6 @@ export default defineSchema({
     .index("by_active", ["isActive"])
     .index("by_category", ["category", "isActive"]),
   
-  // Game rounds
   rounds: defineTable({
     roomId: v.id("rooms"),
     gameId: v.optional(v.string()),
@@ -114,7 +115,8 @@ export default defineSchema({
     scheduledTransitionId: v.optional(v.id("_scheduled_functions")),
     // Track generation progress for early completion
     generationExpectedCount: v.optional(v.float64()),   // Number of prompts to generate
-    generationCompletedCount: v.optional(v.float64()),  // Number completed (success or error)
+    generationCompletedCount: v.optional(v.float64()),
+    roastLines: v.optional(v.array(roastLineValidator)),
   })
     .index("by_room", ["roomId"])
     .index("by_room_and_number", ["roomId", "roundNumber"])

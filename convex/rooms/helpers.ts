@@ -45,3 +45,9 @@ export function assertValidRoomLimits(settings: {
     throw new Error("Time per round must be between 30 and 300 seconds");
   }
 }
+
+export function createDisplayToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}

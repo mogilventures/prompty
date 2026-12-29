@@ -23,6 +23,8 @@ const GameClient = createLazyRoute(() => import("./pages/GameClient"), "game");
 const Dashboard = createLazyRoute(() => import("./pages/Dashboard"), "dashboard");
 const RecapPage = createLazyRoute(() => import("./pages/RecapPage"), "match recap");
 const TermsOfService = createLazyRoute(() => import("./pages/TermsOfService"), "terms of service");
+const DisplayScreen = createLazyRoute(() => import("./pages/DisplayScreen"), "big screen");
+const StreamOverlay = createLazyRoute(() => import("./pages/StreamOverlay"), "stream overlay");
 
 const ImageGridDemo = import.meta.env.DEV ? createLazyRoute(() => import("./dev/ImageGridDemo"), "image grid demo") : null;
 const InteractionsStyleGuide = import.meta.env.DEV ? createLazyRoute(() => import("./dev/InteractionsStyleGuide"), "style guide") : null;
@@ -39,8 +41,10 @@ function PostLoginRedirect() {
 function AppRoutes() {
   const { user, isAuthenticated, isLoading } = useAuth();
   const isHostAuthenticated = isAuthenticated && user != null && !user.isAnonymous;
+  const { pathname } = useLocation();
+  const isBroadcastRoute = /^\/(display|overlay)\//.test(pathname);
 
-  if (isLoading) {
+  if (isLoading && !isBroadcastRoute) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -66,6 +70,9 @@ function AppRoutes() {
         path="/signup"
         element={isHostAuthenticated ? <PostLoginRedirect /> : <Signup />}
       />
+
+      <Route path="/display/:code" element={<DisplayScreen />} />
+      <Route path="/overlay/:code" element={<StreamOverlay />} />
 
       {/* Dev-only routes (only available in development) */}
       {import.meta.env.DEV && ImageGridDemo && (
@@ -142,7 +149,12 @@ const App = () => (
               <BrowserRouter>
                 <AppRoutes />
               </BrowserRouter>
-              <Analytics />
+              <Analytics
+                beforeSend={(event) => ({
+                  ...event,
+                  url: event.url.replace(/([?&]token=)[^&]+/, "$1redacted"),
+                })}
+              />
             </TooltipProvider>
           </QueryClientProvider>
         </HelmetProvider>
