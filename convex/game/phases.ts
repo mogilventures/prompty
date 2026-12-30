@@ -1,8 +1,14 @@
-import { internalMutation } from "../_generated/server";
+import { internalMutation, type MutationCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { GAME_CONFIG } from "../lib/constants";
 import { recordEvent } from "../lib/events";
+import type { Doc, Id } from "../_generated/dataModel";
+import {
+  ALL_IMAGES_FAILED_MESSAGE,
+  isValidVotableImage,
+  NO_PROMPTS_MESSAGE,
+} from "../lib/gameLogic";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.phases;
@@ -59,6 +65,49 @@ export function computeEarlyTransitionDelayMs(
     promptDurationMs
   );
   return Math.max(EARLY_TRANSITION_MIN_DELAY_MS, remainingMinMs);
+}
+
+async function getVotability(
+  ctx: MutationCtx,
+  roundId: Id<"rounds">
+): Promise<{ hasPrompts: boolean; hasVotableImage: boolean }> {
+  const prompts = await ctx.db
+    .query("prompts")
+    .withIndex("by_round", (q) => q.eq("roundId", roundId))
+    .collect();
+  const images = await Promise.all(
+    prompts.map((prompt) =>
+      ctx.db
+        .query("generatedImages")
+        .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
+        .collect()
+    )
+  );
+  return {
+    hasPrompts: prompts.length > 0,
+    hasVotableImage: images.flat().some(isValidVotableImage),
+  };
+}
+
+async function enterResults(
+  ctx: MutationCtx,
+  round: Doc<"rounds">,
+  now: number,
+  generationError?: string
+): Promise<void> {
+  const phaseEndTime = now + GAME_CONFIG.RESULTS_PHASE_DURATION;
+  const scheduledTransitionId = await ctx.scheduler.runAt(
+    phaseEndTime,
+    internal.game.transitionPhase,
+    { roundId: round._id, expectedStatus: "results" }
+  );
+  await ctx.db.patch(round._id, {
+    status: "results",
+    phaseEndTime,
+    scheduledTransitionId,
+    ...(generationError !== undefined ? { generationError } : {}),
+  });
+  log.info("transitioning_to_results", { roundId: round._id });
 }
 
 export const transitionPhase = internalMutation({
@@ -176,6 +225,19 @@ export const transitionPhase = internalMutation({
       }
 
       case "generating": {
+        const { hasPrompts, hasVotableImage } = await getVotability(ctx, round._id);
+        if (!hasVotableImage) {
+          log.warn("voting_skipped_no_votable_images", { roundId: args.roundId });
+          await enterResults(
+            ctx,
+            round,
+            now,
+            round.generationError ??
+              (hasPrompts ? ALL_IMAGES_FAILED_MESSAGE : NO_PROMPTS_MESSAGE)
+          );
+          break;
+        }
+
         const phaseEndTime = now + GAME_CONFIG.VOTING_PHASE_DURATION;
         await ctx.db.patch(args.roundId, {
           status: "voting",
@@ -201,13 +263,7 @@ export const transitionPhase = internalMutation({
       }
 
       case "voting": {
-        const phaseEndTime = now + GAME_CONFIG.RESULTS_PHASE_DURATION;
-        await ctx.db.patch(args.roundId, {
-          status: "results",
-          phaseEndTime,
-        });
-
-        log.info("transitioning_to_results", { roundId: args.roundId });
+        await enterResults(ctx, round, now);
 
         await ctx.scheduler.runAfter(0, internal.game.calculateScores, {
           roundId: args.roundId,
@@ -219,16 +275,6 @@ export const transitionPhase = internalMutation({
             roundId: args.roundId,
           });
         }
-
-        const resultsScheduledJobId = await ctx.scheduler.runAt(
-          phaseEndTime,
-          internal.game.transitionPhase,
-          { roundId: args.roundId, expectedStatus: "results" }
-        );
-
-        await ctx.db.patch(args.roundId, {
-          scheduledTransitionId: resultsScheduledJobId,
-        });
         break;
       }
 

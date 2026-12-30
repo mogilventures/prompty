@@ -3,17 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Bot, CheckCircle, Clock, Users } from "lucide-react";
 import { ProgressTimer } from "@/components/game/ProgressTimer";
-import { Id } from "../../../convex/_generated/dataModel";
-
-interface Player {
-  _id: Id<"players">;
-  displayName: string;
-  score: number;
-  hasSubmitted?: boolean;
-  hasVoted?: boolean;
-  isBot?: boolean;
-  botPersona?: string;
-}
+import type { Player } from "./types";
 
 interface Props {
   players: Player[];
@@ -36,6 +26,7 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
       case "voting":
         return "Voting on images";
       case "results":
+      case "complete":
         return "Viewing results";
       default:
         return "Game in progress";
@@ -63,13 +54,14 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
   };
 
   return (
-    <div className="space-y-4">
-      {/* Timer Card */}
+    <div className="min-w-0 space-y-4">
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Clock className="h-4 w-4" />
-            {currentPhase === "generating" ? "Generation Progress" : "Time Remaining"}
+          <CardTitle className="flex min-w-0 items-center gap-2 text-sm">
+            <Clock className="h-4 w-4 shrink-0" />
+            <span className="min-w-0">
+              {currentPhase === "generating" ? "Generation Progress" : "Time Remaining"}
+            </span>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -95,12 +87,11 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
         </CardContent>
       </Card>
 
-      {/* Players Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-4 w-4" />
-            Players ({players.length})
+          <CardTitle className="flex min-w-0 items-center gap-2">
+            <Users className="h-4 w-4 shrink-0" />
+            <span className="min-w-0">Players ({players.length})</span>
           </CardTitle>
           <CardDescription>
             Scores and status

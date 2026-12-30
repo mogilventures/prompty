@@ -199,39 +199,24 @@ export const ProgressCompletion: React.FC<{
   </div>
 );
 
-export const PointAddition: React.FC<{ 
-  points: number; 
-  isAnimating: boolean;
+export const PointAddition: React.FC<{
+  points: number;
+  isVisible: boolean;
   className?: string;
-}> = ({ 
-  points, 
-  isAnimating,
-  className 
-}) => (
-  <div className={cn("relative", className)}>
-    <motion.span
-      animate={{
-        scale: isAnimating ? [1, 1.2, 1] : 1,
-        color: isAnimating ? ["currentColor", "hsl(var(--primary))", "currentColor"] : "currentColor",
-      }}
-      transition={{ duration: 0.5 }}
-    >
-      {points}
-    </motion.span>
-    <AnimatePresence>
-      {isAnimating && (
-        <motion.span
-          className="absolute -top-6 left-1/2 text-primary font-bold pointer-events-none"
-          initial={{ opacity: 0, y: 0, x: "-50%" }}
-          animate={{ opacity: 1, y: -10 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.8 }}
-        >
-          +{Math.floor(Math.random() * 100) + 10}
-        </motion.span>
-      )}
-    </AnimatePresence>
-  </div>
+}> = ({ points, isVisible, className }) => (
+  <AnimatePresence>
+    {isVisible && (
+      <motion.div
+        className={cn("pointer-events-none text-2xl font-bold text-primary", className)}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: -10 }}
+        transition={{ duration: 0.5 }}
+      >
+        +{points}
+      </motion.div>
+    )}
+  </AnimatePresence>
 );
 
 export const SpinnerVariation: React.FC<{ 

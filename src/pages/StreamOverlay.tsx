@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Crown } from "lucide-react";
 import { useDisplayRoom, type DisplayState } from "@/hooks/useDisplayRoom";
 import { readStreamerRef } from "@/lib/streamerRef";
+import { GameImage } from "@/components/game/GameImage";
 import { cn } from "@/lib/utils";
 
 type Round = NonNullable<DisplayState["round"]>;
@@ -32,7 +33,7 @@ function VotingStrip({ images }: { images: Round["images"] }) {
     <PopIn key="voting" className="flex flex-wrap items-end gap-[1.5vmin]">
       {images.map((image, index) => (
         <figure key={image._id} className="w-[13vmin]">
-          <img src={image.imageUrl} alt={image.promptText} className={cn(IMAGE, "aspect-square w-full")} />
+          <GameImage compact src={image.imageUrl} error={image.error} alt={image.promptText} className={cn(IMAGE, "aspect-square w-full")} />
           <figcaption className="text-center text-[2.5vmin] tabular-nums">{index + 1}</figcaption>
         </figure>
       ))}
@@ -50,8 +51,10 @@ function WinnerPopIn({ round }: { round: Round }) {
       <div className={cn("grid gap-[1.5vmin]", winners.length > 1 && "grid-cols-2")}>
         {winners.slice(0, MAX_WINNER_CARDS).map((winner) => (
           <div key={winner._id} data-testid="overlay-winner" className="flex min-w-0 items-center gap-[1.5vmin]">
-            <img
+            <GameImage
+              compact
               src={winner.imageUrl}
+              error={winner.error}
               alt={winner.promptText}
               className={cn(IMAGE, "h-[16vmin] w-[16vmin] shrink-0")}
             />

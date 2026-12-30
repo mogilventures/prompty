@@ -14,8 +14,10 @@ import CustomDeckDialog from "@/components/room/CustomDeckDialog";
 import UsernameDialog from "@/components/auth/UsernameDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useRoom } from "@/hooks/useRoom";
+import { getConvexErrorMessage } from "@/lib/errors";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { GAME_CONFIG } from "../../convex/lib/constants";
 import { getPromptPackLabel } from "../../convex/lib/promptPacks";
 import { isRoomWorkSafe } from "../../convex/lib/moderation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -45,6 +47,20 @@ const Room = () => {
   useCheckoutSuccessToast();
   const [showCustomDeck, setShowCustomDeck] = useState(false);
   const reduceMotion = useReducedMotion();
+  const [isStartStalled, setIsStartStalled] = useState(false);
+  const startingSince =
+    roomState?.room.status === "starting" ? roomState.room.startedAt : undefined;
+
+  useEffect(() => {
+    setIsStartStalled(false);
+    if (startingSince === undefined) return;
+    const retryAt = startingSince + GAME_CONFIG.STALE_START_MS + 1000;
+    const timer = setTimeout(
+      () => setIsStartStalled(true),
+      Math.max(0, retryAt - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [startingSince]);
   
   const showUsernameDialog =
     !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
@@ -81,7 +97,7 @@ const Room = () => {
       navigate(`/play/${roomId}`);
     } catch (error) {
       console.error("Failed to start game:", error);
-      toast.error("Failed to start game");
+      toast.error(getConvexErrorMessage(error, "Failed to start game"));
     }
   };
 
@@ -140,6 +156,9 @@ const Room = () => {
 
   const { room, players } = roomState;
   const connectedPlayers = players.filter(p => p.status === "connected");
+  const canHostStart = isHost && (room.status === "waiting" || isStartStalled);
+  const canManageDeck = isHost && room.status === "waiting" && !user?.isAnonymous;
+  const startLabel = isStartStalled ? "Retry Start" : "Start Game";
   const isFull = connectedPlayers.length >= room.settings.maxPlayers;
 
   return (
@@ -169,15 +188,15 @@ const Room = () => {
 
             <CardHeader>
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <CardTitle className="text-2xl font-display">{room.name}</CardTitle>
+                <div className="min-w-0">
+                  <CardTitle className="text-2xl font-display [overflow-wrap:anywhere]">{room.name}</CardTitle>
                   <p className="text-xs font-mono text-muted-foreground mt-1">
                     Room Lobby · {connectedPlayers.length}/{room.settings.maxPlayers} players ready
                   </p>
                 </div>
 
               <div className="flex flex-wrap gap-2">
-                {isHost && room.status === "waiting" && (
+                {canManageDeck && (
                   <Button
                     variant="outline"
                     onClick={() => setShowCustomDeck(true)}
@@ -395,7 +414,7 @@ const Room = () => {
                     <Badge variant="default" className="rounded-none font-mono text-xs">
                       Private Deck: {room.customDeck.title} ({room.customDeck.promptCount} cards)
                     </Badge>
-                    {isHost && room.status === "waiting" && (
+                    {canManageDeck && (
                       <button
                         type="button"
                         onClick={() => setShowCustomDeck(true)}
@@ -423,7 +442,7 @@ const Room = () => {
                   </Badge>
                 )}
               </div>
-              {isHost && room.status === "waiting" && !room.customDeck && (
+              {canManageDeck && !room.customDeck && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-dashed border-border bg-secondary/40 px-3 py-2.5">
                   <p className="text-xs text-muted-foreground">
                     Hosting a birthday, bachelorette, or team offsite? Build a private 12-card inside-joke deck in 60 seconds.
@@ -445,18 +464,18 @@ const Room = () => {
         </Card>
 
         <section className="mt-8 hidden md:block">
-          {isHost && room.status === "waiting" ? (
+          {canHostStart ? (
             <div className="space-y-4">
               <Button
                 size="xl"
                 onClick={handleGameStart}
                 disabled={!canStartGame}
                 variant="neon"
-                aria-label="Start Game"
+                aria-label={startLabel}
                 className="w-full"
               >
                 <Play className="mr-2 h-5 w-5" />
-                {canStartGame ? "Start Game" : "Need at least 2 players to start"}
+                {canStartGame ? startLabel : "Need at least 2 players to start"}
               </Button>
             </div>
           ) : !isHost && room.status === "waiting" ? (
@@ -474,17 +493,17 @@ const Room = () => {
 
       <div className="mobile-bottom-bar fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/90 backdrop-blur md:hidden">
         <div className="container mx-auto flex items-center gap-3 px-4 py-3">
-          {isHost && room.status === "waiting" ? (
+          {canHostStart ? (
             <Button
               className="flex-1"
               size="lg"
               onClick={handleGameStart}
               disabled={!canStartGame}
               variant="neon"
-              aria-label="Start Game"
+              aria-label={startLabel}
             >
               <Play className="mr-2 h-4 w-4" />
-              Start Game
+              {startLabel}
             </Button>
           ) : !isHost && room.status === "waiting" ? (
             <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -520,7 +539,7 @@ const Room = () => {
         />
       )}
 
-      {showCustomDeck && isHost && room.status === "waiting" && (
+      {showCustomDeck && canManageDeck && (
         <CustomDeckDialog
           roomId={room._id}
           attachedDeckId={room.customDeckId}

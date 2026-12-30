@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { eventPropsValidator } from "./lib/events";
 import { roastLineValidator } from "./lib/roast";
+import { acceptedImageModelValidator } from "./generate/providers";
 
 export default defineSchema({
   ...authTables,
@@ -141,7 +142,7 @@ export default defineSchema({
     imageUrl: v.string(),
     storageId: v.optional(v.id("_storage")), // Convex storage ID for the WebP image
     metadata: v.optional(v.object({
-      model: v.string(), // "google/gemini-2.5-flash-image", "fal/flux-schnell", "openai/dall-e-3", etc.
+      model: v.string(),
       provider: v.optional(v.string()),
       cacheHit: v.optional(v.boolean()),
       timestamp: v.optional(v.float64()),
@@ -184,13 +185,7 @@ export default defineSchema({
   // User AI generation preferences
   userSettings: defineTable({
     userId: v.id("users"),
-    imageModel: v.union(
-      v.literal("google/gemini-2.5-flash-image"),
-      v.literal("google/gemini-3-pro-image-preview"),
-      v.literal("fal/flux-schnell"),
-      v.literal("openai/dall-e-3"),
-      v.literal("openai/gpt-4o-vision-edit")
-    ),
+    imageModel: acceptedImageModelValidator,
     createdAt: v.float64(),
     updatedAt: v.float64(),
   })

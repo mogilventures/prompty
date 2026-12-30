@@ -1,11 +1,10 @@
 "use node";
 
-import type { Id } from "../_generated/dataModel";
 import { GoogleGenAI, Modality } from "@google/genai";
-import { resizeAndConvertToWebp } from "./lib";
 import {
   IMAGE_MODEL_COST_USD,
   ImageSafetyBlockError,
+  resolveGoogleApiKey,
   type ProviderGenerationOutput,
 } from "./providers";
 
@@ -25,11 +24,6 @@ const SAFETY_FINISH_REASONS = new Set<string>([
   "SPII",
 ]);
 
-export interface GoogleStoragePort {
-  store: (blob: Blob) => Promise<Id<"_storage">>;
-  getUrl: (id: Id<"_storage">) => Promise<string | null>;
-}
-
 export function buildGoogleImagePrompt(
   questionText: string,
   prompt: string,
@@ -42,17 +36,14 @@ export function buildGoogleImagePrompt(
 }
 
 export async function generateWithGoogle(
-  ctx: { storage: GoogleStoragePort },
   prompt: string,
   questionText: string,
+  { signal }: { signal?: AbortSignal } = {},
 ): Promise<ProviderGenerationOutput> {
-  const apiKey =
-    process.env.GEMINI_API_KEY?.trim() ||
-    process.env.GOOGLE_GENAI_API_KEY?.trim() ||
-    "";
+  const apiKey = resolveGoogleApiKey(process.env);
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY or GOOGLE_GENAI_API_KEY is not set. Please configure your Convex environment variables.",
+      "GEMINI_API_KEY, GOOGLE_GENAI_API_KEY or GOOGLE_AI_API_KEY is not set. Please configure your Convex environment variables.",
     );
   }
 
@@ -64,6 +55,7 @@ export async function generateWithGoogle(
     contents: generationPrompt,
     config: {
       responseModalities: [Modality.IMAGE],
+      abortSignal: signal,
     },
   });
 
@@ -85,6 +77,13 @@ export async function generateWithGoogle(
     throw blockReason ? new ImageSafetyBlockError(message) : new Error(message);
   }
 
+  const finishReason = candidates[0].finishReason ?? "UNKNOWN";
+  if (SAFETY_FINISH_REASONS.has(finishReason)) {
+    throw new ImageSafetyBlockError(
+      `Gemini blocked the image (finishReason=${finishReason})`,
+    );
+  }
+
   const parts = candidates[0].content?.parts ?? [];
   let b64Out: string | null = null;
 
@@ -96,28 +95,13 @@ export async function generateWithGoogle(
   }
 
   if (!b64Out) {
-    const finishReason = candidates[0].finishReason ?? "UNKNOWN";
-    const message = `Gemini response did not include image data (finishReason=${finishReason})`;
-    throw SAFETY_FINISH_REASONS.has(finishReason)
-      ? new ImageSafetyBlockError(message)
-      : new Error(message);
-  }
-
-  const outBytes = Buffer.from(b64Out, "base64");
-  const webpBuffer = await resizeAndConvertToWebp(outBytes);
-  const webpBlob = new Blob([new Uint8Array(webpBuffer)], {
-    type: "image/webp",
-  });
-
-  const storageId = await ctx.storage.store(webpBlob);
-  const url = await ctx.storage.getUrl(storageId);
-  if (!url) {
-    throw new Error("Failed to get storage URL after Gemini upload");
+    throw new Error(
+      `Gemini response did not include image data (finishReason=${finishReason})`,
+    );
   }
 
   return {
-    url,
-    storageId,
+    imageBytes: Buffer.from(b64Out, "base64"),
     model: GOOGLE_GEMINI_MODEL_ID,
     provider: "google",
     estimatedCostUsd: computedCost,

@@ -4,11 +4,15 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
 import { LoadingSpinner } from "@/components/ui/loading";
-import { DynamicIcon } from "@/components/ui/dynamic-icon";
+import { ArrowLeft } from "lucide-react";
+import { useMutation } from "convex/react";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import { useGame } from "@/hooks/useGame";
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
 import { RoastHost } from "@/components/room/RoastHost";
 
-// Import optimized game phase loader
 import {
   PromptPhase,
   GeneratingPhase,
@@ -18,7 +22,6 @@ import {
   GameOverPhase,
 } from "@/utils/gamePhases";
 
-// Lazy load heavy game components
 const GameTopBar = lazy(() => import("@/features/game/GameTopBar"));
 const PlayerSidebar = lazy(() => import("@/features/game/PlayerSidebar"));
 const GameLayout = lazy(() => import("@/features/game/GameLayout"));
@@ -26,6 +29,10 @@ const GameLayout = lazy(() => import("@/features/game/GameLayout"));
 export default function GameClient() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const leaveRoom = useMutation(api.rooms.players.leaveRoom);
+  const isSignedIn = !!user && !user.isAnonymous;
+  const homePath = isSignedIn ? "/app/dashboard" : "/";
   
   const {
     gameState,
@@ -40,7 +47,6 @@ export default function GameClient() {
     isLoading
   } = useGame(roomId);
   
-  // Memoize phase component selection for performance
   const PhaseComponent = useMemo(() => {
     if (!currentPhase) return WaitingPhase;
     
@@ -53,6 +59,7 @@ export default function GameClient() {
       case "voting":
         return VotingPhase;
       case "results":
+      case "complete":
         return ResultsPhase;
       default:
         return WaitingPhase;
@@ -73,17 +80,25 @@ export default function GameClient() {
         <Card className="p-6">
           <h2 className="text-xl font-semibold mb-2">Game Not Found</h2>
           <p className="text-muted-foreground mb-4">This game doesn't exist or has ended.</p>
-          <Button onClick={() => navigate("/app/dashboard")}>
-            <DynamicIcon name="ArrowLeft" className="mr-2 h-4 w-4" />
-            Back to Dashboard
+          <Button onClick={() => navigate(homePath)}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {isSignedIn ? "Back to Dashboard" : "Back to Home"}
           </Button>
         </Card>
       </div>
     );
   }
   
-  const handleLeave = () => {
-    navigate(isFinished ? "/app/dashboard" : `/room/${roomId}`);
+  const handleLeave = async () => {
+    navigate(homePath);
+    if (isFinished) return;
+
+    try {
+      await leaveRoom({ roomId: roomId as Id<"rooms"> });
+    } catch (error) {
+      console.error("Failed to leave game:", error);
+      toast.error("We couldn't remove you from the game. You may still show as a player.");
+    }
   };
 
   const roomCode = gameState.room.code || roomId?.slice(-6).toUpperCase() || "";
@@ -103,10 +118,8 @@ export default function GameClient() {
         <link rel="canonical" href={canonical} />
       </Helmet>
 
-      {/* Game layout with lazy-loaded components */}
       <Suspense fallback={<LoadingSpinner />}>
         <GameLayout>
-          {/* Top bar */}
           <Suspense fallback={<div className="h-16 bg-muted animate-pulse" />}>
             <GameTopBar
               roomCode={roomCode}
@@ -116,10 +129,9 @@ export default function GameClient() {
             />
           </Suspense>
           
-          {/* Main game area - optimized phase rendering */}
           <main className="container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
             {isFinished ? (
-              <section className="lg:col-span-12">
+              <section className="lg:col-span-12 min-w-0">
                 <GameOverPhase
                   roomId={roomId!}
                   summary={gameSummary}
@@ -128,7 +140,7 @@ export default function GameClient() {
               </section>
             ) : (
               <>
-                <section className="lg:col-span-8 space-y-4">
+                <section className="lg:col-span-8 min-w-0 space-y-4">
                   <RoastHost
                     scope={`${roomId}:${gameState.round?._id}`}
                     lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
@@ -139,14 +151,10 @@ export default function GameClient() {
                     timeRemaining={timeRemaining}
                     handleSubmitPrompt={handleSubmitPrompt}
                     handleSubmitVote={handleSubmitVote}
-                    onPhaseComplete={() => {
-                      console.log(`Phase ${currentPhase} completed`);
-                    }}
                   />
                 </section>
                 
-                {/* Sidebar with lazy loading */}
-                <aside className="lg:col-span-4">
+                <aside className="lg:col-span-4 min-w-0">
                   <Suspense fallback={<div className="h-32 bg-muted animate-pulse rounded" />}>
                     <PlayerSidebar
                       players={gameState.players}
@@ -156,14 +164,6 @@ export default function GameClient() {
                     />
                   </Suspense>
                 </aside>
-                
-                {/* Navigation */}
-                <div className="lg:col-span-12 flex justify-center pt-2">
-                  <Button variant="outline" onClick={handleLeave}>
-                    <DynamicIcon name="ArrowLeft" className="h-4 w-4 mr-2" />
-                    Back to Room
-                  </Button>
-                </div>
               </>
             )}
           </main>

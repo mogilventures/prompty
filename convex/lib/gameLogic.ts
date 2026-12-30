@@ -1,4 +1,28 @@
-import { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
+
+export const ALL_IMAGES_FAILED_MESSAGE =
+  "None of this round's images could be generated, so there's nothing to vote on.";
+
+export const NO_PROMPTS_MESSAGE =
+  "Nobody submitted a prompt in time, so there's nothing to vote on.";
+
+export function isValidVotableImage(image: {
+  error?: string;
+  imageUrl: string;
+}): boolean {
+  return (
+    !image.error &&
+    image.imageUrl.length > 0 &&
+    !image.imageUrl.startsWith("/placeholder.svg")
+  );
+}
+
+export function getPlayerDisplayName(
+  user: Pick<Doc<"users">, "displayName" | "username"> | null | undefined
+): string {
+  return user?.displayName?.trim() || user?.username?.trim() || "Guest";
+}
 
 export interface Player {
   _id: Id<"players">;
@@ -97,7 +121,7 @@ export function haveAllEligiblePlayersVoted(
   const eligiblePlayers = eligibility.filter(e => e.isEligible);
 
   if (eligiblePlayers.length === 0) {
-    return false; // No eligible voters
+    return false;
   }
 
   return eligiblePlayers.every(e => votedPlayerIds.has(e.playerId));
@@ -117,6 +141,20 @@ export function countVotesPerImage(
     voteCounts.set(vote.imageId, count + 1);
   }
 
+  return voteCounts;
+}
+
+export async function countValidVotesPerImage(
+  ctx: Pick<QueryCtx, "db">,
+  votes: Pick<Vote, "imageId">[]
+): Promise<Map<Id<"generatedImages">, number>> {
+  const voteCounts = countVotesPerImage(votes);
+  for (const imageId of [...voteCounts.keys()]) {
+    const image = await ctx.db.get(imageId);
+    if (!image || !isValidVotableImage(image)) {
+      voteCounts.delete(imageId);
+    }
+  }
   return voteCounts;
 }
 

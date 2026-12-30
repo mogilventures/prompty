@@ -1,7 +1,8 @@
 import { mutation, internalMutation } from "../_generated/server";
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { GAME_CONFIG } from "../lib/constants";
 import { gameLog } from "../lib/logger";
 import { recordEvent } from "../lib/events";
 import {
@@ -51,17 +52,21 @@ export const startGame = mutation({
   returns: startGameResultValidator,
   handler: async (ctx, args): Promise<StartGameResult> => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const room = await ctx.db.get(args.roomId);
-    if (!room) throw new Error("Room not found");
+    if (!room) throw new ConvexError("Room not found");
 
     if (userId !== room.hostId) {
-      throw new Error("Only the host can start the game");
+      throw new ConvexError("Only the host can start the game");
     }
 
-    if (room.status !== "waiting") {
-      throw new Error("Game already started");
+    const now = Date.now();
+    const isStaleStart =
+      room.status === "starting" &&
+      now - (room.startedAt ?? room.createdAt) > GAME_CONFIG.STALE_START_MS;
+    if (room.status !== "waiting" && !isStaleStart) {
+      throw new ConvexError("Game already started");
     }
 
     const players = await ctx.db
@@ -73,10 +78,9 @@ export const startGame = mutation({
     ).length;
 
     if (connectedCount < 2) {
-      throw new Error("Need at least 2 players to start");
+      throw new ConvexError("Need at least 2 players to start");
     }
 
-    const now = Date.now();
     const dayKey = getUtcDayKey(now);
     const entitlement = await getHostEntitlement(ctx, room.hostId);
     const isGuestSolo = await isGuestSoloHost(ctx, room, room.hostId);
@@ -134,15 +138,17 @@ export const startGame = mutation({
       roomId: args.roomId,
     });
 
-    await recordEvent(ctx, {
-      name: "game_started",
-      userId,
-      roomId: args.roomId,
-      props: {
-        playerCount: connectedCount,
-        roundsPerGame: room.settings.roundsPerGame,
-      },
-    });
+    if (!isStaleStart) {
+      await recordEvent(ctx, {
+        name: "game_started",
+        userId,
+        roomId: args.roomId,
+        props: {
+          playerCount: connectedCount,
+          roundsPerGame: room.settings.roundsPerGame,
+        },
+      });
+    }
 
     log.info("game_started", {
       roomId: args.roomId,
@@ -182,6 +188,8 @@ export const initializeGame = internalMutation({
   handler: async (ctx, args) => {
     const room = await ctx.db.get(args.roomId);
     if (!room) throw new Error("Room not found");
+
+    if (room.status !== "starting") return null;
 
     const previousRounds = await ctx.db
       .query("rounds")
@@ -313,24 +321,24 @@ export const playAgain = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
+    if (!userId) throw new ConvexError("Not authenticated");
 
     const room = await ctx.db.get(args.roomId);
-    if (!room) throw new Error("Room not found");
+    if (!room) throw new ConvexError("Room not found");
 
     if (room.hostId !== userId) {
-      throw new Error("Only the host can start a rematch");
+      throw new ConvexError("Only the host can start a rematch");
     }
 
     const hostUser = await ctx.db.get(userId);
     if (room.isSolo && hostUser?.isAnonymous === true) {
-      throw new Error(
+      throw new ConvexError(
         "Your gremlins want a rematch — sign in with email to host full games with friends."
       );
     }
 
     if (room.status !== "finished") {
-      throw new Error("Game must be finished before playing again");
+      throw new ConvexError("Game must be finished before playing again");
     }
 
     const players = await ctx.db

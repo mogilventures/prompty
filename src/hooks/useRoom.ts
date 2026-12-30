@@ -4,6 +4,7 @@ import { Id } from "../../convex/_generated/dataModel";
 import { useAuth } from "./useAuth";
 import { useNavigate } from "react-router-dom";
 import { useCallback, useEffect } from "react";
+import { toast } from "sonner";
 import { getAttribution } from "@/lib/analytics";
 
 export function useRoom(roomId: string | undefined) {
@@ -28,7 +29,7 @@ export function useRoom(roomId: string | undefined) {
       navigate(user?.isAnonymous ? "/" : "/app/dashboard");
     } catch (error) {
       console.error("Failed to leave room:", error);
-      throw error;
+      toast.error("Couldn't leave the room. Please try again.");
     }
   }, [roomId, leaveRoom, navigate, user?.isAnonymous]);
   

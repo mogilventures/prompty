@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { ButtonLift, ScaleClick } from "@/components/interactions/MicroInteractions";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 select-none rounded-none border-2 font-display tracking-wide transition-transform duration-150 ease-out hover:-translate-x-px hover:-translate-y-px active:translate-x-px active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+  "inline-flex items-center justify-center gap-2 select-none rounded-none border-2 font-display tracking-wide transition-transform duration-150 ease-out hover:-translate-x-px hover:-translate-y-px active:translate-x-px active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:cursor-not-allowed",
   {
     variants: {
       variant: {
@@ -13,12 +13,13 @@ const buttonVariants = cva(
         outline: "bg-transparent text-foreground border-foreground",
         ghost: "bg-transparent text-foreground border-transparent",
         neon: "bg-background text-primary border-border",
+        destructive: "bg-transparent text-destructive border-destructive",
       },
       size: {
-        default: "h-10 px-4 text-sm",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-11 px-5 text-base",
-        xl: "h-12 px-6 text-base md:text-lg",
+        default: "h-auto min-h-10 py-1 px-4 text-sm",
+        sm: "h-auto min-h-8 py-1 px-3 text-xs",
+        lg: "h-auto min-h-11 py-1 px-5 text-base",
+        xl: "h-auto min-h-12 py-1 px-6 text-base md:text-lg",
         icon: "h-10 w-10",
       },
     },

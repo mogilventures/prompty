@@ -8,7 +8,13 @@ import { v } from "convex/values";
 import { GAME_CONFIG } from "../lib/constants";
 import type { Doc, Id } from "../_generated/dataModel";
 import { gameLog } from "../lib/logger";
-import { countVotesPerImage, findWinningImages } from "../lib/gameLogic";
+import {
+  countValidVotesPerImage,
+  countVotesPerImage,
+  findWinningImages,
+  getPlayerDisplayName,
+  isValidVotableImage,
+} from "../lib/gameLogic";
 import { PRIVATE_CUSTOM_PROMPT_PLACEHOLDER } from "./state";
 
 const log = gameLog.scoring;
@@ -70,7 +76,7 @@ export async function buildPublicRecapSnapshot(
   const resolvedPlayers = await Promise.all(
     allPlayers.map(async (player) => {
       const user = await ctx.db.get(player.userId);
-      const displayName = user?.displayName ?? user?.username ?? "Player";
+      const displayName = getPlayerDisplayName(user);
       const isBot = player.isBot === true;
       playerMetaById.set(player._id, { displayName, isBot });
       return { player, displayName, isBot };
@@ -174,11 +180,7 @@ export async function buildPublicRecapSnapshot(
     for (const { prompt, imgs } of promptImages) {
       const meta = playerMetaById.get(prompt.playerId);
       for (const img of imgs) {
-        if (
-          img.error ||
-          !img.imageUrl ||
-          img.imageUrl.startsWith("/placeholder.svg")
-        ) {
+        if (!isValidVotableImage(img)) {
           continue;
         }
         totalImagesGenerated += 1;
@@ -186,7 +188,7 @@ export async function buildPublicRecapSnapshot(
           imageId: img._id,
           imageUrl: img.imageUrl,
           promptText: prompt.text,
-          authorName: meta?.displayName ?? "Player",
+          authorName: meta?.displayName ?? "Guest",
           authorIsBot: meta?.isBot ?? false,
           voteCount: voteCounts.get(img._id) ?? 0,
           roundNumber: round.roundNumber,
@@ -260,7 +262,7 @@ export const calculateScores = internalMutation({
       .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
       .collect();
 
-    const voteCounts = countVotesPerImage(votes);
+    const voteCounts = await countValidVotesPerImage(ctx, votes);
     const winningImageIds = findWinningImages(voteCounts);
 
     if (winningImageIds.length === 0) {

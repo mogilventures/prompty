@@ -1,8 +1,9 @@
-/**
- * Game Generation Module
- * Handles AI image generation tracking and progress.
- */
-import { internalMutation, internalQuery } from "../_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+} from "../_generated/server";
+import type { Doc, Id } from "../_generated/dataModel";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { IMAGE_CACHE_TTL_MS } from "../generate/providers";
@@ -22,13 +23,44 @@ import {
   isGuestSoloHost,
 } from "../lib/quotaUsage";
 import { isRoomWorkSafe } from "../lib/moderation";
+import { NO_PROMPTS_MESSAGE } from "../lib/gameLogic";
 import { gameLog } from "../lib/logger";
 
 const log = gameLog.generation;
 
-/**
- * Store a successfully generated image
- */
+async function getGeneratingRoundId(
+  ctx: MutationCtx,
+  promptId: Id<"prompts">
+): Promise<Id<"rounds"> | null> {
+  const prompt = await ctx.db.get(promptId);
+  const round = prompt ? await ctx.db.get(prompt.roundId) : null;
+  return round?.status === "generating" ? round._id : null;
+}
+
+async function scheduleEarlyTransition(
+  ctx: MutationCtx,
+  round: Doc<"rounds">
+): Promise<void> {
+  if (round.scheduledTransitionId) {
+    try {
+      await ctx.scheduler.cancel(round.scheduledTransitionId);
+    } catch (error) {
+      log.warn("could_not_cancel_transition", { roundId: round._id, error });
+    }
+  }
+
+  const scheduledTransitionId = await ctx.scheduler.runAfter(
+    500,
+    internal.game.transitionPhase,
+    { roundId: round._id, expectedStatus: "generating" }
+  );
+  await ctx.db.patch(round._id, {
+    scheduledTransitionId,
+    generationCompletedAt: Date.now(),
+  });
+  log.info("early_transition_scheduled", { roundId: round._id });
+}
+
 export const storeGeneratedImage = internalMutation({
   args: {
     promptId: v.id("prompts"),
@@ -54,9 +86,17 @@ export const storeGeneratedImage = internalMutation({
       })
     ),
   },
-  returns: v.null(),
+  returns: v.boolean(),
   handler: async (ctx, args) => {
-    // Store the generated image
+    const roundId = await getGeneratingRoundId(ctx, args.promptId);
+    if (!roundId) {
+      if (args.metadata?.cacheHit !== true) {
+        await ctx.storage.delete(args.storageId);
+      }
+      log.warn("late_image_rejected", { promptId: args.promptId });
+      return false;
+    }
+
     await ctx.db.insert("generatedImages", {
       promptId: args.promptId,
       imageUrl: args.imageUrl,
@@ -64,23 +104,13 @@ export const storeGeneratedImage = internalMutation({
       metadata: args.metadata,
       generatedAt: args.generatedAt || Date.now(),
     });
-
-    // Get the prompt to find the round and increment progress
-    const prompt = await ctx.db.get(args.promptId);
-    if (prompt) {
-      await ctx.runMutation(internal.game.incrementGenerationProgress, {
-        roundId: prompt.roundId,
-      });
-    }
+    await ctx.runMutation(internal.game.incrementGenerationProgress, { roundId });
 
     log.info("image_stored", { promptId: args.promptId });
-    return null;
+    return true;
   },
 });
 
-/**
- * Store an image generation error with fallback
- */
 export const storeImageError = internalMutation({
   args: {
     promptId: v.id("prompts"),
@@ -88,30 +118,25 @@ export const storeImageError = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    // Use a fallback image with error message
+    const roundId = await getGeneratingRoundId(ctx, args.promptId);
+    if (!roundId) {
+      log.warn("late_image_error_rejected", { promptId: args.promptId });
+      return null;
+    }
+
     await ctx.db.insert("generatedImages", {
       promptId: args.promptId,
       imageUrl: `/placeholder.svg?text=${encodeURIComponent("Error: " + args.error.substring(0, 20))}`,
       error: args.error,
       generatedAt: Date.now(),
     });
-
-    // Get the prompt to find the round and increment progress
-    const prompt = await ctx.db.get(args.promptId);
-    if (prompt) {
-      await ctx.runMutation(internal.game.incrementGenerationProgress, {
-        roundId: prompt.roundId,
-      });
-    }
+    await ctx.runMutation(internal.game.incrementGenerationProgress, { roundId });
 
     log.error("image_error_stored", args.error, { promptId: args.promptId });
     return null;
   },
 });
 
-/**
- * Mark generation as complete for a round
- */
 export const markGenerationComplete = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -122,7 +147,6 @@ export const markGenerationComplete = internalMutation({
       generationCompletedAt: Date.now(),
     });
 
-    // Check for early transition opportunity
     await ctx.runMutation(internal.game.checkAllImagesGenerated, {
       roundId: args.roundId,
     });
@@ -132,9 +156,6 @@ export const markGenerationComplete = internalMutation({
   },
 });
 
-/**
- * Mark generation as failed for a round
- */
 export const markGenerationFailed = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -147,13 +168,15 @@ export const markGenerationFailed = internalMutation({
       generationCompletedAt: Date.now(),
     });
     log.error("generation_failed", args.error, { roundId: args.roundId });
+
+    const round = await ctx.db.get(args.roundId);
+    if (round?.status === "generating") {
+      await scheduleEarlyTransition(ctx, round);
+    }
     return null;
   },
 });
 
-/**
- * Progress tracking for early generation phase completion
- */
 export const incrementGenerationProgress = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -177,7 +200,6 @@ export const incrementGenerationProgress = internalMutation({
       expected: round.generationExpectedCount || 0,
     });
 
-    // Check if all images are complete
     await ctx.runMutation(internal.game.checkAllImagesGenerated, {
       roundId: args.roundId,
     });
@@ -186,9 +208,6 @@ export const incrementGenerationProgress = internalMutation({
   },
 });
 
-/**
- * Check if all images have been generated and trigger early transition
- */
 export const checkAllImagesGenerated = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -210,47 +229,14 @@ export const checkAllImagesGenerated = internalMutation({
       expected,
     });
 
-    // Check if all images are done (including errors)
     if (expected > 0 && completed >= expected) {
-      log.info("all_images_generated", { roundId: args.roundId });
-
-      // Cancel scheduled transition if it exists
-      if (round.scheduledTransitionId) {
-        try {
-          await ctx.scheduler.cancel(round.scheduledTransitionId);
-          log.debug("cancelled_scheduled_transition", { roundId: args.roundId });
-        } catch (error) {
-          log.warn("could_not_cancel_transition", { roundId: args.roundId, error });
-        }
-
-        await ctx.db.patch(args.roundId, {
-          scheduledTransitionId: undefined,
-          generationCompletedAt: Date.now(),
-        });
-      }
-
-      const earlyTransitionJobId = await ctx.scheduler.runAfter(
-        500,
-        internal.game.transitionPhase,
-        {
-          roundId: args.roundId,
-          expectedStatus: "generating",
-        }
-      );
-      await ctx.db.patch(args.roundId, {
-        scheduledTransitionId: earlyTransitionJobId,
-        generationCompletedAt: Date.now(),
-      });
-      log.info("early_transition_scheduled", { roundId: args.roundId });
+      await scheduleEarlyTransition(ctx, round);
     }
 
     return null;
   },
 });
 
-/**
- * Verify prompts exist and trigger AI generation with retry mechanism
- */
 export const verifyAndTriggerGeneration = internalMutation({
   args: {
     roundId: v.id("rounds"),
@@ -267,13 +253,11 @@ export const verifyAndTriggerGeneration = internalMutation({
       maxRetries,
     });
 
-    // Check if prompts exist using the same query as AI generation
     const prompts = await ctx.runQuery(internal.game.getPromptsForRound, {
       roundId: args.roundId,
     });
 
     if (prompts.length > 0) {
-      // Prompts found! Trigger AI generation
       log.info("prompts_found_triggering_ai", {
         roundId: args.roundId,
         promptCount: prompts.length,
@@ -282,7 +266,6 @@ export const verifyAndTriggerGeneration = internalMutation({
         roundId: args.roundId,
       });
     } else if (retryCount < maxRetries) {
-      // No prompts found, retry after delay
       const delayMs = (retryCount + 1) * 1000;
       log.warn("no_prompts_retrying", {
         roundId: args.roundId,
@@ -295,15 +278,13 @@ export const verifyAndTriggerGeneration = internalMutation({
         retryCount: retryCount + 1,
       });
     } else {
-      // Max retries reached, mark generation as failed
       log.error("max_retries_reached", "No prompts found after max retries", {
         roundId: args.roundId,
         maxRetries,
       });
 
-      // Mark the round as having a generation error
       await ctx.db.patch(args.roundId, {
-        generationError: `No prompts found after ${maxRetries} retry attempts`,
+        generationError: NO_PROMPTS_MESSAGE,
         generationCompletedAt: Date.now(),
         generationExpectedCount: 0,
         generationCompletedCount: 0,
@@ -329,6 +310,8 @@ export const getRoundData = internalQuery({
       _id: v.id("rounds"),
       roomId: v.id("rooms"),
       hostUserId: v.id("users"),
+      status: v.string(),
+      phaseEndTime: v.optional(v.number()),
       questionCardId: v.id("questionCards"),
       questionText: v.string(),
       workSafeStrict: v.boolean(),
@@ -349,6 +332,8 @@ export const getRoundData = internalQuery({
       _id: round._id,
       roomId: round.roomId,
       hostUserId: room.hostId,
+      status: round.status,
+      phaseEndTime: round.phaseEndTime,
       questionCardId: round.questionCardId,
       questionText,
       workSafeStrict: isRoomWorkSafe(room.settings),
@@ -356,9 +341,6 @@ export const getRoundData = internalQuery({
   },
 });
 
-/**
- * Look up the first non-expired imageCache hit for candidate prompt hashes and bump usage stats.
- */
 export const lookupAndTouchImageCache = internalMutation({
   args: {
     promptHashes: v.array(v.string()),
@@ -425,9 +407,6 @@ export const lookupAndTouchImageCache = internalMutation({
   },
 });
 
-/**
- * Store or refresh a generated image entry in imageCache with a 7-day default TTL.
- */
 export const storeImageCache = internalMutation({
   args: {
     promptHash: v.string(),
@@ -804,9 +783,6 @@ export const finalizeGenerationReservation = internalMutation({
   },
 });
 
-/**
- * Get all prompts for a round
- */
 export const getPromptsForRound = internalQuery({
   args: {
     roundId: v.id("rounds"),

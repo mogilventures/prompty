@@ -2,7 +2,13 @@ import { mutation, query } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { getPhaseDuration, getPromptPhaseDurationMs } from "../game/phases";
-import { calculateVotingEligibility, countVotesPerImage, sortByImageId } from "../lib/gameLogic";
+import {
+  calculateVotingEligibility,
+  countVotesPerImage,
+  getPlayerDisplayName,
+  isValidVotableImage,
+  sortByImageId,
+} from "../lib/gameLogic";
 import { roastLineValidator } from "../lib/roast";
 import { createDisplayToken } from "./helpers";
 
@@ -63,13 +69,16 @@ export const getDisplayRoomState = query({
           submittedCount: v.float64(),
           generationExpectedCount: v.float64(),
           generationCompletedCount: v.float64(),
+          generationError: v.optional(v.string()),
           votedCount: v.float64(),
           voterCount: v.float64(),
           images: v.array(
             v.object({
               _id: v.id("generatedImages"),
               imageUrl: v.string(),
+              error: v.optional(v.string()),
               promptText: v.string(),
+              authorPlayerId: v.optional(v.id("players")),
               authorName: v.optional(v.string()),
               voteCount: v.optional(v.float64()),
               isWinner: v.optional(v.boolean()),
@@ -126,7 +135,7 @@ export const getDisplayRoomState = query({
     const namedPlayers = await Promise.all(
       allPlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
-        return [player._id, user?.displayName ?? user?.username ?? "Guest"] as const;
+        return [player._id, getPlayerDisplayName(user)] as const;
       })
     );
     const nameById = new Map(namedPlayers);
@@ -136,40 +145,54 @@ export const getDisplayRoomState = query({
     if (roundDoc) {
       const revealed = roundDoc.status === "results" || roundDoc.status === "complete";
       const voteCounts = countVotesPerImage(votes);
-      const maxVotes = Math.max(...voteCounts.values(), 0);
-
-      const images =
+      const generated =
         revealed || roundDoc.status === "voting"
           ? await Promise.all(
               prompts.map(async (prompt) => {
-                const generated = await ctx.db
+                const promptImages = await ctx.db
                   .query("generatedImages")
                   .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
                   .collect();
-                return generated.map((image) => {
-                  const voteCount = voteCounts.get(image._id) ?? 0;
-                  return {
-                    _id: image._id,
-                    imageUrl: image.imageUrl,
-                    promptText: prompt.text,
-                    ...(revealed
-                      ? {
-                          authorName: nameById.get(prompt.playerId) ?? "Guest",
-                          voteCount,
-                          isWinner: maxVotes > 0 && voteCount === maxVotes,
-                        }
-                      : {}),
-                  };
-                });
+                return promptImages.map((image) => ({ image, prompt }));
               })
-            )
+            ).then((results) => results.flat())
           : [];
+      const votable = generated.filter(({ image }) => isValidVotableImage(image));
+      const votablePrompts = votable.map(({ prompt }) => prompt);
+      const maxVotes = votable.reduce(
+        (max, { image }) => Math.max(max, voteCounts.get(image._id) ?? 0),
+        0
+      );
+
+      const images = generated.map(({ image, prompt }) => {
+        const voteCount = voteCounts.get(image._id) ?? 0;
+        return {
+          _id: image._id,
+          imageUrl: image.imageUrl,
+          ...(image.error ? { error: image.error } : {}),
+          promptText: prompt.text,
+          ...(revealed
+            ? {
+                authorPlayerId: prompt.playerId,
+                authorName: nameById.get(prompt.playerId) ?? "Guest",
+                voteCount,
+                isWinner:
+                  maxVotes > 0 &&
+                  voteCount === maxVotes &&
+                  isValidVotableImage(image),
+              }
+            : {}),
+        };
+      });
 
       const card = await ctx.db.get(roundDoc.questionCardId);
-      const eligible = calculateVotingEligibility(
-        players.filter((player) => player.status === "connected"),
-        prompts
-      ).filter((entry) => entry.isEligible);
+      const eligible =
+        votablePrompts.length > 0
+          ? calculateVotingEligibility(
+              players.filter((player) => player.status === "connected"),
+              votablePrompts
+            ).filter((entry) => entry.isEligible)
+          : [];
       const votedIds = new Set(votes.map((vote) => vote.voterId));
 
       round = {
@@ -183,9 +206,10 @@ export const getDisplayRoomState = query({
         submittedCount: prompts.length,
         generationExpectedCount: roundDoc.generationExpectedCount ?? 0,
         generationCompletedCount: roundDoc.generationCompletedCount ?? 0,
+        generationError: roundDoc.generationError,
         votedCount: eligible.filter(({ playerId }) => votedIds.has(playerId)).length,
         voterCount: eligible.length,
-        images: sortByImageId(images.flat()),
+        images: sortByImageId(images),
         ...(revealed && roundDoc.roastLines ? { roastLines: roundDoc.roastLines } : {}),
       };
     }

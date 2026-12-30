@@ -1,54 +1,15 @@
 import React, { lazy, ComponentType } from "react";
 import { LoadingSpinner } from "../components/ui/loading";
+import type { BasePhaseProps } from "../features/game/types";
 import type { GameOverPhaseProps } from "../features/game/phases/GameOverPhase";
 
-interface GamePhaseProps {
-  roomId: string;
-  gameState: {
-    room: {
-      code?: string;
-      status: string;
-      currentRound?: number;
-      totalRounds: number;
-    };
-    round?: {
-      _id: string;
-      status: string;
-      phaseEndTime?: number;
-      question: string;
-    };
-    players: Array<{
-      _id: string;
-      displayName: string;
-      score: number;
-      hasSubmitted: boolean;
-      hasVoted: boolean;
-    }>;
-    images: Array<{
-      _id: string;
-      promptId: string;
-      imageUrl: string;
-      promptText: string;
-      voteCount: number;
-      isWinner: boolean;
-      isOwn: boolean;
-    }>;
-    myPrompt?: string;
-    myVote?: string;
-  };
-  timeRemaining: number;
-  handleSubmitPrompt?: (prompt: string) => Promise<void>;
-  handleSubmitVote?: (imageId: string) => Promise<void>;
-  onPhaseComplete?: () => void;
-}
-
-function createGamePhase<T extends ComponentType<GamePhaseProps>>(
+function createGamePhase<T extends ComponentType<BasePhaseProps>>(
   importFunction: () => Promise<{ default: T }>,
   phaseName: string
 ) {
   const LazyPhase = lazy(importFunction);
   
-  return (props: GamePhaseProps) => (
+  return (props: BasePhaseProps) => (
     React.createElement(
       React.Suspense,
       {

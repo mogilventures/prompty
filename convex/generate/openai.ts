@@ -1,39 +1,50 @@
 "use node";
 
-import type { Id } from "../_generated/dataModel";
-import OpenAI, { toFile } from "openai";
-import {
-  createBaseImageFromPrompt,
-  createEnhancedPrompt,
-  resizeAndConvertToWebp,
-} from "./lib";
+import OpenAI from "openai";
+import { createEnhancedPrompt } from "./lib";
 import {
   IMAGE_MODEL_COST_USD,
   ImageSafetyBlockError,
   type ProviderGenerationOutput,
 } from "./providers";
 
+export const OPENAI_IMAGE_MODEL_ID = "openai/gpt-image-2.5-flare" as const;
+const OPENAI_API_MODEL = "gpt-image-2.5-flare";
+
+const INPUT_COST_PER_TOKEN = 5 / 1_000_000;
+const OUTPUT_COST_PER_TOKEN = 30 / 1_000_000;
+
+const SAFETY_ERROR_IDENTIFIERS = new Set<string | null | undefined>([
+  "content_policy_violation",
+  "moderation_blocked",
+  "image_generation_user_error",
+]);
+
 function rethrowOpenAIError(error: unknown): never {
   if (
     error instanceof OpenAI.APIError &&
-    (error.code === "content_policy_violation" ||
-      error.code === "moderation_blocked")
+    (SAFETY_ERROR_IDENTIFIERS.has(error.code) ||
+      SAFETY_ERROR_IDENTIFIERS.has(error.type))
   ) {
     throw new ImageSafetyBlockError(error.message);
   }
   throw error;
 }
 
-export interface OpenAIStoragePort {
-  store: (blob: Blob) => Promise<Id<"_storage">>;
-  getUrl: (id: Id<"_storage">) => Promise<string | null>;
+function estimateCostUsd(usage: OpenAI.ImagesResponse.Usage | undefined): number {
+  const cost = usage
+    ? usage.input_tokens * INPUT_COST_PER_TOKEN +
+      usage.output_tokens * OUTPUT_COST_PER_TOKEN
+    : NaN;
+  return Number.isFinite(cost)
+    ? cost
+    : IMAGE_MODEL_COST_USD[OPENAI_IMAGE_MODEL_ID];
 }
 
 export async function generateWithOpenAI(
-  ctx: { storage: OpenAIStoragePort },
   prompt: string,
   questionText: string,
-  useImageEdit = false,
+  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<ProviderGenerationOutput> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
@@ -42,89 +53,39 @@ export async function generateWithOpenAI(
     );
   }
 
-  const openai = new OpenAI({ apiKey });
-  let imageUrl: string | undefined;
-  let revisedPrompt: string | undefined;
-
-  if (useImageEdit) {
-    const baseImageBuffer = await createBaseImageFromPrompt(
-      `${questionText} ${prompt}`,
-      512,
-      512,
-    );
-    const file = await toFile(baseImageBuffer, "base_image.png", {
-      type: "image/png",
-    });
-
-    const editResponse = await openai.images
-      .edit({
-        image: file,
-        prompt: createEnhancedPrompt(questionText, prompt),
-        n: 1,
-        size: "512x512",
-      })
-      .catch(rethrowOpenAIError);
-
-    const first = editResponse.data?.[0];
-    imageUrl = first?.url;
-    if (!imageUrl) {
-      throw new Error("No image URL returned from OpenAI image edit");
-    }
-  } else {
-    const dalleResponse = await openai.images
-      .generate({
-        model: "dall-e-3",
+  const openai = new OpenAI({ apiKey, maxRetries: 0 });
+  const response = await openai.images
+    .generate(
+      {
+        model: OPENAI_API_MODEL,
         prompt: createEnhancedPrompt(questionText, prompt),
         n: 1,
         size: "1024x1024",
-        quality: "standard",
-        style: "vivid",
-      })
-      .catch(rethrowOpenAIError);
+        quality: "low",
+        output_format: "png",
+      },
+      { signal, ...(timeoutMs !== undefined ? { timeout: timeoutMs } : {}) },
+    )
+    .catch(rethrowOpenAIError);
 
-    const first = dalleResponse.data?.[0];
-    imageUrl = first?.url;
-    revisedPrompt = first?.revised_prompt;
-    if (!imageUrl) {
-      throw new Error("No image URL returned from OpenAI DALL-E 3");
-    }
+  const b64 = response.data?.[0]?.b64_json;
+  if (!b64) {
+    throw new Error("OpenAI response did not include image data");
   }
 
-  const response = await fetch(imageUrl);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to download image from OpenAI (${response.status} ${response.statusText})`,
-    );
-  }
-
-  const buffer = await response.arrayBuffer();
-  const webpBuffer = await resizeAndConvertToWebp(Buffer.from(buffer));
-  const webpBlob = new Blob([new Uint8Array(webpBuffer)], {
-    type: "image/webp",
-  });
-
-  const storageId = await ctx.storage.store(webpBlob);
-  const url = await ctx.storage.getUrl(storageId);
-  if (!url) {
-    throw new Error("Failed to get storage URL after OpenAI upload");
-  }
-
-  const model = useImageEdit
-    ? ("openai/gpt-4o-vision-edit" as const)
-    : ("openai/dall-e-3" as const);
-  const estimatedCostUsd = IMAGE_MODEL_COST_USD[model];
+  const estimatedCostUsd = estimateCostUsd(response.usage);
 
   return {
-    url,
-    storageId,
-    model,
+    imageBytes: Buffer.from(b64, "base64"),
+    model: OPENAI_IMAGE_MODEL_ID,
     provider: "openai",
     estimatedCostUsd,
     metadata: {
-      model,
+      model: OPENAI_IMAGE_MODEL_ID,
       provider: "openai",
-      revisedPrompt,
-      useImageEdit,
+      promptTokenCount: response.usage?.input_tokens,
+      candidatesTokenCount: response.usage?.output_tokens,
+      totalTokenCount: response.usage?.total_tokens,
       estimatedCost: estimatedCostUsd,
       costCurrency: "USD",
       timestamp: Date.now(),

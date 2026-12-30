@@ -1,10 +1,10 @@
 "use node";
 
-import type { Id } from "../_generated/dataModel";
-import { createEnhancedPrompt, resizeAndConvertToWebp } from "./lib";
+import { createEnhancedPrompt } from "./lib";
 import {
   IMAGE_MODEL_COST_USD,
   ImageSafetyBlockError,
+  ProviderHttpError,
   type ProviderGenerationOutput,
 } from "./providers";
 
@@ -15,15 +15,12 @@ export const FAL_FLUX_SCHNELL_INFERENCE_STEPS = 4;
 export const FAL_FLUX_SCHNELL_COST_USD =
   IMAGE_MODEL_COST_USD[FAL_FLUX_SCHNELL_MODEL];
 
-export interface FalStoragePort {
-  store: (blob: Blob) => Promise<Id<"_storage">>;
-  getUrl: (id: Id<"_storage">) => Promise<string | null>;
-}
+const FAL_REQUEST_TIMEOUT_MS = 45_000;
 
 export interface FalGenerationDeps {
   apiKey?: string;
   fetchFn?: typeof fetch;
-  convertToWebp?: (input: Buffer) => Promise<Buffer>;
+  signal?: AbortSignal;
   now?: () => number;
 }
 
@@ -105,7 +102,6 @@ export function parseFalFluxResponse(payload: unknown): ParsedFalFluxResponse {
 }
 
 export async function generateWithFal(
-  ctx: { storage: FalStoragePort },
   prompt: string,
   questionText: string,
   deps: FalGenerationDeps = {},
@@ -118,7 +114,7 @@ export async function generateWithFal(
   }
 
   const fetchFn = deps.fetchFn ?? fetch;
-  const convertToWebp = deps.convertToWebp ?? resizeAndConvertToWebp;
+  const signal = deps.signal ?? AbortSignal.timeout(FAL_REQUEST_TIMEOUT_MS);
   const now = deps.now ?? Date.now;
 
   const requestBody = buildFalFluxRequestBody(questionText, prompt);
@@ -130,7 +126,7 @@ export async function generateWithFal(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(requestBody),
-    signal: AbortSignal.timeout(45_000),
+    signal,
   });
 
   if (!response.ok) {
@@ -141,7 +137,7 @@ export async function generateWithFal(
     if (errorText.includes("content_policy_violation")) {
       throw new ImageSafetyBlockError(message);
     }
-    throw new Error(message);
+    throw new ProviderHttpError(message, response.status);
   }
 
   let payload: unknown;
@@ -153,32 +149,18 @@ export async function generateWithFal(
 
   const parsed = parseFalFluxResponse(payload);
 
-  const imageResponse = await fetchFn(parsed.imageUrl, {
-    signal: AbortSignal.timeout(45_000),
-  });
+  const imageResponse = await fetchFn(parsed.imageUrl, { signal });
   if (!imageResponse.ok) {
     throw new Error(
       `Failed to download image from Fal.ai (${imageResponse.status} ${imageResponse.statusText})`,
     );
   }
 
-  const rawBytes = await imageResponse.arrayBuffer();
-  const webpBuffer = await convertToWebp(Buffer.from(rawBytes));
-  const webpBlob = new Blob([new Uint8Array(webpBuffer)], {
-    type: "image/webp",
-  });
-
-  const storageId = await ctx.storage.store(webpBlob);
-  const url = await ctx.storage.getUrl(storageId);
-  if (!url) {
-    throw new Error("Failed to get storage URL after Fal.ai upload");
-  }
-
+  const imageBytes = new Uint8Array(await imageResponse.arrayBuffer());
   const timestamp = now();
 
   return {
-    url,
-    storageId,
+    imageBytes,
     model: FAL_FLUX_SCHNELL_MODEL,
     provider: "fal",
     estimatedCostUsd: FAL_FLUX_SCHNELL_COST_USD,

@@ -3,6 +3,7 @@
 import { internalAction } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import { ALL_IMAGES_FAILED_MESSAGE, NO_PROMPTS_MESSAGE } from "./lib/gameLogic";
 import {
   acceptedImageModelValidator,
   DEFAULT_IMAGE_MODEL,
@@ -11,7 +12,6 @@ import {
 } from "./generate/providers";
 import type { GenerationSummary } from "./generate/generate";
 
-// Generate AI images using the configured provider pipeline (Gemini, Fal.ai, OpenAI)
 export const generateAIImages = internalAction({
   args: {
     roundId: v.id("rounds"),
@@ -34,7 +34,7 @@ export const generateAIImages = internalAction({
       );
       await ctx.runMutation(internal.game.markGenerationFailed, {
         roundId: args.roundId,
-        error: "No prompts found for round. Cannot generate images.",
+        error: NO_PROMPTS_MESSAGE,
       });
       return null;
     }
@@ -48,15 +48,16 @@ export const generateAIImages = internalAction({
         },
       );
 
-      if (summary.quotaError) {
+      const roundError = summary.quotaError ?? summary.configurationError;
+      if (roundError) {
         await ctx.runMutation(internal.game.markGenerationFailed, {
           roundId: args.roundId,
-          error: summary.quotaError,
+          error: roundError,
         });
       } else if (summary.succeeded === 0 && summary.failed > 0) {
         await ctx.runMutation(internal.game.markGenerationFailed, {
           roundId: args.roundId,
-          error: "All image generation providers failed for this round.",
+          error: ALL_IMAGES_FAILED_MESSAGE,
         });
       } else {
         await ctx.runMutation(internal.game.markGenerationComplete, {
@@ -70,7 +71,7 @@ export const generateAIImages = internalAction({
       );
       await ctx.runMutation(internal.game.markGenerationFailed, {
         roundId: args.roundId,
-        error: error instanceof Error ? error.message : "Unknown error",
+        error: ALL_IMAGES_FAILED_MESSAGE,
       });
     }
 

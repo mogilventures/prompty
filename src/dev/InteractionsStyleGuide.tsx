@@ -184,7 +184,7 @@ const InteractionsStyleGuide: React.FC = () => {
             <div className="text-center space-y-4">
               <PointAddition 
                 points={points} 
-                isAnimating={false}
+                isVisible={points > 0}
                 className="text-2xl font-bold"
               />
               <Button onClick={addPoints} variant="outline">
