@@ -1,6 +1,10 @@
 import { mutation } from "../_generated/server";
 import { ConvexError, v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import {
+  GUEST_HOST_MAX_PLAYERS,
+  GUEST_HOST_MAX_ROUNDS,
+} from "../lib/constants";
 import { SOLO_MAX_ROUNDS } from "../lib/gremlins";
 import { assertValidPromptPackCategories } from "../lib/promptPacks";
 import { isRoomWorkSafe, moderatePromptText } from "../lib/moderation";
@@ -40,12 +44,30 @@ export const updateRoomSettings = mutation({
     const newSettings = { ...room.settings };
 
     if (args.settings.maxPlayers !== undefined) {
+      if (
+        !room.isSolo &&
+        user.isAnonymous === true &&
+        args.settings.maxPlayers > GUEST_HOST_MAX_PLAYERS
+      ) {
+        throw new ConvexError(
+          `Free guest rooms are capped at ${GUEST_HOST_MAX_PLAYERS} players. Sign in with email for up to 12 players.`
+        );
+      }
       newSettings.maxPlayers = args.settings.maxPlayers;
     }
 
     if (args.settings.roundsPerGame !== undefined) {
       if (room.isSolo && user.isAnonymous === true && args.settings.roundsPerGame > SOLO_MAX_ROUNDS) {
         throw new ConvexError(`Anonymous solo games are capped at ${SOLO_MAX_ROUNDS} rounds`);
+      }
+      if (
+        !room.isSolo &&
+        user.isAnonymous === true &&
+        args.settings.roundsPerGame > GUEST_HOST_MAX_ROUNDS
+      ) {
+        throw new ConvexError(
+          `Free guest rooms are capped at ${GUEST_HOST_MAX_ROUNDS} rounds. Sign in with email for up to 10 rounds.`
+        );
       }
       newSettings.roundsPerGame = args.settings.roundsPerGame;
     }

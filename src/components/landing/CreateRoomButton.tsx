@@ -1,22 +1,33 @@
 import { Button } from "@/components/ui/8bit/button";
-import { Play } from "lucide-react";
+import { Loader2, Play } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { useHostIntent } from "@/hooks/useHostIntent";
+import { useInstantHostRoom } from "@/hooks/useHostIntent";
 
 export const CreateRoomButton = () => {
   const { isLoading } = useAuth();
-  const handleHostIntent = useHostIntent("landing");
+  const { startHostRoom, isCreatingRoom } = useInstantHostRoom("landing");
+  const isBusy = isLoading || isCreatingRoom;
 
   return (
     <Button
       size="lg"
-      onClick={handleHostIntent}
+      onClick={() => void startHostRoom()}
       aria-label="Create Room"
-      className="w-full hover-scale motion-reduce:transform-none"
-      disabled={isLoading}
+      aria-busy={isBusy}
+      className="w-full active:scale-[0.96] transition-transform duration-150 motion-reduce:transform-none"
+      disabled={isBusy}
+      data-testid="create-room-button"
     >
-      <Play />
-      {isLoading ? "Loading..." : "Create Room"}
+      {isCreatingRoom ? (
+        <Loader2 className="animate-spin" aria-hidden="true" />
+      ) : (
+        <Play aria-hidden="true" />
+      )}
+      {isCreatingRoom
+        ? "Creating Room..."
+        : isLoading
+          ? "Loading..."
+          : "Create Room"}
     </Button>
   );
 };

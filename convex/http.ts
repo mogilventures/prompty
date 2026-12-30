@@ -1,7 +1,12 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { auth } from "./auth";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import {
+  DEFAULT_CONVEX_SITE_URL,
+  renderNotFoundOgHtml,
+  renderRecapOgHtml,
+} from "./lib/ogRecapMarkup";
 import { isE2ERequestAllowed } from "./lib/e2eHttpGuard";
 import { createLogger } from "./lib/logger";
 import { readPolarEnv, resolvePolarProductIdMap } from "./lib/polarCheckout";
@@ -269,6 +274,86 @@ http.route({
         headers: { "Content-Type": "application/json" },
       },
     );
+  }),
+});
+
+http.route({
+  path: "/og/recap-image",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const url = new URL(req.url);
+    const recapId = url.searchParams.get("id")?.trim() ?? "";
+
+    if (!recapId || recapId.length > 128) {
+      return new Response("Recap Not Found", {
+        status: 404,
+        headers: { "Cache-Control": "public, max-age=60" },
+      });
+    }
+
+    const rendered = await ctx.runAction(
+      internal.generate.ogRecap.renderRecapOgImage,
+      { recapId },
+    );
+
+    if (!rendered) {
+      return new Response("Recap Not Found", {
+        status: 404,
+        headers: { "Cache-Control": "public, max-age=60" },
+      });
+    }
+
+    return new Response(rendered.bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": rendered.contentType,
+        "Cache-Control": "public, max-age=3600, s-maxage=86400",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }),
+});
+
+http.route({
+  path: "/og/recap",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const url = new URL(req.url);
+    const recapId = url.searchParams.get("id")?.trim() ?? "";
+    const convexSiteUrl =
+      process.env.CONVEX_SITE_URL?.trim() ||
+      (url.origin && url.origin !== "null"
+        ? url.origin
+        : DEFAULT_CONVEX_SITE_URL);
+
+    if (!recapId || recapId.length > 128) {
+      return new Response(renderNotFoundOgHtml(""), {
+        status: 404,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+        },
+      });
+    }
+
+    const recap = await ctx.runQuery(api.game.getPublicGameRecap, { recapId });
+    if (!recap) {
+      return new Response(renderNotFoundOgHtml(recapId), {
+        status: 404,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+        },
+      });
+    }
+
+    return new Response(renderRecapOgHtml(recap, recapId, convexSiteUrl), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300, s-maxage=3600",
+      },
+    });
   }),
 });
 

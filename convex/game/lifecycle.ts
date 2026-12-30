@@ -13,9 +13,11 @@ import {
 } from "../lib/quota";
 import {
   countGlobalImagesToday,
+  countGuestHostImagesToday,
   countGuestSoloImagesToday,
   countHostImagesToday,
   getHostEntitlement,
+  isGuestMultiplayerHost,
   isGuestSoloHost,
 } from "../lib/quotaUsage";
 import { getPromptPhaseDurationMs } from "./phases";
@@ -34,7 +36,8 @@ const startGameResultValidator = v.union(
         v.literal("global_daily_limit"),
         v.literal("paid_global_daily_limit"),
         v.literal("host_daily_limit"),
-        v.literal("guest_solo_daily_limit")
+        v.literal("guest_solo_daily_limit"),
+        v.literal("guest_host_daily_limit")
       ),
       requiredImages: v.number(),
       remainingImages: v.number(),
@@ -84,19 +87,26 @@ export const startGame = mutation({
     const dayKey = getUtcDayKey(now);
     const entitlement = await getHostEntitlement(ctx, room.hostId);
     const isGuestSolo = await isGuestSoloHost(ctx, room, room.hostId);
+    const isGuestHost =
+      !isGuestSolo && (await isGuestMultiplayerHost(ctx, room, room.hostId));
     const shortfall = findGameQuotaShortfall(
       {
         isGuestSolo,
         guestSoloUsedToday: isGuestSolo
           ? await countGuestSoloImagesToday(ctx, dayKey)
           : 0,
-        globalUsedToday: isGuestSolo
-          ? 0
-          : await countGlobalImagesToday(
-              ctx,
-              dayKey,
-              isPaidHost(entitlement, now)
-            ),
+        isGuestHost,
+        guestHostUsedToday: isGuestHost
+          ? await countGuestHostImagesToday(ctx, dayKey)
+          : 0,
+        globalUsedToday:
+          isGuestSolo || isGuestHost
+            ? 0
+            : await countGlobalImagesToday(
+                ctx,
+                dayKey,
+                isPaidHost(entitlement, now)
+              ),
         hostUsedToday: await countHostImagesToday(ctx, room.hostId, dayKey),
         entitlement,
         config: getQuotaLimitsConfig(),
@@ -334,6 +344,11 @@ export const playAgain = mutation({
     if (room.isSolo && hostUser?.isAnonymous === true) {
       throw new ConvexError(
         "Your gremlins want a rematch — sign in with email to host full games with friends."
+      );
+    }
+    if (hostUser?.isAnonymous === true) {
+      throw new ConvexError(
+        "Loved that round? Sign in with email to keep hosting & unlock the $4.99 Party Pack!"
       );
     }
 

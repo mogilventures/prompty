@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import schema from "../schema";
 import {
   DEFAULT_DAILY_GLOBAL_IMAGE_LIMIT,
+  DEFAULT_DAILY_GUEST_HOST_IMAGE_LIMIT,
   DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
   DEFAULT_DAILY_HOST_IMAGE_LIMIT,
   DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
@@ -20,6 +21,7 @@ const BASE_CONFIG: QuotaLimitsConfig = {
   dailyPaidGlobalImageLimit: DEFAULT_DAILY_PAID_GLOBAL_IMAGE_LIMIT,
   dailyHostImageLimit: DEFAULT_DAILY_HOST_IMAGE_LIMIT,
   dailyGuestSoloImageLimit: DEFAULT_DAILY_GUEST_SOLO_IMAGE_LIMIT,
+  dailyGuestHostImageLimit: DEFAULT_DAILY_GUEST_HOST_IMAGE_LIMIT,
 };
 
 const NOW = Date.UTC(2026, 3, 20, 15, 30, 0);
@@ -42,6 +44,7 @@ describe("quota pure logic", () => {
         dailyPaidGlobalImageLimit: 5000,
         dailyHostImageLimit: 40,
         dailyGuestSoloImageLimit: 120,
+        dailyGuestHostImageLimit: 240,
       });
     });
 
@@ -52,12 +55,14 @@ describe("quota pure logic", () => {
           DAILY_PAID_GLOBAL_IMAGE_LIMIT: "900",
           DAILY_HOST_IMAGE_LIMIT: "0",
           DAILY_GUEST_SOLO_IMAGE_LIMIT: "40",
+          DAILY_GUEST_HOST_IMAGE_LIMIT: "80",
         }),
       ).toEqual({
         dailyGlobalImageLimit: 500,
         dailyPaidGlobalImageLimit: 900,
         dailyHostImageLimit: 0,
         dailyGuestSoloImageLimit: 40,
+        dailyGuestHostImageLimit: 80,
       });
     });
 

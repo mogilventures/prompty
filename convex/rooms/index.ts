@@ -1,4 +1,8 @@
-export { createRoom, createSoloRoom } from "./create";
+export {
+  createRoom,
+  createGuestMultiplayerRoom,
+  createSoloRoom,
+} from "./create";
 export { joinRoom, getRoomPreviewByCode } from "./join";
 export {
   getRoomState,

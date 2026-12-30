@@ -34,7 +34,7 @@ import { HostBillingPanel } from "@/components/billing/HostBillingPanel";
 import { useTrackEvent, useTrackOnce } from "@/hooks/useAnalytics";
 import { useAuth } from "@/hooks/useAuth";
 import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
-import { useHostIntent } from "@/hooks/useHostIntent";
+import { useHostIntent, useInstantHostRoom } from "@/hooks/useHostIntent";
 import { buildInviteUrl } from "@/lib/inviteUrl";
 import {
   canNativeShareFiles,
@@ -80,6 +80,7 @@ export interface GameSummaryData {
   status: string;
   isHost: boolean;
   isSolo?: boolean;
+  isGuestHosted?: boolean;
   startedAt?: number;
   finishedAt?: number;
   totalRounds: number;
@@ -224,6 +225,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   const { user } = useAuth();
   const trackEvent = useTrackEvent();
   const handleHostIntent = useHostIntent("game_over");
+  const { startHostRoom, isCreatingRoom } = useInstantHostRoom("game_over");
   const reduceMotion = useReducedMotion() ?? false;
   const [copiedRecap, setCopiedRecap] = useState(false);
   const [copiedRecapUrl, setCopiedRecapUrl] = useState(false);
@@ -237,6 +239,11 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   const canShareFiles = canNativeShareFiles();
   const isAnonymousUser = user?.isAnonymous === true;
   const isAnonymousSoloMatch = Boolean(summary?.isSolo && isAnonymousUser);
+  const isAnonymousGuestHostedMatch = Boolean(
+    !summary?.isSolo && summary?.isHost && isAnonymousUser
+  );
+  const isAnonymousHostBlockedRematch =
+    isAnonymousSoloMatch || isAnonymousGuestHostedMatch;
 
   useCheckoutSuccessToast();
   useTrackOnce("recap_viewed", {
@@ -555,8 +562,34 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             </div>
           )}
 
+          {isAnonymousGuestHostedMatch && (
+            <div
+              className="mt-6 max-w-2xl mx-auto p-4 border-2 border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              data-testid="guest-host-upgrade-banner"
+            >
+              <div className="space-y-1">
+                <p className="font-bold text-base">
+                  Loved that round? Sign in with email to keep hosting &amp; unlock the $4.99 Party Pack
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Your free 3-round guest room is complete. Sign in with email to host unlimited rooms, up to 10 rounds, custom decks, and Party Packs.
+                </p>
+              </div>
+              <Button
+                variant="neon"
+                size="default"
+                onClick={handleHostIntent}
+                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+                data-testid="guest-host-upgrade-cta"
+              >
+                <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
+                Sign In with Email
+              </Button>
+            </div>
+          )}
+
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {summary.isHost && !isAnonymousSoloMatch ? (
+            {summary.isHost && !isAnonymousHostBlockedRematch ? (
               <Button
                 variant="neon"
                 size="lg"
@@ -600,17 +633,28 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               variant="outline"
               size="lg"
               onClick={
-                isAnonymousUser ? handleHostIntent : () => navigate("/app/dashboard")
+                isAnonymousUser
+                  ? isAnonymousHostBlockedRematch
+                    ? handleHostIntent
+                    : () => void startHostRoom()
+                  : () => navigate("/app/dashboard")
               }
-              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] sm:text-base"
+              disabled={isCreatingRoom}
+              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] transition-transform duration-150 sm:text-base"
               data-testid={isAnonymousUser ? "guest-host-cta" : undefined}
             >
-              {isAnonymousUser ? (
+              {isCreatingRoom ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : isAnonymousUser ? (
                 <Play className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Home className="h-4 w-4" aria-hidden="true" />
               )}
-              {isAnonymousUser ? "Host your own room" : "Dashboard"}
+              {isCreatingRoom
+                ? "Creating Room..."
+                : isAnonymousUser
+                  ? "Host your own room"
+                  : "Dashboard"}
             </Button>
           </div>
 
@@ -804,7 +848,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </motion.div>
       )}
 
-      {summary.isHost && !isAnonymousSoloMatch && (
+      {summary.isHost && !isAnonymousHostBlockedRematch && (
         <motion.div {...enterProps(0.09)}>
           <HostBillingPanel
             surface="game_over"

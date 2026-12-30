@@ -16,6 +16,7 @@ export const getRoomState = query({
         name: v.string(),
         status: v.string(),
         isSolo: v.optional(v.boolean()),
+        isGuestHosted: v.optional(v.boolean()),
         settings: v.object({
           maxPlayers: v.float64(),
           roundsPerGame: v.float64(),
@@ -67,11 +68,11 @@ export const getRoomState = query({
     const userId = await getAuthUserId(ctx);
     const currentUser = userId ? await ctx.db.get(userId) : null;
 
-    const players = await ctx.db
+    const allRoomPlayers = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
-      .filter((q) => q.neq(q.field("status"), "kicked"))
       .collect();
+    const players = allRoomPlayers.filter((player) => player.status !== "kicked");
 
     const visiblePlayers = players.filter(
       (player) => !(player.isBot === true && player.status === "disconnected")
@@ -110,6 +111,7 @@ export const getRoomState = query({
         name: room.name,
         status: room.status,
         ...(room.isSolo ? { isSolo: true } : {}),
+        ...(room.isGuestHosted ? { isGuestHosted: true } : {}),
         settings: room.settings,
         ...(isRoomMember && room.customDeckId ? { customDeckId: room.customDeckId } : {}),
         ...(attachedDeck
