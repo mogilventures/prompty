@@ -54,12 +54,16 @@ export const storeRoastLines = internalMutation({
   args: {
     roundId: v.id("rounds"),
     roastLines: v.array(roastLineValidator),
+    roastAudioStorageId: v.optional(v.id("_storage")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const round = await ctx.db.get(args.roundId);
     if (round) {
-      await ctx.db.patch(args.roundId, { roastLines: args.roastLines });
+      await ctx.db.patch(args.roundId, {
+        roastLines: args.roastLines,
+        roastAudioStorageId: args.roastAudioStorageId,
+      });
     }
     return null;
   },

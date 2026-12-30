@@ -1,5 +1,7 @@
 import { mutation } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import { eventInquiryKindValidator } from "./lib/eventInquiry";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
@@ -9,12 +11,7 @@ const MAX_GROUP_SIZE = 500;
 
 export const submitEventInquiry = mutation({
   args: {
-    kind: v.union(
-      v.literal("guest_of_honor"),
-      v.literal("corporate_event"),
-      v.literal("team_subscription"),
-      v.literal("venue_partner")
-    ),
+    kind: eventInquiryKindValidator,
     name: v.string(),
     email: v.string(),
     companyOrOccasion: v.string(),
@@ -79,7 +76,7 @@ export const submitEventInquiry = mutation({
       );
     }
 
-    const inquiryId = await ctx.db.insert("eventInquiries", {
+    const inquiry = {
       kind: args.kind,
       name,
       email,
@@ -87,8 +84,16 @@ export const submitEventInquiry = mutation({
       ...(eventDate ? { eventDate } : {}),
       groupSize: args.groupSize,
       ...(notes ? { notes } : {}),
+    };
+    const inquiryId = await ctx.db.insert("eventInquiries", {
+      ...inquiry,
       createdAt: now,
     });
+    await ctx.scheduler.runAfter(
+      0,
+      internal.notifications.sendEventInquiryNotification,
+      { inquiryId, ...inquiry }
+    );
 
     return {
       inquiryId,

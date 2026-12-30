@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { E2E_ENDPOINTS_ENV_VAR } from "./e2eHttpGuard";
 
 export type ServerEventName =
@@ -81,10 +81,11 @@ export function isInternalEmail(
     );
 }
 
-async function isInternalUser(
-  ctx: MutationCtx,
+export async function isInternalUser(
+  ctx: QueryCtx,
   userId: Id<"users"> | undefined,
 ): Promise<boolean> {
+  if (process.env[E2E_ENDPOINTS_ENV_VAR] === "true") return true;
   const user = userId ? await ctx.db.get(userId) : null;
   return isInternalEmail(user?.email, process.env.INTERNAL_ANALYTICS_EMAILS);
 }
@@ -110,7 +111,6 @@ export async function recordEvent(
         : "server";
   const isInternal =
     event.isInternal === true ||
-    process.env[E2E_ENDPOINTS_ENV_VAR] === "true" ||
     (await isInternalUser(ctx, event.userId)) ||
     (room !== null &&
       room.hostId !== event.userId &&

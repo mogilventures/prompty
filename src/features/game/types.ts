@@ -30,6 +30,7 @@ export interface RoundInfo {
   generationExpectedCount?: number;
   generationCompletedCount?: number;
   generationError?: string;
+  roastAudioUrl?: string;
 }
 
 export interface RoomInfo {

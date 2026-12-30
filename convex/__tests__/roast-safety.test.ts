@@ -164,6 +164,7 @@ describe("roast LLM requests", () => {
     "aborts a response body that never finishes (%s)",
     async (key) => {
       vi.stubEnv(key, "test-key");
+      vi.stubEnv("ENABLE_VOICE_HOST_TTS", "false");
       const fetch = vi.fn(async (_url: unknown, init: RequestInit) =>
         jsonResponse(
           new ReadableStream({
@@ -193,4 +194,46 @@ describe("roast LLM requests", () => {
       expect(winner).toContain("TestPlayer2");
     }
   );
+
+  it("aborts a speech body that never finishes after 8 seconds and keeps the text", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    const fetch = vi.fn(async (url: unknown, init: RequestInit) =>
+      String(url).endsWith("/audio/speech")
+        ? new Response(
+            new ReadableStream({
+              start(controller) {
+                init.signal!.addEventListener("abort", () =>
+                  controller.error(new DOMException("aborted", "AbortError"))
+                );
+              },
+            })
+          )
+        : jsonResponse(
+            JSON.stringify({
+              choices: [{ message: { content: '{"intro":"Hi","winner":"{winner} won."}' } }],
+            })
+          )
+    );
+    vi.stubGlobal("fetch", fetch);
+    const t = convexTest(schema);
+    const roundId = await seedResults(t);
+
+    let done = false;
+    const action = t
+      .action(internal.generate.roast.generateRoast, { roundId })
+      .then(() => (done = true));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1500);
+    await action;
+
+    expect(await lines(t, roundId)).toEqual(["Hi", "TestPlayer2 won."]);
+    expect((await t.run((ctx) => ctx.db.get(roundId)))!.roastAudioStorageId).toBeUndefined();
+    expect(warn.mock.calls).toEqual([
+      ["[roast] TTS failed, using browser voice", { reason: "timeout" }],
+    ]);
+    warn.mockRestore();
+  });
 });

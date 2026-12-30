@@ -1,16 +1,25 @@
 "use node";
 
-import { internalAction } from "../_generated/server";
+import { internalAction, type ActionCtx } from "../_generated/server";
 import { v } from "convex/values";
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { fallbackRoast, finalizeRoastLine, type RoastOutcome } from "../lib/roast";
+import {
+  fallbackRoast,
+  finalizeRoastLine,
+  type RoastLine,
+  type RoastOutcome,
+} from "../lib/roast";
 import { resolveGoogleApiKey } from "./providers";
 
 const LLM_TIMEOUT_MS = 6000;
 const MAX_OUTPUT_TOKENS = 200;
+const TTS_TIMEOUT_MS = 8000;
+const MAX_SPEECH_LENGTH = 460;
+const TTS_INSTRUCTIONS =
+  "Deliver this like a sharp, witty, energetic TV party game show host. Keep pacing brisk and comedic.";
 
 const SYSTEM_PROMPT = [
   "You are the announcer of a Jackbox-style party game.",
@@ -96,6 +105,46 @@ async function writeRoast(
   return fallbackRoast(outcome);
 }
 
+async function synthesizeRoastAudio(
+  ctx: ActionCtx,
+  lines: string[],
+): Promise<Id<"_storage"> | undefined> {
+  if (process.env.ENABLE_VOICE_HOST_TTS === "false") return undefined;
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    console.warn("[roast] TTS skipped, using browser voice", { reason: "missing_api_key" });
+    return undefined;
+  }
+
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), TTS_TIMEOUT_MS);
+  try {
+    const openai = new OpenAI({ apiKey, maxRetries: 0 });
+    const response = await openai.audio.speech.create(
+      {
+        model: "gpt-4o-mini-tts",
+        voice: "ash",
+        response_format: "mp3",
+        instructions: TTS_INSTRUCTIONS,
+        input: lines.join(" ... ").slice(0, MAX_SPEECH_LENGTH),
+      },
+      { signal: deadline.signal },
+    );
+    const audio = await response.arrayBuffer();
+    if (audio.byteLength > 0) {
+      return await ctx.storage.store(new Blob([audio], { type: "audio/mpeg" }));
+    }
+    console.warn("[roast] TTS failed, using browser voice", { reason: "empty_audio" });
+  } catch {
+    console.warn("[roast] TTS failed, using browser voice", {
+      reason: deadline.signal.aborted ? "timeout" : "request_failed",
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+  return undefined;
+}
+
 export const generateRoast = internalAction({
   args: { roundId: v.id("rounds") },
   returns: v.null(),
@@ -116,16 +165,22 @@ export const generateRoast = internalAction({
     );
     const names = winners.map((winner) => winner.name);
 
+    const roastLines: RoastLine[] = [
+      { kind: "intro", line: finalizeRoastLine(roast.intro, names) },
+      {
+        kind: "winner",
+        line: finalizeRoastLine(roast.winner, names),
+        ...(winners[0] ? { imageId: winners[0].imageId } : {}),
+      },
+    ];
+
     await ctx.runMutation(internal.game.storeRoastLines, {
       roundId: args.roundId,
-      roastLines: [
-        { kind: "intro", line: finalizeRoastLine(roast.intro, names) },
-        {
-          kind: "winner",
-          line: finalizeRoastLine(roast.winner, names),
-          ...(winners[0] ? { imageId: winners[0].imageId } : {}),
-        },
-      ],
+      roastLines,
+      roastAudioStorageId: await synthesizeRoastAudio(
+        ctx,
+        roastLines.map(({ line }) => line),
+      ),
     });
     return null;
   },
