@@ -1,5 +1,6 @@
 import {
   internalMutation,
+  internalQuery,
   query,
   type MutationCtx,
   type QueryCtx,
@@ -438,5 +439,16 @@ export const getPublicGameRecap = query({
       room,
       room.finishedAt ?? room._creationTime
     );
+  },
+});
+
+export const getGeneratedImageStorageId = internalQuery({
+  args: {
+    imageId: v.id("generatedImages"),
+  },
+  returns: v.union(v.id("_storage"), v.null()),
+  handler: async (ctx, args) => {
+    const img = await ctx.db.get(args.imageId);
+    return img?.storageId ?? null;
   },
 });

@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   Bot,
@@ -15,7 +14,7 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card } from "@/components/ui/8bit/card";
 import { Badge } from "@/components/ui/badge";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
-import { useAuth } from "@/hooks/useAuth";
+import { useInstantHostRoom } from "@/hooks/useHostIntent";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
@@ -220,10 +219,9 @@ const SAMPLE_CARDS: ReadonlyArray<SampleDemoCard> = [
 ];
 
 export const LiveSampleVotingDemo: React.FC = () => {
-  const navigate = useNavigate();
   const reduceMotion = useReducedMotion() ?? false;
-  const { user, isAuthenticated } = useAuth();
   const { startSoloGame, isStartingSolo } = useSoloPlay();
+  const { startHostRoom, isCreatingRoom } = useInstantHostRoom("live_demo");
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   const hasVoted = selectedCardId !== null;
@@ -254,11 +252,7 @@ export const LiveSampleVotingDemo: React.FC = () => {
   );
 
   const handleHostClick = () => {
-    if (isAuthenticated && user && !user.isAnonymous) {
-      navigate("/app/dashboard");
-      return;
-    }
-    navigate("/login", { state: { guestHostPrompt: true } });
+    void startHostRoom();
   };
 
   return (
@@ -462,10 +456,15 @@ export const LiveSampleVotingDemo: React.FC = () => {
                     variant="outline"
                     size="default"
                     onClick={handleHostClick}
+                    disabled={isCreatingRoom}
                     className="active:scale-[0.96] transition-transform duration-150"
                   >
-                    <Users className="h-4 w-4 mr-2" aria-hidden="true" />
-                    Host with friends
+                    {isCreatingRoom ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Users className="h-4 w-4 mr-2" aria-hidden="true" />
+                    )}
+                    {isCreatingRoom ? "Creating Room..." : "Host with friends"}
                   </Button>
                 </div>
               </motion.div>
@@ -498,10 +497,15 @@ export const LiveSampleVotingDemo: React.FC = () => {
                   variant="outline"
                   size="default"
                   onClick={handleHostClick}
+                  disabled={isCreatingRoom}
                   className="active:scale-[0.96] transition-transform duration-150"
                 >
-                  <Users className="h-4 w-4 mr-2" aria-hidden="true" />
-                  Host with friends
+                  {isCreatingRoom ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Users className="h-4 w-4 mr-2" aria-hidden="true" />
+                  )}
+                  {isCreatingRoom ? "Creating Room..." : "Host with friends"}
                 </Button>
               </div>
             </div>

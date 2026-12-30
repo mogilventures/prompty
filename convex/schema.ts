@@ -59,6 +59,7 @@ export default defineSchema({
     currentRound: v.optional(v.float64()),
     currentGameId: v.optional(v.string()),
     isSolo: v.optional(v.boolean()),
+    isGuestHosted: v.optional(v.boolean()),
     createdAt: v.float64(),
     startedAt: v.optional(v.float64()),
     finishedAt: v.optional(v.float64()),
@@ -222,6 +223,7 @@ export default defineSchema({
     estimatedCostUsd: v.number(),
     cacheHit: v.boolean(),
     isGuestSolo: v.optional(v.boolean()),
+    isGuestHost: v.optional(v.boolean()),
     status: v.union(
       v.literal("reserved"),
       v.literal("succeeded"),

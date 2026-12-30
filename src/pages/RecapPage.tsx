@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery } from "convex/react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -31,7 +31,7 @@ import { Card } from "@/components/ui/8bit/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
-import { useAuth } from "@/hooks/useAuth";
+import { useInstantHostRoom } from "@/hooks/useHostIntent";
 import {
   canNativeShareFiles,
   downloadGameOverCard,
@@ -41,6 +41,15 @@ import {
 } from "@/lib/recapCard";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+const DEFAULT_CONVEX_SITE_URL = "https://jovial-leopard-598.convex.site";
+
+function resolveConvexSiteUrl(): string {
+  const raw = import.meta.env.VITE_CONVEX_URL;
+  if (typeof raw === "string" && raw.trim().length > 0) {
+    return raw.trim().replace(/\/+$/, "").replace(/\.convex\.cloud$/, ".convex.site");
+  }
+  return DEFAULT_CONVEX_SITE_URL;
+}
 
 function formatMatchDuration(startedAt?: number, finishedAt?: number): string {
   if (!startedAt || !finishedAt || finishedAt < startedAt) {
@@ -68,10 +77,9 @@ function formatPlayerWithBot(name: string, isBot?: boolean): string {
 
 const RecapPage: React.FC = () => {
   const { recapId } = useParams<{ recapId: string }>();
-  const navigate = useNavigate();
   const reduceMotion = useReducedMotion() ?? false;
-  const { user, isAuthenticated } = useAuth();
   const { startSoloGame, isStartingSolo } = useSoloPlay();
+  const { startHostRoom, isCreatingRoom } = useInstantHostRoom("recap");
 
   const recap = useQuery(
     api.game.getPublicGameRecap,
@@ -97,8 +105,11 @@ const RecapPage: React.FC = () => {
   const publicRecapId = recap?.recapId ?? recapId;
   const canonicalUrl =
     typeof window !== "undefined" && publicRecapId
-      ? `${window.location.origin}/recap/${publicRecapId}`
+      ? `${window.location.origin}/recap/${encodeURIComponent(publicRecapId)}`
       : "";
+  const ogImageUrl = publicRecapId
+    ? `${resolveConvexSiteUrl()}/og/recap-image?id=${encodeURIComponent(publicRecapId)}`
+    : "";
 
   const enterProps = (delay = 0) =>
     reduceMotion
@@ -191,11 +202,7 @@ const RecapPage: React.FC = () => {
   };
 
   const handleHostGame = () => {
-    if (isAuthenticated && user && !user.isAnonymous) {
-      navigate("/app/dashboard");
-      return;
-    }
-    navigate("/login", { state: { guestHostPrompt: true } });
+    void startHostRoom();
   };
 
   if (recap === undefined) {
@@ -335,6 +342,24 @@ const RecapPage: React.FC = () => {
           content={`${headline} See the winning AI prompts, artwork highlights, and final podium from ${recap.roomName}.`}
         />
         {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Prompty" />
+        <meta property="og:title" content={`${headline} — ${recap.roomName} Recap`} />
+        <meta
+          property="og:description"
+          content={`${headline} See the winning AI prompts, artwork highlights, and final podium from ${recap.roomName}.`}
+        />
+        {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+        {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
+        {ogImageUrl && <meta property="og:image:width" content="1200" />}
+        {ogImageUrl && <meta property="og:image:height" content="630" />}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={`${headline} — ${recap.roomName} Recap`} />
+        <meta
+          name="twitter:description"
+          content={`${headline} See the winning AI prompts, artwork highlights, and final podium from ${recap.roomName}.`}
+        />
+        {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
       </Helmet>
 
       <Header />
@@ -664,11 +689,16 @@ const RecapPage: React.FC = () => {
                 variant="outline"
                 size="lg"
                 onClick={handleHostGame}
+                disabled={isCreatingRoom}
                 className="active:scale-[0.96] transition-transform duration-150"
                 data-testid="recap-host-game-cta"
               >
-                <Users className="h-4 w-4 mr-2" aria-hidden="true" />
-                Host a game with friends
+                {isCreatingRoom ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Users className="h-4 w-4 mr-2" aria-hidden="true" />
+                )}
+                {isCreatingRoom ? "Creating Room..." : "Host a game with friends"}
               </Button>
             </div>
             <div className="pt-2 flex items-center justify-center gap-2 text-xs font-mono text-muted-foreground">

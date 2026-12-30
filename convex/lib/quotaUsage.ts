@@ -46,7 +46,9 @@ export async function countGlobalImagesToday(
 ): Promise<number> {
   const entries = await listDayEntries(ctx, dayKey, isPaid);
   return countConsumedImages(
-    entries.filter((entry) => entry.isGuestSolo !== true),
+    entries.filter(
+      (entry) => entry.isGuestSolo !== true && entry.isGuestHost !== true,
+    ),
   );
 }
 
@@ -60,12 +62,34 @@ export async function countGuestSoloImagesToday(
   );
 }
 
+export async function countGuestHostImagesToday(
+  ctx: QueryCtx,
+  dayKey: string,
+): Promise<number> {
+  const entries = await listDayEntries(ctx, dayKey, false);
+  return countConsumedImages(
+    entries.filter((entry) => entry.isGuestHost === true),
+  );
+}
+
 export async function isGuestSoloHost(
   ctx: QueryCtx,
   room: Doc<"rooms"> | null,
   hostUserId: Id<"users">,
 ): Promise<boolean> {
   if (room?.isSolo !== true) {
+    return false;
+  }
+  const hostUser = await ctx.db.get(hostUserId);
+  return hostUser?.isAnonymous === true;
+}
+
+export async function isGuestMultiplayerHost(
+  ctx: QueryCtx,
+  room: Doc<"rooms"> | null,
+  hostUserId: Id<"users">,
+): Promise<boolean> {
+  if (!room || room.isSolo === true) {
     return false;
   }
   const hostUser = await ctx.db.get(hostUserId);

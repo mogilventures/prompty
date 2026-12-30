@@ -15,5 +15,10 @@ export const GAME_CONFIG = {
   POINTS_PER_VOTE: 10,
 } as const;
 
+export const GUEST_HOST_MAX_ROUNDS = 3;
+export const GUEST_HOST_MAX_PLAYERS = 8;
+export const GUEST_HOST_DEFAULT_NAME = "Party Host";
+export const GUEST_HOST_DEFAULT_ROOM_NAME = "Party Room";
+
 export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";

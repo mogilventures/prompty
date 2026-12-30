@@ -25,6 +25,8 @@ interface RoomSettingsDialogProps {
     enableVoiceHost: boolean;
     workSafeStrict?: boolean;
   };
+  maxPlayersLimit?: number;
+  maxRoundsLimit?: number;
   onClose: () => void;
   onSave: (settings: {
     maxPlayers?: number;
@@ -39,6 +41,8 @@ interface RoomSettingsDialogProps {
 
 export function RoomSettingsDialog({
   currentSettings,
+  maxPlayersLimit = 12,
+  maxRoundsLimit = 10,
   onClose,
   onSave,
 }: RoomSettingsDialogProps) {
@@ -80,12 +84,12 @@ export function RoomSettingsDialog({
 
         <div className="space-y-6">
           <div className="space-y-3">
-            <Label htmlFor="maxPlayers">Max Players (2-12)</Label>
+            <Label htmlFor="maxPlayers">Max Players (2-{maxPlayersLimit})</Label>
             <Slider
               id="maxPlayers"
-              value={[settings.maxPlayers]}
+              value={[Math.min(settings.maxPlayers, maxPlayersLimit)]}
               min={2}
-              max={12}
+              max={maxPlayersLimit}
               step={1}
               onValueChange={(value) =>
                 setSettings({
@@ -95,17 +99,17 @@ export function RoomSettingsDialog({
               }
             />
             <div className="text-sm text-muted-foreground tabular-nums">
-              {settings.maxPlayers} players maximum
+              {Math.min(settings.maxPlayers, maxPlayersLimit)} players maximum
             </div>
           </div>
 
           <div className="space-y-3">
-            <Label htmlFor="rounds">Total Rounds (1-10)</Label>
+            <Label htmlFor="rounds">Total Rounds (1-{maxRoundsLimit})</Label>
             <Slider
               id="rounds"
-              value={[settings.roundsPerGame]}
+              value={[Math.min(settings.roundsPerGame, maxRoundsLimit)]}
               min={1}
-              max={10}
+              max={maxRoundsLimit}
               step={1}
               onValueChange={(value) =>
                 setSettings({

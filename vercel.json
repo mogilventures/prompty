@@ -1,6 +1,17 @@
 {
   "rewrites": [
     {
+      "source": "/recap/:recapId",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i).*(Twitterbot|facebookexternalhit|Facebot|Slackbot|Discordbot|WhatsApp|LinkedInBot|Applebot|iMessage|TelegramBot|embedly|vkShare).*"
+        }
+      ],
+      "destination": "https://jovial-leopard-598.convex.site/og/recap?id=:recapId"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/8bit/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Bot, Crown, Loader2, Users, Play, Settings, UserX, LogOut, Clock, Sparkles, ShieldCheck, Wand2 } from "lucide-react";
+import { Input } from "@/components/ui/8bit/input";
+import { Bot, Check, Crown, Loader2, Pencil, Users, Play, Settings, UserX, LogOut, Clock, Sparkles, ShieldCheck, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import LobbyShareCard from "@/components/room/LobbyShareCard";
 import RoomSettingsDialog from "@/components/room/RoomSettingsDialog";
@@ -17,7 +18,12 @@ import { useRoom } from "@/hooks/useRoom";
 import { getConvexErrorMessage } from "@/lib/errors";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { GAME_CONFIG } from "../../convex/lib/constants";
+import {
+  GAME_CONFIG,
+  GUEST_HOST_DEFAULT_NAME,
+  GUEST_HOST_MAX_PLAYERS,
+  GUEST_HOST_MAX_ROUNDS,
+} from "../../convex/lib/constants";
 import { getPromptPackLabel } from "../../convex/lib/promptPacks";
 import { isRoomWorkSafe } from "../../convex/lib/moderation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -30,6 +36,7 @@ const Room = () => {
 
   const { user, isLoading: userLoading, isAuthenticated } = useAuth();
   const updateUsername = useMutation(api.users.updateUsername);
+  const setupGuestProfile = useMutation(api.users.setupGuestProfile);
   
   const {
     roomState,
@@ -46,6 +53,9 @@ const Room = () => {
   const [quotaBlock, setQuotaBlock] = useState<QuotaBlock | null>(null);
   useCheckoutSuccessToast();
   const [showCustomDeck, setShowCustomDeck] = useState(false);
+  const [isEditingGuestName, setIsEditingGuestName] = useState(false);
+  const [guestNameDraft, setGuestNameDraft] = useState("");
+  const [isSavingGuestName, setIsSavingGuestName] = useState(false);
   const reduceMotion = useReducedMotion();
   const [isStartStalled, setIsStartStalled] = useState(false);
   const startingSince =
@@ -118,6 +128,30 @@ const Room = () => {
     }
   };
 
+  const handleOpenGuestNameEditor = () => {
+    setGuestNameDraft(user?.displayName?.trim() || GUEST_HOST_DEFAULT_NAME);
+    setIsEditingGuestName(true);
+  };
+
+  const handleSaveGuestName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = guestNameDraft.trim();
+    if (trimmed.length < 2 || trimmed.length > 24) {
+      toast.error("Display name must be between 2 and 24 characters.");
+      return;
+    }
+    setIsSavingGuestName(true);
+    try {
+      await setupGuestProfile({ displayName: trimmed });
+      setIsEditingGuestName(false);
+      toast.success("Host name updated!");
+    } catch (error) {
+      toast.error(getConvexErrorMessage(error, "Could not update host name."));
+    } finally {
+      setIsSavingGuestName(false);
+    }
+  };
+
   if (userLoading || roomLoading) {
     return (
       <main className="container mx-auto min-h-screen px-4 py-16">
@@ -158,6 +192,7 @@ const Room = () => {
   const connectedPlayers = players.filter(p => p.status === "connected");
   const canHostStart = isHost && (room.status === "waiting" || isStartStalled);
   const canManageDeck = isHost && room.status === "waiting" && !user?.isAnonymous;
+  const isGuestHost = Boolean(isHost && user?.isAnonymous && !room.isSolo);
   const startLabel = isStartStalled ? "Retry Start" : "Start Game";
   const isFull = connectedPlayers.length >= room.settings.maxPlayers;
 
@@ -250,6 +285,87 @@ const Room = () => {
             quotaBlock={quotaBlock}
             className="mb-6"
           />
+        )}
+
+        {isGuestHost && (
+          <div
+            className="mb-6 p-4 border-2 border-primary/50 bg-primary/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm"
+            role="status"
+            data-testid="guest-host-trial-banner"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Sparkles className="h-5 w-5 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">
+                  Free guest trial room ({GUEST_HOST_MAX_ROUNDS} rounds) — sign in at Game Over to host unlimited games
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Hosting as <span className="font-medium text-foreground">{user?.displayName || GUEST_HOST_DEFAULT_NAME}</span> · Up to {GUEST_HOST_MAX_PLAYERS} players
+                </p>
+              </div>
+            </div>
+
+            {isEditingGuestName ? (
+              <form
+                onSubmit={(e) => void handleSaveGuestName(e)}
+                className="flex items-center gap-2 shrink-0"
+              >
+                <Input
+                  type="text"
+                  value={guestNameDraft}
+                  onChange={(e) => setGuestNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setIsEditingGuestName(false);
+                    }
+                  }}
+                  maxLength={24}
+                  minLength={2}
+                  aria-label="Guest host display name"
+                  className="h-9 w-40 text-sm"
+                  disabled={isSavingGuestName}
+                  autoFocus
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="neon"
+                  disabled={isSavingGuestName}
+                  className="active:scale-[0.96] transition-transform duration-150"
+                  aria-label="Save host name"
+                >
+                  {isSavingGuestName ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSavingGuestName}
+                  onClick={() => setIsEditingGuestName(false)}
+                  className="active:scale-[0.96] transition-transform duration-150"
+                  aria-label="Cancel editing host name"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </form>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleOpenGuestNameEditor}
+                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+                data-testid="edit-guest-host-name-btn"
+              >
+                <Pencil className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Edit Name
+              </Button>
+            )}
+          </div>
         )}
 
         {room.isSolo && (
@@ -525,6 +641,8 @@ const Room = () => {
       {showSettings && isHost && (
         <RoomSettingsDialog
           roomId={room._id}
+          maxPlayersLimit={isGuestHost ? GUEST_HOST_MAX_PLAYERS : undefined}
+          maxRoundsLimit={isGuestHost ? GUEST_HOST_MAX_ROUNDS : undefined}
           currentSettings={{
             maxPlayers: room.settings.maxPlayers,
             roundsPerGame: room.settings.roundsPerGame,

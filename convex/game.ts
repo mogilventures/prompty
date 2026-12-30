@@ -34,7 +34,11 @@ export {
   finalizeGenerationReservation,
 } from "./game/generation";
 
-export { calculateScores, getPublicGameRecap } from "./game/scoring";
+export {
+  calculateScores,
+  getGeneratedImageStorageId,
+  getPublicGameRecap,
+} from "./game/scoring";
 
 export { getRoastContext, storeRoastAudio, storeRoastLines } from "./game/roast";
 
