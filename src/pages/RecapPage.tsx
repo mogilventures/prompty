@@ -351,6 +351,7 @@ const RecapPage: React.FC = () => {
         />
         {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
         {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
+        {ogImageUrl && <meta property="og:image:type" content="image/jpeg" />}
         {ogImageUrl && <meta property="og:image:width" content="1200" />}
         {ogImageUrl && <meta property="og:image:height" content="630" />}
         <meta name="twitter:card" content="summary_large_image" />

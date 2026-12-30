@@ -15,17 +15,9 @@ import {
   pickFeaturedRecapWinner,
 } from "../lib/ogRecapMarkup";
 
-const ARTWORK_FETCH_TIMEOUT_MS = 8_000;
 const MAX_ARTWORK_BYTES = 10 * 1024 * 1024;
-
-function isHttpUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
+const MAX_OG_JPEG_BYTES = 280_000;
+const OG_JPEG_QUALITY_STEPS = [85, 78, 70, 60] as const;
 
 async function loadArtworkFromStorage(
   ctx: ActionCtx,
@@ -49,7 +41,7 @@ async function loadArtworkFromStorage(
   }
 }
 
-async function fetchArtworkBytes(
+async function loadFeaturedArtworkBytes(
   ctx: ActionCtx,
   recap: PublicGameRecapResult,
 ): Promise<Buffer | null> {
@@ -58,34 +50,7 @@ async function fetchArtworkBytes(
     return null;
   }
 
-  const storedBytes = await loadArtworkFromStorage(ctx, featured.imageId);
-  if (storedBytes) {
-    return storedBytes;
-  }
-
-  if (!isHttpUrl(featured.imageUrl)) {
-    return null;
-  }
-
-  try {
-    const response = await fetch(featured.imageUrl, {
-      signal: AbortSignal.timeout(ARTWORK_FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      return null;
-    }
-    const contentLength = Number(response.headers.get("content-length") ?? "0");
-    if (Number.isFinite(contentLength) && contentLength > MAX_ARTWORK_BYTES) {
-      return null;
-    }
-    const arrayBuffer = await response.arrayBuffer();
-    if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > MAX_ARTWORK_BYTES) {
-      return null;
-    }
-    return Buffer.from(arrayBuffer);
-  } catch {
-    return null;
-  }
+  return await loadArtworkFromStorage(ctx, featured.imageId);
 }
 
 async function renderFallbackArtworkTile(): Promise<Buffer> {
@@ -112,7 +77,7 @@ async function renderArtworkTile(artworkBytes: Buffer | null): Promise<Buffer> {
   return await renderFallbackArtworkTile();
 }
 
-export async function composeRecapOgPng(
+export async function composeRecapOgImage(
   recap: PublicGameRecapResult,
   artworkBytes: Buffer | null,
 ): Promise<Buffer> {
@@ -122,7 +87,7 @@ export async function composeRecapOgPng(
     sharp(Buffer.from(buildRecapOgTextOverlaySvg(recap))).png().toBuffer(),
   ]);
 
-  return await sharp(backgroundPng)
+  const { data: rawPixels, info } = await sharp(backgroundPng)
     .composite([
       {
         input: artworkPng,
@@ -135,8 +100,27 @@ export async function composeRecapOgPng(
         top: 0,
       },
     ])
-    .png({ compressionLevel: 9 })
-    .toBuffer();
+    .flatten({ background: "#0b1116" })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  let encoded = Buffer.alloc(0);
+  for (const quality of OG_JPEG_QUALITY_STEPS) {
+    encoded = await sharp(rawPixels, {
+      raw: {
+        width: info.width,
+        height: info.height,
+        channels: info.channels,
+      },
+    })
+      .jpeg({ quality, mozjpeg: true })
+      .toBuffer();
+    if (encoded.byteLength <= MAX_OG_JPEG_BYTES) {
+      return encoded;
+    }
+  }
+
+  return encoded;
 }
 
 export const renderRecapOgImage = internalAction({
@@ -163,13 +147,13 @@ export const renderRecapOgImage = internalAction({
       return null;
     }
 
-    const artworkBytes = await fetchArtworkBytes(ctx, recap);
-    const pngBuffer = await composeRecapOgPng(recap, artworkBytes);
-    const bytes = Uint8Array.from(pngBuffer).buffer;
+    const artworkBytes = await loadFeaturedArtworkBytes(ctx, recap);
+    const jpegBuffer = await composeRecapOgImage(recap, artworkBytes);
+    const bytes = Uint8Array.from(jpegBuffer).buffer;
 
     return {
       bytes,
-      contentType: "image/png",
+      contentType: "image/jpeg",
     };
   },
 });

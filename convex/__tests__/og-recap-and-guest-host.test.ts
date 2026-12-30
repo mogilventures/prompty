@@ -1,15 +1,44 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
-import { composeRecapOgPng } from "../generate/ogRecap";
-import { buildRecapOgTextOverlaySvg } from "../lib/ogRecapMarkup";
+import { composeRecapOgImage } from "../generate/ogRecap";
+import {
+  buildFallbackArtworkSvg,
+  buildRecapOgTextLayout,
+  buildRecapOgTextOverlaySvg,
+  OG_RIGHT_COLUMN_WIDTH,
+} from "../lib/ogRecapMarkup";
+import {
+  foldTextToGlyphAscii,
+  measureVectorTextWidth,
+  stripControlChars,
+  wrapVectorTextLines,
+} from "../lib/pixelFont";
 import { getUtcDayKey } from "../lib/quota";
 
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
+
+async function createHighEntropyArtworkBuffer(
+  width = 1024,
+  height = 1024,
+): Promise<Buffer> {
+  const raw = Buffer.alloc(width * height * 3);
+  let state = 0x12345678;
+  for (let i = 0; i < raw.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    raw[i] = (state >>> 24) & 0xff;
+  }
+  return await sharp(raw, {
+    raw: { width, height, channels: 3 },
+  })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+}
 
 function asUser(
   t: ReturnType<typeof convexTest>,
@@ -20,18 +49,14 @@ function asUser(
 
 async function seedFinishedPrivateCustomRecap(
   t: ReturnType<typeof convexTest>,
-  options: { withStoredPng?: boolean; winnerIsBot?: boolean } = {},
+  options: {
+    withStoredPng?: boolean;
+    winnerIsBot?: boolean;
+    externalImageUrl?: string;
+    promptTextOverride?: string;
+  } = {},
 ) {
-  const samplePng = await sharp({
-    create: {
-      width: 640,
-      height: 480,
-      channels: 3,
-      background: { r: 24, g: 180, b: 96 },
-    },
-  })
-    .png()
-    .toBuffer();
+  const sampleArtwork = await createHighEntropyArtworkBuffer(1024, 1024);
 
   return await t.run(async (ctx) => {
     const hostId = await ctx.db.insert("users", {
@@ -104,18 +129,21 @@ async function seedFinishedPrivateCustomRecap(
       endedAt: now - 10_000,
     });
 
+    const promptText =
+      options.promptTextOverride ??
+      `<img src=x onerror=alert(1)> "Raccoon CEO" & 'Tax' Collector`;
     const promptId = await ctx.db.insert("prompts", {
       roundId,
       playerId: options.winnerIsBot ? p2Id : p1Id,
-      text: `<img src=x onerror=alert(1)> "Raccoon CEO" & 'Tax' Collector`,
+      text: promptText,
       submittedAt: now - 80_000,
     });
 
     let storageId: Id<"_storage"> | undefined;
-    let imageUrl = "/placeholder.svg?text=fallback";
+    let imageUrl = options.externalImageUrl ?? "/placeholder.svg?text=fallback";
     if (options.withStoredPng !== false) {
       storageId = await ctx.storage.store(
-        new Blob([new Uint8Array(samplePng)], { type: "image/png" }),
+        new Blob([new Uint8Array(sampleArtwork)], { type: "image/jpeg" }),
       );
       imageUrl = (await ctx.storage.getUrl(storageId)) ?? imageUrl;
     }
@@ -176,7 +204,7 @@ async function seedFinishedPrivateCustomRecap(
             {
               imageId,
               imageUrl,
-              promptText: `<img src=x onerror=alert(1)> "Raccoon CEO" & 'Tax' Collector`,
+              promptText,
               authorName: options.winnerIsBot
                 ? "Chaos Gremlin"
                 : 'Host <script>alert("x&y")</script>',
@@ -195,7 +223,7 @@ async function seedFinishedPrivateCustomRecap(
 }
 
 describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
-  it("renders a valid 1200x630 PNG via renderRecapOgImage, escapes XML, tags bots, and never leaks private room codes or custom prompts", async () => {
+  it("renders a fontless vector-path 1200x630 JPEG (<300KB on 1024x1024 high-entropy artwork), tags bots, and never leaks private fields", async () => {
     const t = convexTest(schema);
     const { recapId } = await seedFinishedPrivateCustomRecap(t, {
       withStoredPng: true,
@@ -205,32 +233,128 @@ describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
     const recap = await t.query(api.game.getPublicGameRecap, { recapId });
     expect(recap).not.toBeNull();
 
+    const layout = buildRecapOgTextLayout(recap!);
+    expect(layout.authorLine).toContain("Chaos Gremlin [BOT]");
+    expect(layout.championName).toContain("Chaos Gremlin [BOT]");
+    expect(layout.ctaLine).toBe("Play free at app.prompty.games");
+    expect(layout.captionLines.join(" ")).not.toContain("SEC999");
+    expect(layout.captionLines.join(" ")).not.toContain("Top Secret Office Joke");
+
     const overlaySvg = buildRecapOgTextOverlaySvg(recap!);
+    const fallbackSvg = buildFallbackArtworkSvg();
+    expect(overlaySvg).not.toMatch(/<text\b/i);
+    expect(overlaySvg).not.toMatch(/<tspan\b/i);
     expect(overlaySvg).not.toContain("<foreignObject");
-    expect(overlaySvg).toContain("PROMPTY");
-    expect(overlaySvg).toContain("Chaos Gremlin [BOT]");
-    expect(overlaySvg).toContain("Play free at app.prompty.games");
-    expect(overlaySvg).toContain("&lt;img");
+    expect(overlaySvg).toContain("<path ");
     expect(overlaySvg).not.toContain("SEC999");
     expect(overlaySvg).not.toContain("Top Secret Office Joke");
+    expect(fallbackSvg).not.toMatch(/<text\b/i);
+    expect(fallbackSvg).not.toMatch(/<tspan\b/i);
+    expect(fallbackSvg).toContain("<path ");
 
     const rendered = await t.action(
       internal.generate.ogRecap.renderRecapOgImage,
       { recapId },
     );
     expect(rendered).not.toBeNull();
-    expect(rendered!.contentType).toBe("image/png");
+    expect(rendered!.contentType).toBe("image/jpeg");
 
-    const pngBuffer = Buffer.from(rendered!.bytes);
-    expect(pngBuffer.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+    const jpegBuffer = Buffer.from(rendered!.bytes);
+    expect(jpegBuffer.subarray(0, 3).equals(JPEG_MAGIC)).toBe(true);
+    expect(jpegBuffer.byteLength).toBeLessThan(300_000);
 
-    const meta = await sharp(pngBuffer).metadata();
-    expect(meta.format).toBe("png");
+    const meta = await sharp(jpegBuffer).metadata();
+    expect(meta.format).toBe("jpeg");
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(630);
+
+    const rightPanelRaw = await sharp(jpegBuffer)
+      .extract({ left: 620, top: 140, width: 530, height: 220 })
+      .raw()
+      .toBuffer();
+    let brightTextPixels = 0;
+    for (let i = 0; i < rightPanelRaw.length; i += 3) {
+      if (
+        rightPanelRaw[i] > 200 &&
+        rightPanelRaw[i + 1] > 200 &&
+        rightPanelRaw[i + 2] > 200
+      ) {
+        brightTextPixels += 1;
+      }
+    }
+    expect(brightTextPixels).toBeGreaterThan(500);
   });
 
-  it("handles missing recap cleanly and falls back gracefully on corrupt artwork buffers", async () => {
+  it("wraps wide glyphs by exact pixel width, strips U+FFFE/U+FFFF cleanly, folds diacritics, and renders crisp text under FONTCONFIG_FILE=/dev/null", async () => {
+    expect(stripControlChars("Hello\uFFFEWorld\uFFFF!\u0000")).toBe("HelloWorld!");
+    expect(foldTextToGlyphAscii("Café crème brûlée — 100%")).toBe(
+      "Cafe creme brulee - 100%",
+    );
+
+    const wideStyle = { scale: 4, letterSpacing: 0 };
+    const wideLines = wrapVectorTextLines(
+      "W".repeat(80),
+      OG_RIGHT_COLUMN_WIDTH,
+      4,
+      wideStyle,
+    );
+    expect(wideLines.length).toBe(4);
+    for (const line of wideLines) {
+      expect(measureVectorTextWidth(line, wideStyle)).toBeLessThanOrEqual(
+        OG_RIGHT_COLUMN_WIDTH,
+      );
+    }
+
+    const t = convexTest(schema);
+    const { recapId } = await seedFinishedPrivateCustomRecap(t, {
+      withStoredPng: false,
+      winnerIsBot: false,
+      promptTextOverride: `Café\uFFFE \uFFFF ${"W".repeat(60)}`,
+    });
+    const recap = await t.query(api.game.getPublicGameRecap, { recapId });
+    expect(recap).not.toBeNull();
+
+    const overlaySvg = buildRecapOgTextOverlaySvg(recap!);
+    expect(overlaySvg).not.toMatch(/<text\b/i);
+    expect(overlaySvg).not.toContain("\uFFFE");
+    expect(overlaySvg).not.toContain("\uFFFF");
+
+    const fontlessScript = `
+      const sharp = require("sharp");
+      const svg = process.env.TEST_SVG;
+      sharp(Buffer.from(svg))
+        .extract({ left: 620, top: 140, width: 530, height: 220 })
+        .raw()
+        .toBuffer()
+        .then((buf) => {
+          let bright = 0;
+          for (let i = 0; i < buf.length; i += 4) {
+            if (buf[i] > 200 && buf[i + 1] > 200 && buf[i + 2] > 200 && buf[i + 3] > 200) {
+              bright++;
+            }
+          }
+          process.stdout.write(String(bright));
+        })
+        .catch((err) => {
+          console.error(err);
+          process.exit(1);
+        });
+    `;
+    const brightPixels = Number(
+      execFileSync(process.execPath, ["-e", fontlessScript], {
+        env: {
+          ...process.env,
+          FONTCONFIG_FILE: "/dev/null",
+          FONTCONFIG_PATH: "/nonexistent",
+          TEST_SVG: overlaySvg,
+        },
+        encoding: "utf8",
+      }).trim(),
+    );
+    expect(brightPixels).toBeGreaterThan(500);
+  });
+
+  it("handles missing recap cleanly, falls back gracefully on corrupt artwork buffers, and never performs outbound HTTP fetch", async () => {
     const t = convexTest(schema);
     const missing = await t.action(
       internal.generate.ogRecap.renderRecapOgImage,
@@ -241,22 +365,41 @@ describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
     const { recapId } = await seedFinishedPrivateCustomRecap(t, {
       withStoredPng: false,
       winnerIsBot: false,
+      externalImageUrl: "http://169.254.169.254/latest/meta-data/",
     });
     const recap = await t.query(api.game.getPublicGameRecap, { recapId });
     expect(recap).not.toBeNull();
 
-    const fallbackPng = await composeRecapOgPng(
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const rendered = await t.action(
+        internal.generate.ogRecap.renderRecapOgImage,
+        { recapId },
+      );
+      expect(rendered).not.toBeNull();
+      expect(rendered!.contentType).toBe("image/jpeg");
+      expect(fetchSpy).not.toHaveBeenCalled();
+
+      const fallbackBytes = Buffer.from(rendered!.bytes);
+      expect(fallbackBytes.subarray(0, 3).equals(JPEG_MAGIC)).toBe(true);
+      expect(fallbackBytes.byteLength).toBeLessThan(300_000);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
+    const fallbackJpeg = await composeRecapOgImage(
       recap!,
       Buffer.from("not-a-valid-image"),
     );
-    expect(fallbackPng.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
-    const meta = await sharp(fallbackPng).metadata();
-    expect(meta.format).toBe("png");
+    expect(fallbackJpeg.subarray(0, 3).equals(JPEG_MAGIC)).toBe(true);
+    expect(fallbackJpeg.byteLength).toBeLessThan(300_000);
+    const meta = await sharp(fallbackJpeg).metadata();
+    expect(meta.format).toBe("jpeg");
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(630);
   });
 
-  it("serves escaped OG HTML at GET /og/recap and PNG bytes at GET /og/recap-image without leaking private fields", async () => {
+  it("serves escaped OG HTML without meta refresh at GET /og/recap and JPEG bytes at GET /og/recap-image without leaking private fields", async () => {
     const t = convexTest(schema);
     const { recapId } = await seedFinishedPrivateCustomRecap(t, {
       withStoredPng: true,
@@ -273,13 +416,20 @@ describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:description"');
     expect(html).toContain(`/og/recap-image?id=${encodeURIComponent(recapId)}`);
+    expect(html).toContain('property="og:image:type" content="image/jpeg"');
     expect(html).toContain('property="og:image:width" content="1200"');
     expect(html).toContain('property="og:image:height" content="630"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain(
       `property="og:url" content="https://app.prompty.games/recap/${encodeURIComponent(recapId)}"`,
     );
-    expect(html).toContain('http-equiv="refresh"');
+    expect(html).toContain(
+      `rel="canonical" href="https://app.prompty.games/recap/${encodeURIComponent(recapId)}"`,
+    );
+    expect(html).toContain(
+      `<a href="https://app.prompty.games/recap/${encodeURIComponent(recapId)}"`,
+    );
+    expect(html).not.toContain('http-equiv="refresh"');
     expect(html).not.toContain("<script>alert");
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("SEC999");
@@ -290,11 +440,13 @@ describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
       { method: "GET" },
     );
     expect(imgRes.status).toBe(200);
-    expect(imgRes.headers.get("Content-Type")).toBe("image/png");
+    expect(imgRes.headers.get("Content-Type")).toBe("image/jpeg");
     expect(imgRes.headers.get("Cache-Control")).toContain("s-maxage=86400");
     const imgBuf = Buffer.from(await imgRes.arrayBuffer());
-    expect(imgBuf.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+    expect(imgBuf.subarray(0, 3).equals(JPEG_MAGIC)).toBe(true);
+    expect(imgBuf.byteLength).toBeLessThan(300_000);
     const meta = await sharp(imgBuf).metadata();
+    expect(meta.format).toBe("jpeg");
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(630);
 
@@ -302,7 +454,9 @@ describe("Issue #118: Dynamic OpenGraph recap images & HTML unfurls", () => {
       method: "GET",
     });
     expect(notFoundHtmlRes.status).toBe(404);
-    expect(await notFoundHtmlRes.text()).toContain("noindex");
+    const notFoundHtml = await notFoundHtmlRes.text();
+    expect(notFoundHtml).toContain("noindex");
+    expect(notFoundHtml).not.toContain('http-equiv="refresh"');
 
     const notFoundImgRes = await t.fetch("/og/recap-image?id=missing123", {
       method: "GET",
@@ -409,6 +563,39 @@ describe("Issue #119: Guest-hosted 1st multiplayer room & isolated daily quota",
     ).rejects.toThrow(
       "Sign in with email to host more games — your first guest room is already complete!",
     );
+  });
+
+  it("does not burn the guest's 1 free trial when leaving an unplayed waiting lobby", async () => {
+    const t = convexTest(schema);
+    const guestHostId = await t.run(async (ctx) => {
+      return await ctx.db.insert("users", {
+        isAnonymous: true,
+      });
+    });
+
+    const hostClient = asUser(t, guestHostId);
+
+    const firstRoom = await hostClient.mutation(
+      api.rooms.create.createGuestMultiplayerRoom,
+      {},
+    );
+    expect(firstRoom.resumed).toBe(false);
+
+    await hostClient.mutation(api.rooms.players.leaveRoom, {
+      roomId: firstRoom.roomId,
+    });
+
+    const abandonedRoom = await t.run((ctx) => ctx.db.get(firstRoom.roomId));
+    expect(abandonedRoom?.status).toBe("finished");
+    expect(abandonedRoom?.startedAt).toBeUndefined();
+
+    const secondRoom = await hostClient.mutation(
+      api.rooms.create.createGuestMultiplayerRoom,
+      {},
+    );
+    expect(secondRoom.resumed).toBe(false);
+    expect(secondRoom.roomId).not.toBe(firstRoom.roomId);
+    expect(secondRoom.code).toHaveLength(6);
   });
 
   it("isolates guest-host daily quota pool completely from authenticated free, paid, and guest-solo pools", async () => {

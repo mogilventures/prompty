@@ -54,6 +54,7 @@ import type * as lib_gremlins from "../lib/gremlins.js";
 import type * as lib_logger from "../lib/logger.js";
 import type * as lib_moderation from "../lib/moderation.js";
 import type * as lib_ogRecapMarkup from "../lib/ogRecapMarkup.js";
+import type * as lib_pixelFont from "../lib/pixelFont.js";
 import type * as lib_polarCheckout from "../lib/polarCheckout.js";
 import type * as lib_polarWebhook from "../lib/polarWebhook.js";
 import type * as lib_promptPacks from "../lib/promptPacks.js";
@@ -122,6 +123,7 @@ declare const fullApi: ApiFromModules<{
   "lib/logger": typeof lib_logger;
   "lib/moderation": typeof lib_moderation;
   "lib/ogRecapMarkup": typeof lib_ogRecapMarkup;
+  "lib/pixelFont": typeof lib_pixelFont;
   "lib/polarCheckout": typeof lib_polarCheckout;
   "lib/polarWebhook": typeof lib_polarWebhook;
   "lib/promptPacks": typeof lib_promptPacks;

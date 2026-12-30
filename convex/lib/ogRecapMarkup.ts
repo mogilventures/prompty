@@ -1,10 +1,23 @@
 import type { PublicGameRecapResult } from "../game/scoring";
+import {
+  measureVectorTextWidth,
+  renderVectorTextPath,
+  stripControlChars,
+  truncateVectorText,
+  wrapVectorTextLines,
+} from "./pixelFont";
 
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_ARTWORK_SIZE = 520;
 export const OG_ARTWORK_LEFT = 55;
 export const OG_ARTWORK_TOP = 55;
+export const OG_RIGHT_COLUMN_LEFT = 622;
+export const OG_RIGHT_COLUMN_WIDTH = 526;
+export const OG_CHAMPION_INNER_LEFT = 646;
+export const OG_CHAMPION_INNER_RIGHT = 1124;
+export const OG_CHAMPION_INNER_WIDTH =
+  OG_CHAMPION_INNER_RIGHT - OG_CHAMPION_INNER_LEFT;
 export const PUBLIC_APP_ORIGIN = "https://app.prompty.games";
 export const DEFAULT_CONVEX_SITE_URL = "https://jovial-leopard-598.convex.site";
 
@@ -25,15 +38,14 @@ export interface RecapOgMetadata {
   imageUrl: string;
 }
 
-function stripControlChars(input: string): string {
-  let result = "";
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    if (code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127)) {
-      result += input[i];
-    }
-  }
-  return result;
+export interface RecapOgTextLayout {
+  captionLines: string[];
+  authorLine: string;
+  championLabel: string;
+  championName: string;
+  championScoreLabel: string;
+  statsLine: string;
+  ctaLine: string;
 }
 
 export function normalizeInlineText(input: string): string {
@@ -65,79 +77,6 @@ export function truncateText(input: string, maxLength: number): string {
     return "…";
   }
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
-}
-
-export function wrapTextLines(
-  input: string,
-  maxCharsPerLine: number,
-  maxLines: number,
-): string[] {
-  const normalized = normalizeInlineText(input);
-  if (!normalized || maxCharsPerLine <= 0 || maxLines <= 0) {
-    return [];
-  }
-
-  const words = normalized.split(" ");
-  const lines: string[] = [];
-  let current = "";
-  let truncated = false;
-
-  const pushToken = (token: string) => {
-    let remaining = token;
-    while (remaining.length > 0) {
-      if (lines.length >= maxLines) {
-        truncated = true;
-        return;
-      }
-
-      if (current.length === 0) {
-        if (remaining.length <= maxCharsPerLine) {
-          current = remaining;
-          return;
-        }
-        if (lines.length === maxLines - 1) {
-          current = remaining.slice(0, Math.max(1, maxCharsPerLine - 1));
-          truncated = true;
-          return;
-        }
-        lines.push(remaining.slice(0, maxCharsPerLine));
-        remaining = remaining.slice(maxCharsPerLine);
-        continue;
-      }
-
-      const candidate = `${current} ${remaining}`;
-      if (candidate.length <= maxCharsPerLine) {
-        current = candidate;
-        return;
-      }
-
-      lines.push(current);
-      current = "";
-      if (lines.length >= maxLines) {
-        truncated = true;
-        return;
-      }
-    }
-  };
-
-  for (const word of words) {
-    pushToken(word);
-    if (truncated) {
-      break;
-    }
-  }
-
-  if (current.length > 0 && lines.length < maxLines) {
-    lines.push(current);
-  }
-
-  if (truncated && lines.length > 0) {
-    const lastIdx = lines.length - 1;
-    const base = lines[lastIdx].slice(0, Math.max(1, maxCharsPerLine - 1)).trimEnd();
-    lines[lastIdx] = `${base}…`;
-  }
-
-  return lines;
 }
 
 export function formatPlayerNameWithBot(name: string, isBot?: boolean): string {
@@ -270,14 +209,13 @@ export function renderRecapOgHtml(
     <meta property="og:description" content="${escapedDescription}" />
     <meta property="og:url" content="${escapedPageUrl}" />
     <meta property="og:image" content="${escapedImageUrl}" />
-    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="${OG_IMAGE_WIDTH}" />
     <meta property="og:image:height" content="${OG_IMAGE_HEIGHT}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapedTitle}" />
     <meta name="twitter:description" content="${escapedDescription}" />
     <meta name="twitter:image" content="${escapedImageUrl}" />
-    <meta http-equiv="refresh" content="0;url=${escapedPageUrl}" />
   </head>
   <body style="margin:0;background:#0b1116;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
     <main>
@@ -308,7 +246,6 @@ export function renderNotFoundOgHtml(requestedRecapId: string): string {
     <meta property="og:description" content="Generate hilarious AI images to match crazy prompts with friends. Play free at app.prompty.games" />
     <meta property="og:url" content="${escapedUrl}" />
     <meta name="twitter:card" content="summary" />
-    <meta http-equiv="refresh" content="0;url=${escapedUrl}" />
   </head>
   <body style="margin:0;background:#0b1116;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
     <main>
@@ -352,8 +289,22 @@ export function buildFallbackArtworkSvg(size = OG_ARTWORK_SIZE): string {
   <rect x="210" y="155" width="24" height="24" fill="#0b1116" />
   <rect x="286" y="155" width="24" height="24" fill="#0b1116" />
   <rect x="234" y="198" width="52" height="18" fill="#0b1116" />
-  <text x="260" y="395" text-anchor="middle" fill="#a3e635" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="28" font-weight="700" letter-spacing="4">PROMPTY</text>
-  <text x="260" y="430" text-anchor="middle" fill="#94a3b8" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="18" font-weight="600">AI IMAGE PARTY RECAP</text>
+  ${renderVectorTextPath("PROMPTY", {
+    x: 260,
+    y: 372,
+    scale: 4,
+    letterSpacing: 1,
+    fill: "#a3e635",
+    align: "center",
+  })}
+  ${renderVectorTextPath("AI IMAGE PARTY RECAP", {
+    x: 260,
+    y: 418,
+    scale: 2,
+    letterSpacing: 1,
+    fill: "#94a3b8",
+    align: "center",
+  })}
 </svg>`;
 }
 
@@ -380,62 +331,181 @@ export function buildRecapOgBackgroundSvg(): string {
 </svg>`;
 }
 
-export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string {
+const CAPTION_STYLE = { scale: 4, letterSpacing: 0 } as const;
+const AUTHOR_STYLE = { scale: 3, letterSpacing: 0 } as const;
+const CHAMPION_LABEL_STYLE = { scale: 2, letterSpacing: 1 } as const;
+const CHAMPION_NAME_STYLE = { scale: 3, letterSpacing: 0 } as const;
+const CHAMPION_SCORE_STYLE = { scale: 3, letterSpacing: 0 } as const;
+const STATS_STYLE = { scale: 2, letterSpacing: 0 } as const;
+const CTA_STYLE = { scale: 3, letterSpacing: 0 } as const;
+
+export function buildRecapOgTextLayout(
+  recap: PublicGameRecapResult,
+): RecapOgTextLayout {
   const featured = pickFeaturedRecapWinner(recap);
   const champion = formatChampionSummary(recap);
   const rawCaption = featured?.promptText
-    ? `“${normalizeInlineText(featured.promptText)}”`
-    : `“${normalizeInlineText(recap.roomName || "AI Image Party Chaos")}”`;
-  const captionLines = wrapTextLines(rawCaption, 26, 4);
+    ? `"${normalizeInlineText(featured.promptText)}"`
+    : `"${normalizeInlineText(recap.roomName || "AI Image Party Chaos")}"`;
+  const captionLines = wrapVectorTextLines(
+    rawCaption,
+    OG_RIGHT_COLUMN_WIDTH,
+    4,
+    CAPTION_STYLE,
+  );
 
-  const authorLine = featured
-    ? truncateText(
-        `by ${formatPlayerNameWithBot(featured.authorName, featured.authorIsBot)}${
-          featured.voteCount > 0
-            ? ` · ${featured.voteCount} ${featured.voteCount === 1 ? "vote" : "votes"}`
-            : ""
-        }`,
-        42,
-      )
-    : truncateText(recap.roomName || "Prompty Match", 42);
+  const rawAuthorLine = featured
+    ? `by ${formatPlayerNameWithBot(featured.authorName, featured.authorIsBot)}${
+        featured.voteCount > 0
+          ? ` · ${featured.voteCount} ${featured.voteCount === 1 ? "vote" : "votes"}`
+          : ""
+      }`
+    : recap.roomName || "Prompty Match";
+  const authorLine = truncateVectorText(
+    rawAuthorLine,
+    OG_RIGHT_COLUMN_WIDTH,
+    AUTHOR_STYLE,
+  );
+
+  const championLabel = truncateVectorText(
+    champion.label,
+    OG_CHAMPION_INNER_WIDTH,
+    CHAMPION_LABEL_STYLE,
+  );
+  const championScoreLabel = truncateVectorText(
+    champion.scoreLabel,
+    200,
+    CHAMPION_SCORE_STYLE,
+  );
+  const scoreWidthPx = measureVectorTextWidth(
+    championScoreLabel,
+    CHAMPION_SCORE_STYLE,
+  );
+  const championName = truncateVectorText(
+    champion.name,
+    Math.max(120, OG_CHAMPION_INNER_WIDTH - scoreWidthPx - 20),
+    CHAMPION_NAME_STYLE,
+  );
 
   const roundsCount = Math.max(0, Math.round(recap.roundsPlayed));
   const playersCount = recap.podium.length;
-  const statsLine =
+  const rawStatsLine =
     playersCount > 0
       ? `${roundsCount} ${roundsCount === 1 ? "Round" : "Rounds"} · ${playersCount} ${playersCount === 1 ? "Player" : "Players"}`
       : `${roundsCount} ${roundsCount === 1 ? "Round" : "Rounds"} Played`;
+  const statsLine = truncateVectorText(
+    rawStatsLine,
+    OG_CHAMPION_INNER_WIDTH,
+    STATS_STYLE,
+  );
 
-  const captionStartY = 176;
+  const ctaLine = truncateVectorText(
+    "Play free at app.prompty.games",
+    OG_RIGHT_COLUMN_WIDTH,
+    CTA_STYLE,
+  );
+
+  return {
+    captionLines,
+    authorLine,
+    championLabel,
+    championName,
+    championScoreLabel,
+    statsLine,
+    ctaLine,
+  };
+}
+
+export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string {
+  const layout = buildRecapOgTextLayout(recap);
+  const captionStartY = 150;
   const captionLineHeight = 42;
-  const captionTspans = captionLines
-    .map(
-      (line, idx) =>
-        `<tspan x="622" y="${captionStartY + idx * captionLineHeight}">${escapeXml(line)}</tspan>`,
+  const captionPaths = layout.captionLines
+    .map((line, idx) =>
+      renderVectorTextPath(line, {
+        x: OG_RIGHT_COLUMN_LEFT,
+        y: captionStartY + idx * captionLineHeight,
+        ...CAPTION_STYLE,
+        fill: "#f8fafc",
+      }),
     )
-    .join("");
+    .join("\n  ");
 
-  const authorY = captionStartY + Math.max(1, captionLines.length) * captionLineHeight + 12;
+  const authorY = Math.min(
+    captionStartY + Math.max(1, layout.captionLines.length) * captionLineHeight + 14,
+    348,
+  );
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" viewBox="0 0 1200 630">
   <rect x="622" y="56" width="166" height="40" fill="#84cc16" />
-  <text x="705" y="83" text-anchor="middle" fill="#0b1116" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="800" letter-spacing="3">PROMPTY</text>
+  ${renderVectorTextPath("PROMPTY", {
+    x: 705,
+    y: 66,
+    scale: 3,
+    letterSpacing: 1,
+    fill: "#0b1116",
+    align: "center",
+  })}
   <rect x="802" y="56" width="174" height="40" fill="#112620" stroke="#10b981" stroke-width="2" />
-  <text x="889" y="82" text-anchor="middle" fill="#34d399" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="16" font-weight="700" letter-spacing="2">MATCH RECAP</text>
+  ${renderVectorTextPath("MATCH RECAP", {
+    x: 889,
+    y: 69,
+    scale: 2,
+    letterSpacing: 1,
+    fill: "#34d399",
+    align: "center",
+  })}
 
-  <text x="622" y="132" fill="#84cc16" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="15" font-weight="700" letter-spacing="2">WINNING PROMPT</text>
+  ${renderVectorTextPath("WINNING PROMPT", {
+    x: OG_RIGHT_COLUMN_LEFT,
+    y: 118,
+    scale: 2,
+    letterSpacing: 1,
+    fill: "#84cc16",
+  })}
 
-  <text fill="#f8fafc" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="30" font-weight="700">${captionTspans}</text>
+  ${captionPaths}
 
-  <text x="622" y="${Math.min(authorY, 372)}" fill="#a3e635" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="20" font-weight="600">${escapeXml(authorLine)}</text>
+  ${renderVectorTextPath(layout.authorLine, {
+    x: OG_RIGHT_COLUMN_LEFT,
+    y: authorY,
+    ...AUTHOR_STYLE,
+    fill: "#a3e635",
+  })}
 
   <rect x="622" y="398" width="526" height="114" fill="#111c24" stroke="#22c55e" stroke-width="2" />
-  <text x="646" y="430" fill="#34d399" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="2">${escapeXml(champion.label)}</text>
-  <text x="646" y="468" fill="#f8fafc" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="700">${escapeXml(champion.name)}</text>
-  <text x="1124" y="468" text-anchor="end" fill="#84cc16" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="24" font-weight="700">${escapeXml(champion.scoreLabel)}</text>
-  <text x="646" y="497" fill="#94a3b8" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="17" font-weight="600">${escapeXml(statsLine)}</text>
+  ${renderVectorTextPath(layout.championLabel, {
+    x: OG_CHAMPION_INNER_LEFT,
+    y: 414,
+    ...CHAMPION_LABEL_STYLE,
+    fill: "#34d399",
+  })}
+  ${renderVectorTextPath(layout.championName, {
+    x: OG_CHAMPION_INNER_LEFT,
+    y: 442,
+    ...CHAMPION_NAME_STYLE,
+    fill: "#f8fafc",
+  })}
+  ${renderVectorTextPath(layout.championScoreLabel, {
+    x: OG_CHAMPION_INNER_RIGHT,
+    y: 442,
+    ...CHAMPION_SCORE_STYLE,
+    fill: "#84cc16",
+    align: "end",
+  })}
+  ${renderVectorTextPath(layout.statsLine, {
+    x: OG_CHAMPION_INNER_LEFT,
+    y: 482,
+    ...STATS_STYLE,
+    fill: "#94a3b8",
+  })}
 
   <line x1="622" y1="538" x2="1148" y2="538" stroke="#1e293b" stroke-width="2" />
-  <text x="622" y="574" fill="#a3e635" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="22" font-weight="700">Play free at app.prompty.games</text>
+  ${renderVectorTextPath(layout.ctaLine, {
+    x: OG_RIGHT_COLUMN_LEFT,
+    y: 556,
+    ...CTA_STYLE,
+    fill: "#a3e635",
+  })}
 </svg>`;
 }

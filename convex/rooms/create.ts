@@ -227,7 +227,11 @@ export const createGuestMultiplayerRoom = mutation({
       };
     }
 
-    if (existingMultiplayerRooms.some((room) => room.status === "finished")) {
+    if (
+      existingMultiplayerRooms.some(
+        (room) => room.status === "finished" && room.startedAt !== undefined
+      )
+    ) {
       throw new ConvexError(
         "Sign in with email to host more games — your first guest room is already complete!"
       );
