@@ -14,6 +14,8 @@ export const MAX_LINE_LENGTH = 220;
 
 export const SAFE_ROAST_LINE = "The crowd has spoken — this round was pure chaos!";
 
+export const SAFE_NO_WINNER_LINE = "No winner this round — everyone loses equally!";
+
 const BLOCKED_ANYWHERE =
   /f+u+c+k|s+h+i+t|b+i+t+c+h|c+u+n+t|n+i+g+g+(?:e+r|a+)|f+a+g+g+o+t|w+h+o+r+e|p+o+r+n|h+i+t+l+e+r|killyourself|https?:\/\/|www\./;
 
@@ -54,10 +56,13 @@ function winnerLabel(names: string[], shown: number): string {
 }
 
 export function finalizeRoastLine(template: string, names: string[]): string {
-  let shown = names.length;
+  const winners = names.map((name) => name.trim()).filter(Boolean);
+  if (winners.length === 0 && template.includes("{winner}")) return SAFE_NO_WINNER_LINE;
+
+  let shown = winners.length;
   let line: string;
   do {
-    line = template.split("{winner}").join(winnerLabel(names, shown));
+    line = template.split("{winner}").join(winnerLabel(winners, shown));
     shown--;
   } while (line.length > MAX_LINE_LENGTH && shown > 0);
   line = line.slice(0, MAX_LINE_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
@@ -71,6 +76,12 @@ const INTRO_LINES = [
   "Art critics, sit down. The living room has spoken.",
   "Hold on to your snacks, it's judgment time.",
   "Another round of masterpieces that no museum will ever return our calls about.",
+];
+
+const NO_VOTES_INTRO_LINES = [
+  "The ballot box is open, and there is a moth in it.",
+  "I checked under the couch cushions for votes. I found a raisin.",
+  "Well, this is awkward for everyone involved.",
 ];
 
 const WINNER_LINES: Record<RoastOutcome, string[]> = {
@@ -98,8 +109,13 @@ function pick(lines: string[]): string {
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
-export const ROAST_BANKS = [...INTRO_LINES, ...Object.values(WINNER_LINES).flat()];
+export const ROAST_BANKS = [
+  ...INTRO_LINES,
+  ...NO_VOTES_INTRO_LINES,
+  ...Object.values(WINNER_LINES).flat(),
+];
 
 export function fallbackRoast(outcome: RoastOutcome): { intro: string; winner: string } {
-  return { intro: pick(INTRO_LINES), winner: pick(WINNER_LINES[outcome]) };
+  const intros = outcome === "none" ? NO_VOTES_INTRO_LINES : INTRO_LINES;
+  return { intro: pick(intros), winner: pick(WINNER_LINES[outcome]) };
 }

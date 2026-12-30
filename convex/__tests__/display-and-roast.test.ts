@@ -229,6 +229,26 @@ describe("display vote progress", () => {
   });
 });
 
+describe("failed images on the big screen", () => {
+  it("leaves them out of voter eligibility and never crowns them", async () => {
+    const t = convexTest(schema);
+    const { roomCode, roundId, playerIds, imageIds } = await seedGame(t, "voting", 2);
+    await t.run((ctx) =>
+      ctx.db.patch(imageIds[1], { imageUrl: "/placeholder.svg", error: "failed" })
+    );
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    const read = () =>
+      t.query(api.rooms.display.getDisplayRoomState, { code: roomCode, token: "secret-token" });
+
+    const voting = await read();
+    expect(voting!.round!.voterCount).toBe(1);
+    expect(voting!.round!.images.find((image) => image._id === imageIds[1])?.error).toBe("failed");
+
+    await t.run((ctx) => ctx.db.patch(roundId, { status: "results" }));
+    expect((await read())!.round!.images.some((image) => image.isWinner)).toBe(false);
+  });
+});
+
 describe("roast master", () => {
   it("falls back to the curated bank without API keys", async () => {
     const t = convexTest(schema);
@@ -284,7 +304,8 @@ describe("roast master", () => {
         choices: [{ message: { content: JSON.stringify({ intro: "Here we go", winner: unsafe }) } }],
       });
       const t = convexTest(schema);
-      const { roundId } = await seedGame(t, "results");
+      const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+      await vote(t, roundId, playerIds[0], imageIds[1]);
 
       const [, winner] = await roastAndRead(t, roundId);
 
@@ -304,11 +325,56 @@ describe("roast master", () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     arrange();
     const t = convexTest(schema);
-    const { roundId } = await seedGame(t, "results");
+    const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
 
     expect(await roastAndRead(t, roundId)).toHaveLength(2);
     expect(warn.mock.calls).toEqual([["[roast] LLM failed, using fallback", { reason }]]);
     warn.mockRestore();
+  });
+
+  it("never congratulates a blank winner when nobody voted", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    llm.create.mockResolvedValue({
+      choices: [
+        {
+          message: {
+            content: '{"intro":"The votes are in","winner":"Congratulations {winner}, you win!"}',
+          },
+        },
+      ],
+    });
+    const t = convexTest(schema);
+    const { roundId } = await seedGame(t, "results");
+
+    const lines = await roastAndRead(t, roundId);
+
+    expect(llm.create).not.toHaveBeenCalled();
+    for (const { line } of lines) {
+      expect(line).not.toMatch(/Congratulations ,|\{winner\}|votes are in/i);
+      expect(line.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("falls back past an empty display name", async () => {
+    const t = convexTest(schema);
+    const { roomId, roomCode, roundId, playerIds, userIds, imageIds } = await seedGame(t, "results");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await t.run((ctx) => ctx.db.patch(userIds[1], { displayName: "", username: " " }));
+
+    const [, winner] = await roastAndRead(t, roundId);
+    expect(winner.line).toContain("Guest");
+
+    const phone = await asUser(t, userIds[0]).query(api.game.getGameState, { roomId });
+    expect(phone!.images.find((image) => image._id === imageIds[1])).toMatchObject({
+      authorName: "Guest",
+      authorPlayerId: playerIds[1],
+    });
+    const tv = await t.query(api.rooms.display.getDisplayRoomState, {
+      code: roomCode,
+      token: "secret-token",
+    });
+    expect(tv!.round!.images.find((image) => image._id === imageIds[1])?.authorName).toBe("Guest");
   });
 
   it.each([

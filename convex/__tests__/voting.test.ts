@@ -1,5 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { convexTest, type TestConvex } from "convex-test";
+import { ConvexError } from "convex/values";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
+import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import schema from "../schema";
 import {
+  ALL_IMAGES_FAILED_MESSAGE,
   calculateVotingEligibility,
   haveAllEligiblePlayersVoted,
   validateVote,
@@ -47,8 +53,8 @@ describe("calculateVotingEligibility", () => {
     const roomId = generateId("rooms");
     const roundId = generateId("rounds");
 
-    const player1 = createPlayer({ roomId }); // Submits prompt
-    const player2 = createPlayer({ roomId }); // Does not submit
+    const player1 = createPlayer({ roomId });
+    const player2 = createPlayer({ roomId });
 
     const prompt = createPrompt(player1._id, roundId);
 
@@ -276,5 +282,178 @@ describe("shouldTriggerEarlyVotingTransition", () => {
 
     const result = shouldTriggerEarlyVotingTransition(players, prompts, votes);
     expect(result).toBe(true);
+  });
+});
+
+describe("rounds with failed images", () => {
+  type Harness = TestConvex<typeof schema>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function seedRound(
+    t: Harness,
+    status: "generating" | "voting",
+    failedPlayers: number[]
+  ) {
+    const { roomId, playerIds, userIds } = await t.mutation(
+      internal.__tests__.fixtures.createTestRoom,
+      { playerCount: 3 }
+    );
+    const seeded = await t.run(async (ctx) => {
+      await ctx.db.patch(roomId, {
+        status: "playing",
+        currentRound: 1,
+        startedAt: Date.now(),
+      });
+      const questionCardId = await ctx.db.insert("questionCards", {
+        text: "Worst pet for an astronaut",
+        isActive: true,
+      });
+      const roundId = await ctx.db.insert("rounds", {
+        roomId,
+        roundNumber: 1,
+        questionCardId,
+        status,
+        startedAt: Date.now(),
+        phaseEndTime: Date.now() + 30_000,
+      });
+      const imageIds: Id<"generatedImages">[] = [];
+      for (const [index, playerId] of playerIds.entries()) {
+        const promptId = await ctx.db.insert("prompts", {
+          roundId,
+          playerId,
+          text: `answer ${index}`,
+          submittedAt: Date.now(),
+        });
+        imageIds.push(
+          await ctx.db.insert("generatedImages", {
+            promptId,
+            generatedAt: Date.now(),
+            ...(failedPlayers.includes(index)
+              ? { imageUrl: "/placeholder.svg", error: "This image couldn't be generated." }
+              : { imageUrl: `https://example.com/${index}.webp` }),
+          })
+        );
+      }
+      return { roundId, imageIds };
+    });
+    const asPlayer = (index: number) =>
+      t.withIdentity({ subject: `${userIds[index]}|test_session` });
+    return { roomId, asPlayer, ...seeded };
+  }
+
+  it("rejects a vote for a failed image with a ConvexError", async () => {
+    const t = convexTest(schema);
+    const { roomId, imageIds, asPlayer } = await seedRound(t, "voting", [1]);
+
+    const vote = asPlayer(0).mutation(api.game.submitVote, { roomId, imageId: imageIds[1] });
+
+    await expect(vote).rejects.toBeInstanceOf(ConvexError);
+    await expect(vote).rejects.toThrow("That image failed to generate — pick another.");
+    expect(await t.run((ctx) => ctx.db.query("votes").collect())).toEqual([]);
+  });
+
+  it("goes straight to results when every image failed", async () => {
+    const t = convexTest(schema);
+    const { roomId, roundId, asPlayer } = await seedRound(t, "generating", [0, 1, 2]);
+
+    await t.mutation(internal.game.transitionPhase, {
+      roundId,
+      expectedStatus: "generating",
+    });
+
+    const state = await asPlayer(0).query(api.game.getGameState, { roomId });
+    expect(state!.round).toMatchObject({
+      status: "results",
+      generationError: ALL_IMAGES_FAILED_MESSAGE,
+    });
+    expect(state!.images).toHaveLength(3);
+    for (const image of state!.images) {
+      expect(image).toMatchObject({ isWinner: false });
+      expect(image.error).toBeTruthy();
+    }
+  });
+
+  it("still opens voting when one image is usable", async () => {
+    const t = convexTest(schema);
+    const { roundId } = await seedRound(t, "generating", [0, 1]);
+
+    await t.mutation(internal.game.transitionPhase, {
+      roundId,
+      expectedStatus: "generating",
+    });
+
+    expect((await t.run((ctx) => ctx.db.get(roundId)))?.status).toBe("voting");
+  });
+
+  it("leaves the generating phase early once generation is marked failed", async () => {
+    const t = convexTest(schema);
+    const { roundId } = await seedRound(t, "generating", [0, 1, 2]);
+
+    await t.mutation(internal.game.markGenerationFailed, {
+      roundId,
+      error: "Daily image generation limit reached.",
+    });
+    vi.advanceTimersByTime(600);
+    await t.finishInProgressScheduledFunctions();
+
+    expect(await t.run((ctx) => ctx.db.get(roundId))).toMatchObject({
+      status: "results",
+      generationError: "Daily image generation limit reached.",
+    });
+  });
+});
+
+describe("starting a game", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function seedStartingRoom(startedMsAgo: number) {
+    const t = convexTest(schema);
+    const { roomId, userIds } = await t.mutation(
+      internal.__tests__.fixtures.createTestRoom,
+      { playerCount: 2 }
+    );
+    await t.run((ctx) =>
+      ctx.db.patch(roomId, { status: "starting", startedAt: Date.now() - startedMsAgo })
+    );
+    const host = t.withIdentity({ subject: `${userIds[0]}|test_session` });
+    return { t, roomId, host };
+  }
+
+  it("lets the host retry a start that stalled for over a minute", async () => {
+    const { t, roomId, host } = await seedStartingRoom(61_000);
+    expect(await host.mutation(api.game.startGame, { roomId })).toEqual({ ok: true });
+    expect((await t.run((ctx) => ctx.db.get(roomId)))?.startedAt).toBe(Date.now());
+  });
+
+  it("rejects a second start while the first is in progress", async () => {
+    const { roomId, host } = await seedStartingRoom(5_000);
+    await expect(host.mutation(api.game.startGame, { roomId })).rejects.toThrow(
+      "Game already started"
+    );
+  });
+
+  it("initializes a room only once", async () => {
+    const { t, roomId } = await seedStartingRoom(0);
+    await t.run((ctx) =>
+      ctx.db.insert("questionCards", { text: "Worst pet for an astronaut", isActive: true })
+    );
+
+    await t.mutation(internal.game.initializeGame, { roomId });
+    await t.mutation(internal.game.initializeGame, { roomId });
+
+    expect(await t.run((ctx) => ctx.db.query("rounds").collect())).toHaveLength(1);
   });
 });

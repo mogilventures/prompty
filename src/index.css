@@ -14,22 +14,22 @@
     --popover: 80 15% 94%;
     --popover-foreground: 150 10% 15%;
 
-    --primary: 84 85% 45%;
+    --primary: 84 85% 23%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 80 20% 92%;
     --secondary-foreground: 150 10% 15%;
 
     --muted: 80 10% 91%;
-    --muted-foreground: 150 15% 40%;
+    --muted-foreground: 150 15% 34%;
 
     --accent: 175 75% 40%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 74% 40%;
     --destructive-foreground: 210 40% 98%;
 
-    --success: 120 50% 45%;
+    --success: 120 50% 26%;
     --success-foreground: 0 0% 100%;
     --warning: 45 100% 50%;
     --warning-foreground: 0 0% 0%;
@@ -61,7 +61,7 @@
     --popover-foreground: 120 100% 70%;
 
     --primary: 190 95% 60%;
-    --primary-foreground: 210 40% 98%;
+    --primary-foreground: 222 84% 5%;
 
     --secondary: 150 30% 10%;
     --secondary-foreground: 120 100% 70%;
@@ -106,12 +106,14 @@
     background-image: radial-gradient(circle at 1px 1px, hsl(var(--grid-dot) / 0.25) 1px, transparent 1px);
     background-size: 24px 24px;
     background-attachment: fixed;
-    font-size: 18px; /* VT323 needs slightly larger size for optimal readability */
+    font-size: 18px;
     line-height: 1.5;
     letter-spacing: 0.01em;
   }
 
   html { scroll-behavior: smooth; }
+
+  html, body { overflow-x: clip; }
 
   .font-display { font-family: 'Press Start 2P', monospace; letter-spacing: 0.02em; }
 }
@@ -145,7 +147,7 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 9999;
+    z-index: 30;
     background: repeating-linear-gradient(
       0deg,
       transparent 0px,
@@ -160,7 +162,7 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 9998;
+    z-index: 29;
     background: radial-gradient(ellipse at center, transparent 50%, hsl(0 0% 0% / 0.3) 100%);
   }
 
@@ -243,10 +245,7 @@
 }
 
 html:not(.dark) .display-screen {
-  --primary: 84 85% 23%;
   --accent: 175 80% 22%;
-  --muted-foreground: 150 15% 34%;
-  --destructive: 0 74% 40%;
 }
 
 html.stream-overlay {

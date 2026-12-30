@@ -1,6 +1,7 @@
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { getPlayerDisplayName, isValidVotableImage } from "../lib/gameLogic";
 
 export const getRoomState = query({
   args: {
@@ -42,6 +43,7 @@ export const getRoomState = query({
           })
         ),
         currentRound: v.optional(v.float64()),
+        startedAt: v.optional(v.float64()),
       }),
       players: v.array(v.object({
         _id: v.id("players"),
@@ -82,7 +84,7 @@ export const getRoomState = query({
           _id: player._id,
           userId: player.userId,
           username: user?.username ?? "Guest",
-          displayName: user?.displayName ?? user?.username ?? "Guest",
+          displayName: getPlayerDisplayName(user),
           status: player.status,
           isHost: player.isHost,
           ...(player.isBot ? { isBot: true } : {}),
@@ -124,10 +126,13 @@ export const getRoomState = query({
             }
           : {}),
         currentRound: room.currentRound,
+        startedAt: room.startedAt,
       },
       players: playersWithInfo,
       isHost: currentUser?._id === room.hostId,
-      canStart: room.status === "waiting" && connectedPlayers.length >= 2,
+      canStart:
+        (room.status === "waiting" || room.status === "starting") &&
+        connectedPlayers.length >= 2,
     };
   },
 });
@@ -164,7 +169,7 @@ export const getPublicRooms = query({
           _id: room._id,
           code: room.code,
           name: room.name,
-          hostName: host?.displayName ?? "Unknown",
+          hostName: getPlayerDisplayName(host),
           playerCount: players.length,
           maxPlayers: room.settings.maxPlayers,
           status: room.status,
@@ -176,9 +181,6 @@ export const getPublicRooms = query({
   },
 });
 
-/**
- * Get the authenticated user's last 10 finished games with placement and score.
- */
 export const getUserRecentGames = query({
   args: {},
   returns: v.array(
@@ -255,9 +257,6 @@ export const getUserRecentGames = query({
   },
 });
 
-/**
- * Lightweight, bounded platform stats for the public landing page.
- */
 export const getPlatformStats = query({
   args: {},
   returns: v.object({
@@ -287,9 +286,7 @@ export const getPlatformStats = query({
           .take(1000),
       ]);
 
-    const validImageCount = recentImages.filter(
-      (img) => !img.error && img.imageUrl.length > 0
-    ).length;
+    const validImageCount = recentImages.filter(isValidVotableImage).length;
 
     return {
       gamesPlayed: finishedRooms.length,

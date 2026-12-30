@@ -1,6 +1,10 @@
 import { internalMutation, internalQuery } from "../_generated/server";
 import { v } from "convex/values";
-import { countVotesPerImage, findWinningImages } from "../lib/gameLogic";
+import {
+  countValidVotesPerImage,
+  findWinningImages,
+  getPlayerDisplayName,
+} from "../lib/gameLogic";
 import { roastLineValidator } from "../lib/roast";
 
 export const getRoastContext = internalQuery({
@@ -29,14 +33,14 @@ export const getRoastContext = internalQuery({
       .collect();
 
     const winners = await Promise.all(
-      findWinningImages(countVotesPerImage(votes)).map(async (imageId) => {
+      findWinningImages(await countValidVotesPerImage(ctx, votes)).map(async (imageId) => {
         const image = await ctx.db.get(imageId);
         const prompt = image ? await ctx.db.get(image.promptId) : null;
         const player = prompt ? await ctx.db.get(prompt.playerId) : null;
         const user = player ? await ctx.db.get(player.userId) : null;
         return {
           imageId,
-          name: user?.displayName ?? user?.username ?? "Guest",
+          name: getPlayerDisplayName(user),
           promptText: prompt?.text ?? "",
         };
       })

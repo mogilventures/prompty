@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Crown, Loader2 } from "lucide-react";
+import { GameImage } from "@/components/game/GameImage";
 import { JoinQrCode } from "@/components/room/JoinQrCode";
 import { RoastBubble, VoiceToggle } from "@/components/room/RoastHost";
 import { useDisplayRoom, type DisplayState } from "@/hooks/useDisplayRoom";
@@ -175,8 +176,9 @@ function QuestionStage({
 function SquareImage({ image }: { image: Round["images"][number] }) {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
-      <img
+      <GameImage
         src={image.imageUrl}
+        error={image.error}
         alt={image.promptText}
         className={cn("h-[100cqmin] w-[100cqmin] rounded-lg object-cover", IMAGE_OUTLINE)}
       />
@@ -236,8 +238,10 @@ function VoteBars({ images }: { images: Round["images"] }) {
     <ul className="flex min-h-0 flex-1 flex-col gap-[1vmin]">
       {ranked.map((image) => (
         <li key={image._id} className="flex max-h-[10vmin] min-h-0 flex-1 items-center gap-[1.5vmin]">
-          <img
+          <GameImage
+            compact
             src={image.imageUrl}
+            error={image.error}
             alt={image.promptText}
             className={cn("aspect-square h-full rounded-lg object-cover", IMAGE_OUTLINE)}
           />
@@ -265,6 +269,11 @@ function Results({ round, roast }: { round: Round; roast: string[] }) {
 
   return (
     <div className="flex h-full flex-col gap-[2vmin]">
+      {round.generationError && (
+        <p role="alert" className="text-center text-[3vmin] text-destructive">
+          {round.generationError}
+        </p>
+      )}
       <h1 className="line-clamp-2 text-balance text-center text-[4.5vmin] leading-tight">
         {round.question}
       </h1>

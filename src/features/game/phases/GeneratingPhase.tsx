@@ -1,48 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { GenerationErrorBanner } from "@/components/game/GenerationErrorBanner";
+import type { BasePhaseProps } from "@/features/game/types";
 import { Check, EyeOff, Loader2, Sparkles, Zap } from "lucide-react";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-
-interface GeneratingPhaseProps {
-  roomId: string;
-  gameState: {
-    room: {
-      status: string;
-      currentRound?: number;
-      totalRounds: number;
-    };
-    round?: {
-      _id: string;
-      status: string;
-      phaseEndTime?: number;
-      question: string;
-      generationExpectedCount?: number;
-      generationCompletedCount?: number;
-    };
-    players: Array<{
-      _id: string;
-      displayName: string;
-      score: number;
-      hasSubmitted: boolean;
-      hasVoted: boolean;
-      isBot?: boolean;
-    }>;
-    images: Array<{
-      _id: string;
-      promptId: string;
-      imageUrl: string;
-      promptText: string;
-      voteCount: number;
-      isWinner: boolean;
-      isOwn: boolean;
-    }>;
-    myPrompt?: string;
-    myVote?: string;
-  };
-  timeRemaining: number;
-  onPhaseComplete?: () => void;
-}
 
 const LOADING_MESSAGES = [
   "Painting all prompts in parallel...",
@@ -53,7 +15,7 @@ const LOADING_MESSAGES = [
   "Calibrating comedy sensors...",
 ];
 
-const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
+const GeneratingPhase: React.FC<BasePhaseProps> = ({
   gameState,
   timeRemaining,
 }) => {
@@ -90,15 +52,17 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
       className="space-y-6 relative overflow-hidden"
       data-testid="generating-phase"
     >
+      <GenerationErrorBanner message={gameState.round?.generationError} />
+
       <div className="text-center space-y-3 relative z-10">
-        <div className="inline-flex items-center gap-2 px-3 py-1 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-primary">
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-primary">
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
           Prompts Sealed · Anonymous Until Voting
         </div>
 
-        <h2 className="text-xl md:text-2xl font-display tracking-wide flex items-center justify-center gap-3">
+        <h2 className="text-sm sm:text-xl md:text-2xl font-display tracking-wide flex flex-wrap items-center justify-center gap-3">
           <Sparkles className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
-          <span>Generating AI Masterpieces</span>
+          <span className="min-w-0">Generating AI Masterpieces</span>
           <Sparkles className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
         </h2>
 
@@ -148,7 +112,7 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
       </div>
 
       <div className="space-y-2 relative z-10">
-        <div className="flex justify-between items-center text-sm">
+        <div className="flex flex-wrap justify-between items-center gap-x-3 text-sm">
           <span className="font-medium">
             {isComplete ? "Generation Complete" : "Live Arrival Progress"}
           </span>
@@ -169,7 +133,7 @@ const GeneratingPhase: React.FC<GeneratingPhaseProps> = ({
             transition={{ duration: 0.25, ease: EASE_OUT }}
           />
         </div>
-        <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+        <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular-nums">
           <span>
             {isComplete
               ? "Transitioning to voting..."

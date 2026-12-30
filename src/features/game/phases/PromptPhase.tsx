@@ -4,47 +4,9 @@ import { Input } from "@/components/ui/8bit/input";
 import { Label } from "@/components/ui/8bit/label";
 import { Card } from "@/components/ui/8bit/card";
 import { motion, AnimatePresence } from "framer-motion";
-import { Lightbulb, AlertTriangle, CheckCircle } from "lucide-react";
+import { Lightbulb, CheckCircle } from "lucide-react";
+import type { BasePhaseProps } from "@/features/game/types";
 import { getConvexErrorMessage } from "@/lib/errors";
-
-interface PromptPhaseProps {
-  roomId: string;
-  gameState: {
-    room: {
-      status: string;
-      currentRound?: number;
-      totalRounds: number;
-    };
-    round?: {
-      _id: string;
-      status: string;
-      phaseEndTime?: number;
-      question: string;
-    };
-    players: Array<{
-      _id: string;
-      displayName: string;
-      score: number;
-      hasSubmitted: boolean;
-      hasVoted: boolean;
-    }>;
-    images: Array<{
-      _id: string;
-      promptId: string;
-      imageUrl: string;
-      promptText: string;
-      voteCount: number;
-      isWinner: boolean;
-      isOwn: boolean;
-    }>;
-    myPrompt?: string;
-    myVote?: string;
-  };
-  timeRemaining: number;
-  handleSubmitPrompt?: (prompt: string) => Promise<void>;
-  handleSubmitVote?: (imageId: string) => Promise<void>;
-  onPhaseComplete?: () => void;
-}
 
 const EXAMPLE_PROMPTS = [
   "A cat wearing a space helmet",
@@ -72,9 +34,7 @@ const AI_SUGGESTIONS = [
   "A winter festival with dancing snowmen"
 ];
 
-const PROFANITY_WORDS = ["damn", "hell", "stupid", "hate"];
-
-const PromptPhase: React.FC<PromptPhaseProps> = ({
+const PromptPhase: React.FC<BasePhaseProps> = ({
   gameState,
   timeRemaining,
   handleSubmitPrompt,
@@ -89,7 +49,6 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
   const [currentSuggestions, setCurrentSuggestions] = useState<string[]>([]);
   const [showSubmitted, setShowSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [hasProfanity, setHasProfanity] = useState(false);
   const [characterCount, setCharacterCount] = useState(0);
   const [validationError, setValidationError] = useState<string | null>(null);
   const submittedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,16 +135,9 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
   }, []);
 
   const handleSubmit = useCallback(() => {
-    if (!prompt.trim() || hasSubmitted || hasProfanity || validationError || isSubmitting) return;
+    if (!prompt.trim() || hasSubmitted || validationError || isSubmitting) return;
     void onSubmitPrompt(prompt.trim());
-  }, [prompt, hasSubmitted, hasProfanity, validationError, isSubmitting, onSubmitPrompt]);
-
-  useEffect(() => {
-    const containsProfanity = PROFANITY_WORDS.some(word => 
-      prompt.toLowerCase().includes(word.toLowerCase())
-    );
-    setHasProfanity(containsProfanity);
-  }, [prompt]);
+  }, [prompt, hasSubmitted, validationError, isSubmitting, onSubmitPrompt]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -206,13 +158,12 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg md:text-xl font-display tracking-wide">
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="min-w-0 text-lg md:text-xl font-display tracking-wide [overflow-wrap:anywhere]">
           {currentQuestion}
         </h2>
-        <div className="flex items-center gap-4">
+        <div className="flex shrink-0 items-center gap-4">
           <span className="text-sm text-muted-foreground">
             {submittedCount}/{totalPlayers} submitted
           </span>
@@ -222,7 +173,6 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
         </div>
       </div>
 
-      {/* Submission Status */}
       <AnimatePresence>
         {hasSubmitted && (
           <motion.div
@@ -240,7 +190,6 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
         )}
       </AnimatePresence>
 
-      {/* Main Input Area */}
       {!hasSubmitted && (
         <div className="space-y-4">
           <div className="space-y-2">
@@ -270,25 +219,7 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
             )}
           </div>
 
-          {/* Profanity Warning */}
-          <AnimatePresence>
-            {hasProfanity && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="flex items-center gap-2 p-3 bg-destructive/20 border-2 border-destructive rounded-none"
-              >
-                <AlertTriangle className="w-4 h-4 text-destructive" />
-                <span className="text-sm text-destructive">
-                  Please keep your prompt family-friendly
-                </span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* AI Suggestions */}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -300,16 +231,15 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
             </Button>
             <Button
               onClick={handleSubmit}
-              disabled={!prompt.trim() || hasProfanity || !!validationError || isSubmitting}
+              disabled={!prompt.trim() || !!validationError || isSubmitting}
               data-testid="submit-prompt-button"
               className="flex items-center gap-2"
             >
               {isSubmitting ? "Submitting..." : "Submit"}
-              {!isSubmitting && <span className="text-xs opacity-60">(Ctrl+Enter)</span>}
+              {!isSubmitting && <span className="hidden sm:inline text-xs opacity-60">(Ctrl+Enter)</span>}
             </Button>
           </div>
 
-          {/* Suggestions Panel */}
           <AnimatePresence>
             {showSuggestions && (
               <motion.div
@@ -335,7 +265,7 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
                       <button
                         key={index}
                         onClick={() => {
-                          setPrompt(suggestion);
+                          handlePromptChange(suggestion);
                           setShowSuggestions(false);
                         }}
                         className="w-full text-left p-2 text-sm bg-muted/50 hover:bg-muted transition-colors rounded-none border border-border hover:border-primary"
@@ -351,7 +281,6 @@ const PromptPhase: React.FC<PromptPhaseProps> = ({
         </div>
       )}
 
-      {/* Submission Confirmation */}
       <AnimatePresence>
         {showSubmitted && (
           <motion.div

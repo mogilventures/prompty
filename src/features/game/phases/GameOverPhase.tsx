@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/8bit/button";
+import { GameImage } from "@/components/game/GameImage";
 import { Card } from "@/components/ui/8bit/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -471,7 +472,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       ? {
           player: podiumPlayers[1],
           orderClass: "order-2 sm:order-1",
-          heightClass: "sm:min-h-[116px]",
+          heightClass: "sm:min-h-[215px]",
           accentClass: "border-border bg-secondary/70",
           icon: Medal,
         }
@@ -480,7 +481,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       ? {
           player: podiumPlayers[0],
           orderClass: "order-1 sm:order-2",
-          heightClass: "sm:min-h-[144px]",
+          heightClass: "sm:min-h-[240px]",
           accentClass: "border-primary bg-primary/10",
           icon: Trophy,
         }
@@ -489,7 +490,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       ? {
           player: podiumPlayers[2],
           orderClass: "order-3",
-          heightClass: "sm:min-h-[96px]",
+          heightClass: "sm:min-h-[196px]",
           accentClass: "border-border bg-muted/50",
           icon: Medal,
         }
@@ -696,7 +697,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           {...enterProps(0.06)}
           className="grid grid-cols-1 lg:grid-cols-12 gap-6"
         >
-          <Card className="p-6 lg:col-span-7 flex flex-col justify-between">
+          <Card className="min-w-0 p-6 lg:col-span-7 flex flex-col justify-between">
             <h2 className="text-lg font-display mb-5 text-center flex items-center justify-center gap-2">
               <Trophy className="h-5 w-5 text-primary" aria-hidden="true" />
               Final Podium
@@ -707,7 +708,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 ({ player, orderClass, heightClass, accentClass, icon: Icon }) => (
                   <div
                     key={player._id}
-                    className={`flex flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
+                    className={`flex min-w-0 flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
                   >
                     <div className="flex flex-col items-center gap-1.5">
                       <div
@@ -750,7 +751,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             </div>
           </Card>
 
-          <Card className="p-6 lg:col-span-5">
+          <Card className="min-w-0 p-6 lg:col-span-5">
             <h2 className="text-lg font-display mb-4 flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" aria-hidden="true" />
               Final Scoreboard
@@ -899,10 +900,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 return (
                   <article
                     key={`${winner.roundNumber}-${winner.imageId}`}
-                    className="flex flex-col border-2 border-border bg-card overflow-hidden"
+                    className="flex min-w-0 flex-col border-2 border-border bg-card overflow-hidden"
                   >
                     <div className="relative aspect-square bg-muted overflow-hidden">
-                      <img
+                      <GameImage
                         src={winner.imageUrl}
                         alt={`Round ${winner.roundNumber} winning image: ${winner.promptText}`}
                         loading="lazy"
@@ -922,14 +923,14 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                         <p className="text-xs text-muted-foreground line-clamp-2">
                           {winner.question}
                         </p>
-                        <p className="text-sm font-medium leading-snug">
+                        <p className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
                           “{winner.promptText}”
                         </p>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
-                        <span className="text-xs font-medium text-primary truncate inline-flex items-center gap-1.5">
-                          <span>by {winner.authorName}</span>
+                        <span className="text-xs font-medium text-primary min-w-0 inline-flex items-center gap-1.5">
+                          <span className="truncate">by {winner.authorName}</span>
                           {winner.authorIsBot && (
                             <Badge
                               variant="outline"
@@ -946,7 +947,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                           onClick={() => handleDownloadImage(winner)}
                           disabled={isDownloading}
                           aria-label={`Download Round ${winner.roundNumber} winning image`}
-                          className="h-8 px-2.5 text-xs active:scale-[0.96] transition-transform duration-150"
+                          className="px-2.5 text-xs active:scale-[0.96] transition-transform duration-150"
                         >
                           {isDownloading ? (
                             <Loader2

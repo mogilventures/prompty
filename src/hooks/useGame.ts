@@ -72,7 +72,6 @@ export function useGame(roomId: string | undefined) {
     }
   }, [roomId, submitVote]);
   
-  // Handle rematch request (host only)
   const handlePlayAgain = useCallback(async (): Promise<boolean> => {
     if (!roomId) return false;
 
@@ -80,8 +79,7 @@ export function useGame(roomId: string | undefined) {
       await playAgain({ roomId: roomId as Id<"rooms"> });
       return true;
     } catch (error: unknown) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Could not start a rematch";
+      const errorMessage = getConvexErrorMessage(error, "Could not start a rematch");
       toast({
         title: "Failed to start rematch",
         description: errorMessage,
@@ -91,7 +89,6 @@ export function useGame(roomId: string | undefined) {
     }
   }, [roomId, playAgain]);
 
-  // Timer countdown effect
   useEffect(() => {
     if (!gameState?.round?.phaseEndTime || isFinished) {
       setTimeRemaining(0);
@@ -110,7 +107,6 @@ export function useGame(roomId: string | undefined) {
     return () => clearInterval(interval);
   }, [gameState?.round?.phaseEndTime, isFinished]);
 
-  // Return all players smoothly to the room lobby when the host triggers Play Again
   useEffect(() => {
     if (gameState?.room?.status === "finished") {
       wasFinishedRef.current = true;
@@ -135,7 +131,6 @@ export function useGame(roomId: string | undefined) {
   const hasSubmittedPrompt = !!gameState?.myPrompt;
   const hasVoted = !!gameState?.myVote;
 
-  // Determine if we should show progress timer for generation phase
   const showProgressTimer =
     currentPhase === "generating" &&
     gameState?.round?.generationExpectedCount !== undefined;

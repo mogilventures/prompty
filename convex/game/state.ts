@@ -1,19 +1,17 @@
-/**
- * Game State Module
- * Handles game state queries for the frontend.
- */
 import { query } from "../_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { countVotesPerImage, sortByImageId } from "../lib/gameLogic";
+import {
+  countVotesPerImage,
+  getPlayerDisplayName,
+  isValidVotableImage,
+  sortByImageId,
+} from "../lib/gameLogic";
 import { roastLineValidator, type RoastLine } from "../lib/roast";
 
 export const PRIVATE_CUSTOM_PROMPT_PLACEHOLDER = "[Private Custom Prompt]";
 
-/**
- * Get current game state for frontend rendering
- */
 export const getGameState = query({
   args: {
     roomId: v.id("rooms"),
@@ -36,6 +34,7 @@ export const getGameState = query({
           question: v.string(),
           generationExpectedCount: v.optional(v.float64()),
           generationCompletedCount: v.optional(v.float64()),
+          generationError: v.optional(v.string()),
           roastLines: v.optional(v.array(roastLineValidator)),
         })
       ),
@@ -55,7 +54,9 @@ export const getGameState = query({
           _id: v.id("generatedImages"),
           promptId: v.id("prompts"),
           imageUrl: v.string(),
+          error: v.optional(v.string()),
           promptText: v.string(),
+          authorPlayerId: v.optional(v.id("players")),
           authorName: v.optional(v.string()),
           authorIsBot: v.optional(v.boolean()),
           voteCount: v.float64(),
@@ -96,6 +97,7 @@ export const getGameState = query({
           question: string;
           generationExpectedCount: number | undefined;
           generationCompletedCount: number | undefined;
+          generationError: string | undefined;
           roastLines?: RoastLine[];
         }
       | undefined = undefined;
@@ -125,6 +127,7 @@ export const getGameState = query({
           question,
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
+          generationError: roundData.generationError,
           ...((roundData.status === "results" || roundData.status === "complete") &&
           roundData.roastLines &&
           (isRoomMember || roundData.customPromptText === undefined)
@@ -152,7 +155,7 @@ export const getGameState = query({
       allPlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
         playerMetaById.set(player._id, {
-          displayName: user?.displayName ?? "Unknown",
+          displayName: getPlayerDisplayName(user),
           isBot: player.isBot === true,
         });
       })
@@ -182,7 +185,7 @@ export const getGameState = query({
 
         return {
           _id: player._id,
-          displayName: meta?.displayName ?? "Unknown",
+          displayName: meta?.displayName ?? "Guest",
           score: player.score,
           hasSubmitted,
           hasVoted,
@@ -196,7 +199,9 @@ export const getGameState = query({
       _id: Id<"generatedImages">;
       promptId: Id<"prompts">;
       imageUrl: string;
+      error?: string;
       promptText: string;
+      authorPlayerId?: Id<"players">;
       authorName?: string;
       authorIsBot?: boolean;
       voteCount: number;
@@ -204,7 +209,8 @@ export const getGameState = query({
       isOwn: boolean;
     }> = [];
 
-    if (round && (round.status === "voting" || round.status === "results")) {
+    const revealed = round?.status === "results" || round?.status === "complete";
+    if (round && (round.status === "voting" || revealed)) {
       const prompts = await ctx.db
         .query("prompts")
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
@@ -215,44 +221,53 @@ export const getGameState = query({
         .withIndex("by_round", (q) => q.eq("roundId", round._id))
         .collect();
 
-      const voteCounts = new Map<string, number>();
-      for (const vote of votes) {
-        voteCounts.set(vote.imageId, (voteCounts.get(vote.imageId) || 0) + 1);
-      }
-
-      const maxVotes = Math.max(...voteCounts.values(), 0);
-
-      images = await Promise.all(
+      const generated = await Promise.all(
         prompts.map(async (prompt) => {
-          const generatedImages = await ctx.db
+          const promptImages = await ctx.db
             .query("generatedImages")
             .withIndex("by_prompt", (q) => q.eq("promptId", prompt._id))
             .collect();
 
-          const authorMeta = playerMetaById.get(prompt.playerId);
-          const authorName =
-            round.status === "results"
-              ? (authorMeta?.displayName ?? "Unknown")
-              : undefined;
-          const authorIsBot =
-            round.status === "results" && authorMeta?.isBot ? true : undefined;
-
-          return generatedImages.map((img) => ({
-            _id: img._id,
-            promptId: prompt._id,
-            imageUrl: img.imageUrl,
-            promptText: prompt.text,
-            ...(authorName !== undefined ? { authorName } : {}),
-            ...(authorIsBot !== undefined ? { authorIsBot } : {}),
-            voteCount: round.status === "results" ? (voteCounts.get(img._id) ?? 0) : 0,
-            isWinner:
-              round.status === "results" &&
-              (voteCounts.get(img._id) || 0) === maxVotes &&
-              maxVotes > 0,
-            isOwn: currentPlayer?._id === prompt.playerId,
-          }));
+          return promptImages.map((image) => ({ image, prompt }));
         })
-      ).then((results) => sortByImageId(results.flat()));
+      ).then((results) => results.flat());
+
+      const voteCounts = countVotesPerImage(votes);
+      const maxVotes = generated.reduce(
+        (max, { image }) =>
+          isValidVotableImage(image)
+            ? Math.max(max, voteCounts.get(image._id) ?? 0)
+            : max,
+        0
+      );
+
+      images = sortByImageId(
+        generated.map(({ image, prompt }) => {
+          const author = playerMetaById.get(prompt.playerId);
+          const voteCount = voteCounts.get(image._id) ?? 0;
+          return {
+            _id: image._id,
+            promptId: prompt._id,
+            imageUrl: image.imageUrl,
+            ...(image.error ? { error: image.error } : {}),
+            promptText: prompt.text,
+            ...(revealed
+              ? {
+                  authorPlayerId: prompt.playerId,
+                  authorName: author?.displayName ?? "Guest",
+                  ...(author?.isBot ? { authorIsBot: true } : {}),
+                }
+              : {}),
+            voteCount: revealed ? voteCount : 0,
+            isWinner:
+              revealed &&
+              maxVotes > 0 &&
+              voteCount === maxVotes &&
+              isValidVotableImage(image),
+            isOwn: currentPlayer?._id === prompt.playerId,
+          };
+        })
+      );
     }
 
     const myPrompt =
@@ -292,9 +307,6 @@ export const getGameState = query({
   },
 });
 
-/**
- * Get complete match summary for Game Over screen and post-game recaps.
- */
 export const getGameSummary = query({
   args: {
     roomId: v.id("rooms"),
@@ -376,7 +388,7 @@ export const getGameSummary = query({
     const resolvedPlayers = await Promise.all(
       allPlayers.map(async (player) => {
         const user = await ctx.db.get(player.userId);
-        const displayName = user?.displayName ?? user?.username ?? "Unknown";
+        const displayName = getPlayerDisplayName(user);
         playerMetaById.set(player._id, {
           displayName,
           isBot: player.isBot === true,
@@ -430,7 +442,6 @@ export const getGameSummary = query({
       .withIndex("by_room", (q) => q.eq("roomId", args.roomId))
       .collect();
 
-    // Scope rounds to the most recent match when a room has been replayed via playAgain
     const completedMatchRounds = allRounds.filter((r) => {
       if (r.status !== "complete") return false;
       if (room.startedAt !== undefined && r.startedAt < room.startedAt) return false;
@@ -503,13 +514,13 @@ export const getGameSummary = query({
       for (const { prompt, imgs } of promptImages) {
         const meta = playerMetaById.get(prompt.playerId);
         for (const img of imgs) {
-          if (img.error || !img.imageUrl) continue;
+          if (!isValidVotableImage(img)) continue;
           totalImagesGenerated += 1;
           validEntries.push({
             imageId: img._id,
             imageUrl: img.imageUrl,
             promptText: prompt.text,
-            authorName: meta?.displayName ?? "Unknown",
+            authorName: meta?.displayName ?? "Guest",
             ...(meta?.isBot ? { authorIsBot: true } : {}),
             voteCount: voteCounts.get(img._id) ?? 0,
             roundNumber: round.roundNumber,

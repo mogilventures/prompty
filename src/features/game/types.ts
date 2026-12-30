@@ -1,5 +1,3 @@
-import { Id } from "../../../convex/_generated/dataModel";
-
 export interface Player {
   _id: string;
   displayName: string;
@@ -14,7 +12,9 @@ export interface GameImage {
   _id: string;
   promptId: string;
   imageUrl: string;
+  error?: string;
   promptText: string;
+  authorPlayerId?: string;
   authorName?: string;
   authorIsBot?: boolean;
   voteCount: number;
@@ -29,6 +29,7 @@ export interface RoundInfo {
   question: string;
   generationExpectedCount?: number;
   generationCompletedCount?: number;
+  generationError?: string;
 }
 
 export interface RoomInfo {

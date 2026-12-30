@@ -7,7 +7,7 @@ import type { Id } from "../_generated/dataModel";
 import { generateWithGoogle } from "./google";
 import { generateWithFal } from "./fal";
 import { generateWithOpenAI } from "./openai";
-import { sanitizePrompt } from "./lib";
+import { resizeAndConvertToWebp, sanitizePrompt } from "./lib";
 import {
   acceptedImageModelValidator,
   computeImageCacheKey,
@@ -15,13 +15,17 @@ import {
   executeWithProviderFallback,
   getProviderModelsStatus,
   getProviderName,
+  IMAGE_GENERATION_FAILED_MESSAGE,
+  NO_PROVIDERS_AVAILABLE_MESSAGE,
   normalizeImageModel,
   parseProviderOrder,
   resolveAvailableProviderChain,
   type CanonicalImageModel,
   type ProviderEnv,
   type ProviderGenerationOutput,
+  SAFETY_BLOCK_MESSAGE,
 } from "./providers";
+import { GAME_CONFIG } from "../lib/constants";
 import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
 import {
   assertModeratedPromptPair,
@@ -30,10 +34,34 @@ import {
 
 export const MAX_CONCURRENT_GENERATIONS = 6;
 
+const PHASE_END_BUFFER_MS = 2_000;
+const MAX_GENERATION_WINDOW_MS =
+  GAME_CONFIG.GENERATION_PHASE_DURATION - PHASE_END_BUFFER_MS;
+const TEST_GENERATION_WINDOW_MS = 60_000;
+
+interface GenerationDeadline {
+  readonly at: number;
+  readonly signal: AbortSignal;
+}
+
+function createDeadline(at: number): GenerationDeadline {
+  return { at, signal: AbortSignal.timeout(Math.max(0, at - Date.now())) };
+}
+
+function getRoundDeadline(phaseEndTime: number | undefined): GenerationDeadline {
+  const latest = Date.now() + MAX_GENERATION_WINDOW_MS;
+  return createDeadline(
+    phaseEndTime === undefined
+      ? latest
+      : Math.min(latest, phaseEndTime - PHASE_END_BUFFER_MS),
+  );
+}
+
 function readProviderEnv(): ProviderEnv {
   return {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     GOOGLE_GENAI_API_KEY: process.env.GOOGLE_GENAI_API_KEY,
+    GOOGLE_AI_API_KEY: process.env.GOOGLE_AI_API_KEY,
     FAL_KEY: process.env.FAL_KEY,
     OPENAI_API_KEY: process.env.OPENAI_API_KEY,
     IMAGE_PROVIDER_ORDER: process.env.IMAGE_PROVIDER_ORDER,
@@ -42,21 +70,37 @@ function readProviderEnv(): ProviderEnv {
 }
 
 async function dispatchProvider(
-  ctx: ActionCtx,
   model: CanonicalImageModel,
   prompt: string,
   questionText: string,
+  { at, signal }: GenerationDeadline,
 ): Promise<ProviderGenerationOutput> {
   switch (model) {
     case "google/gemini-2.5-flash-image":
-      return await generateWithGoogle(ctx, prompt, questionText);
+      return await generateWithGoogle(prompt, questionText, { signal });
     case "fal/flux-schnell":
-      return await generateWithFal(ctx, prompt, questionText);
-    case "openai/dall-e-3":
-      return await generateWithOpenAI(ctx, prompt, questionText, false);
-    case "openai/gpt-4o-vision-edit":
-      return await generateWithOpenAI(ctx, prompt, questionText, true);
+      return await generateWithFal(prompt, questionText, { signal });
+    case "openai/gpt-image-2.5-flare":
+      return await generateWithOpenAI(prompt, questionText, {
+        signal,
+        timeoutMs: Math.max(1, at - Date.now()),
+      });
   }
+}
+
+async function uploadProviderImage(
+  ctx: ActionCtx,
+  imageBytes: Uint8Array,
+): Promise<{ url: string; storageId: Id<"_storage"> }> {
+  const webp = await resizeAndConvertToWebp(Buffer.from(imageBytes));
+  const storageId = await ctx.storage.store(
+    new Blob([new Uint8Array(webp)], { type: "image/webp" }),
+  );
+  const url = await ctx.storage.getUrl(storageId);
+  if (!url) {
+    throw new Error("Failed to get storage URL after image upload");
+  }
+  return { url, storageId };
 }
 
 function buildCacheCandidateOrder(
@@ -85,6 +129,7 @@ const generationSummaryValidator = v.object({
   cacheHits: v.number(),
   quotaBlocked: v.number(),
   quotaError: v.optional(v.string()),
+  configurationError: v.optional(v.string()),
 });
 
 export type GenerationSummary = {
@@ -93,6 +138,7 @@ export type GenerationSummary = {
   cacheHits: number;
   quotaBlocked: number;
   quotaError?: string;
+  configurationError?: string;
 };
 
 export const generateDecoratedImages = internalAction({
@@ -112,11 +158,19 @@ export const generateDecoratedImages = internalAction({
     let cacheHits = 0;
     let quotaBlocked = 0;
     let quotaError: string | undefined;
+    let configurationError: string | undefined;
 
     try {
       const round = await ctx.runQuery(internal.game.getRoundData, { roundId });
       if (!round) {
         console.log(`[generateDecoratedImages] Round ${roundId} not found`);
+        return { succeeded, failed, cacheHits, quotaBlocked };
+      }
+
+      if (round.status !== "generating") {
+        console.log(
+          `[generateDecoratedImages] Round ${roundId} is already ${round.status}`,
+        );
         return { succeeded, failed, cacheHits, quotaBlocked };
       }
 
@@ -143,8 +197,9 @@ export const generateDecoratedImages = internalAction({
         preferredModel,
         env: providerEnv,
       });
-      const primaryModel =
-        preferredModel ?? configuredOrder[0] ?? DEFAULT_IMAGE_MODEL;
+      const [primaryModel] = providerChain;
+      const deadline = getRoundDeadline(round.phaseEndTime);
+      const cooldown = new Set<CanonicalImageModel>();
 
       const cacheEnabled = process.env.ENABLE_IMAGE_CACHE !== "false";
       const quotaConfig = getQuotaLimitsConfig();
@@ -205,10 +260,10 @@ export const generateDecoratedImages = internalAction({
 
           if (cached.hit) {
             const cachedCanonical =
-              normalizeImageModel(cached.model) ?? primaryModel;
+              normalizeImageModel(cached.model) ?? DEFAULT_IMAGE_MODEL;
             const cachedProvider = getProviderName(cachedCanonical);
 
-            await ctx.runMutation(internal.game.storeGeneratedImage, {
+            const stored = await ctx.runMutation(internal.game.storeGeneratedImage, {
               promptId: prompt.id,
               imageUrl: cached.imageUrl,
               storageId: cached.storageId,
@@ -222,6 +277,11 @@ export const generateDecoratedImages = internalAction({
                 generatedAt: Date.now(),
               },
             });
+            handledPromptIds.add(prompt.id);
+            if (!stored) {
+              failed++;
+              continue;
+            }
 
             await ctx.runMutation(internal.game.recordGenerationLedger, {
               dayKey,
@@ -236,7 +296,6 @@ export const generateDecoratedImages = internalAction({
               consumeCredit: false,
             });
 
-            handledPromptIds.add(prompt.id);
             cacheHits++;
             succeeded++;
             continue;
@@ -252,7 +311,18 @@ export const generateDecoratedImages = internalAction({
         usesCredit: boolean;
       }> = [];
 
-      if (cacheMissPrompts.length > 0) {
+      if (cacheMissPrompts.length > 0 && !primaryModel) {
+        configurationError = NO_PROVIDERS_AVAILABLE_MESSAGE;
+        console.error(`[generateDecoratedImages] ${configurationError}`);
+        for (const prompt of cacheMissPrompts) {
+          await ctx.runMutation(internal.game.storeImageError, {
+            promptId: prompt.id,
+            error: configurationError,
+          });
+          handledPromptIds.add(prompt.id);
+          failed++;
+        }
+      } else if (cacheMissPrompts.length > 0) {
         const promptById = new Map(
           cacheMissPrompts.map((p) => [p.id, p] as const),
         );
@@ -311,113 +381,22 @@ export const generateDecoratedImages = internalAction({
         await Promise.allSettled(
           batch.map(async ({ prompt, ledgerId, usesCredit }) => {
             let storedImage = false;
-            try {
-              const result = await executeWithProviderFallback(
-                providerChain,
-                (candidateModel) =>
-                  dispatchProvider(
-                    ctx,
-                    candidateModel,
-                    prompt.text,
-                    round.questionText,
-                  ),
-              );
+            let billedModel = primaryModel;
+            let billedCostUsd = 0;
 
-              if (result.ok) {
-                await ctx.runMutation(internal.game.storeGeneratedImage, {
-                  promptId: prompt.id,
-                  imageUrl: result.url,
-                  storageId: result.storageId,
-                  metadata: {
-                    ...result.metadata,
-                    cacheHit: false,
-                    generatedAt: Date.now(),
-                  },
-                });
-                storedImage = true;
-                handledPromptIds.add(prompt.id);
-
-                await ctx.runMutation(
-                  internal.game.finalizeGenerationReservation,
-                  {
-                    ledgerId,
-                    status: "succeeded",
-                    provider: result.provider,
-                    model: result.model,
-                    estimatedCostUsd: result.estimatedCostUsd,
-                    refundCredit: false,
-                  },
-                );
-
-                if (cacheEnabled) {
-                  try {
-                    const promptHash = await computeImageCacheKey(
-                      round.questionText,
-                      prompt.text,
-                      result.model,
-                    );
-                    await ctx.runMutation(internal.game.storeImageCache, {
-                      promptHash,
-                      imageUrl: result.url,
-                      storageId: result.storageId,
-                      model: result.model,
-                      originalPrompt: prompt.text,
-                      questionText: round.questionText,
-                    });
-                  } catch (cacheError) {
-                    console.warn(
-                      `[generateDecoratedImages] Failed to populate imageCache for prompt ${prompt.id}:`,
-                      cacheError,
-                    );
-                  }
-                }
-
-                succeeded++;
-                return;
-              }
-
-              console.error(
-                `[generateDecoratedImages] All providers failed for prompt ${prompt.id}: ${result.error}`,
-              );
-
-              await ctx.runMutation(
-                internal.game.finalizeGenerationReservation,
-                {
-                  ledgerId,
-                  status: "failed",
-                  provider: getProviderName(primaryModel),
-                  model: primaryModel,
-                  estimatedCostUsd: 0,
-                  refundCredit: usesCredit,
-                },
-              );
-
-              await ctx.runMutation(internal.game.storeImageError, {
-                promptId: prompt.id,
-                error: result.error,
-              });
-              handledPromptIds.add(prompt.id);
-              failed++;
-            } catch (promptError) {
-              const errMsg =
-                promptError instanceof Error
-                  ? promptError.message
-                  : "Unexpected generation error";
-              console.error(
-                `[generateDecoratedImages] Prompt ${prompt.id} failed unexpectedly:`,
-                promptError,
-              );
-
+            const settleReservation = async (
+              status: "succeeded" | "failed",
+            ) => {
               try {
                 await ctx.runMutation(
                   internal.game.finalizeGenerationReservation,
                   {
                     ledgerId,
-                    status: storedImage ? "succeeded" : "failed",
-                    provider: getProviderName(primaryModel),
-                    model: primaryModel,
-                    estimatedCostUsd: 0,
-                    refundCredit: !storedImage && usesCredit,
+                    status,
+                    provider: getProviderName(billedModel),
+                    model: billedModel,
+                    estimatedCostUsd: billedCostUsd,
+                    refundCredit: status === "failed" && usesCredit,
                   },
                 );
               } catch (finalizeError) {
@@ -426,26 +405,105 @@ export const generateDecoratedImages = internalAction({
                   finalizeError,
                 );
               }
+            };
 
-              if (!storedImage && !handledPromptIds.has(prompt.id)) {
-                try {
-                  await ctx.runMutation(internal.game.storeImageError, {
-                    promptId: prompt.id,
-                    error: errMsg,
-                  });
-                  handledPromptIds.add(prompt.id);
-                } catch (storeErr) {
-                  console.error(
-                    `[generateDecoratedImages] Failed to store error for prompt ${prompt.id}:`,
-                    storeErr,
-                  );
-                }
+            const failPrompt = async (playerMessage: string) => {
+              failed++;
+              await settleReservation("failed");
+              try {
+                await ctx.runMutation(internal.game.storeImageError, {
+                  promptId: prompt.id,
+                  error: playerMessage,
+                });
+                handledPromptIds.add(prompt.id);
+              } catch (storeError) {
+                console.error(
+                  `[generateDecoratedImages] Failed to store error for prompt ${prompt.id}:`,
+                  storeError,
+                );
+              }
+            };
+
+            try {
+              const result = await executeWithProviderFallback(
+                providerChain,
+                (candidateModel) =>
+                  dispatchProvider(
+                    candidateModel,
+                    prompt.text,
+                    round.questionText,
+                    deadline,
+                  ),
+                { signal: deadline.signal, cooldown },
+              );
+
+              if (result.ok === false) {
+                console.error(
+                  `[generateDecoratedImages] All providers failed for prompt ${prompt.id}: ${result.error}`,
+                );
+                billedModel = result.attempts.at(-1)?.model ?? primaryModel;
+                await failPrompt(
+                  result.safetyBlocked
+                    ? SAFETY_BLOCK_MESSAGE
+                    : IMAGE_GENERATION_FAILED_MESSAGE,
+                );
+                return;
               }
 
-              if (storedImage) {
-                succeeded++;
-              } else {
-                failed++;
+              billedModel = result.model;
+              billedCostUsd = result.estimatedCostUsd;
+
+              const { url, storageId } = await uploadProviderImage(
+                ctx,
+                result.imageBytes,
+              );
+              storedImage = await ctx.runMutation(
+                internal.game.storeGeneratedImage,
+                {
+                  promptId: prompt.id,
+                  imageUrl: url,
+                  storageId,
+                  metadata: {
+                    ...result.metadata,
+                    cacheHit: false,
+                    generatedAt: Date.now(),
+                  },
+                },
+              );
+              if (!storedImage) {
+                console.warn(
+                  `[generateDecoratedImages] Discarded late image for prompt ${prompt.id}`,
+                );
+                await failPrompt(IMAGE_GENERATION_FAILED_MESSAGE);
+                return;
+              }
+
+              succeeded++;
+              handledPromptIds.add(prompt.id);
+              await settleReservation("succeeded");
+
+              if (cacheEnabled) {
+                const promptHash = await computeImageCacheKey(
+                  round.questionText,
+                  prompt.text,
+                  result.model,
+                );
+                await ctx.runMutation(internal.game.storeImageCache, {
+                  promptHash,
+                  imageUrl: url,
+                  storageId,
+                  model: result.model,
+                  originalPrompt: prompt.text,
+                  questionText: round.questionText,
+                });
+              }
+            } catch (promptError) {
+              console.error(
+                `[generateDecoratedImages] Prompt ${prompt.id} failed unexpectedly:`,
+                promptError,
+              );
+              if (!storedImage) {
+                await failPrompt(IMAGE_GENERATION_FAILED_MESSAGE);
               }
             }
           }),
@@ -456,10 +514,15 @@ export const generateDecoratedImages = internalAction({
         `[generateDecoratedImages] Round ${roundId} completed: succeeded=${succeeded}, cacheHits=${cacheHits}, failed=${failed}, quotaBlocked=${quotaBlocked}`,
       );
 
-      return { succeeded, failed, cacheHits, quotaBlocked, quotaError };
+      return {
+        succeeded,
+        failed,
+        cacheHits,
+        quotaBlocked,
+        quotaError,
+        configurationError,
+      };
     } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown generation error";
       console.error(
         `[generateDecoratedImages] Fatal error processing round ${roundId}:`,
         error,
@@ -475,7 +538,7 @@ export const generateDecoratedImages = internalAction({
         try {
           await ctx.runMutation(internal.game.storeImageError, {
             promptId: prompt._id,
-            error: errorMessage,
+            error: IMAGE_GENERATION_FAILED_MESSAGE,
           });
           failed++;
         } catch (storeError) {
@@ -486,14 +549,18 @@ export const generateDecoratedImages = internalAction({
         }
       }
 
-      return { succeeded, failed, cacheHits, quotaBlocked, quotaError };
+      return {
+        succeeded,
+        failed,
+        cacheHits,
+        quotaBlocked,
+        quotaError,
+        configurationError,
+      };
     }
   },
 });
 
-/**
- * Test function for checking generation capabilities with provider fallback.
- */
 export const testGeneration = internalAction({
   args: {
     prompt: v.string(),
@@ -529,20 +596,26 @@ export const testGeneration = internalAction({
     });
     const questionText = "Create a test image for:";
 
-    const result = await executeWithProviderFallback(chain, (candidateModel) =>
-      dispatchProvider(ctx, candidateModel, sanitized, questionText),
+    const deadline = createDeadline(Date.now() + TEST_GENERATION_WINDOW_MS);
+    const result = await executeWithProviderFallback(
+      chain,
+      (candidateModel) =>
+        dispatchProvider(candidateModel, sanitized, questionText, deadline),
+      { signal: deadline.signal },
     );
 
-    if (!result.ok) {
+    if (result.ok === false) {
       return {
         success: false,
         error: result.error,
       };
     }
 
+    const { url } = await uploadProviderImage(ctx, result.imageBytes);
+
     return {
       success: true,
-      imageUrl: result.url,
+      imageUrl: url,
       metadata: {
         model: result.model,
         provider: result.provider,
@@ -553,9 +626,6 @@ export const testGeneration = internalAction({
   },
 });
 
-/**
- * Get available generation models and their configuration status.
- */
 export const getGenerationStatus = internalAction({
   args: {},
   returns: v.object({

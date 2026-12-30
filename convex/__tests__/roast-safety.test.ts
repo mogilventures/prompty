@@ -6,6 +6,7 @@ import schema from "../schema";
 import {
   MAX_LINE_LENGTH,
   ROAST_BANKS,
+  SAFE_NO_WINNER_LINE,
   SAFE_ROAST_LINE,
   finalizeRoastLine,
 } from "../lib/roast";
@@ -51,6 +52,19 @@ describe("roast line safety", () => {
       expect(finalizeRoastLine("{winner} takes it!", [name])).toBe(`${name} takes it!`);
     }
   );
+
+  it.each([[[]], [[""]], [["  ", ""]]])(
+    "never leaves a blank winner for the names %j",
+    (names) => {
+      expect(finalizeRoastLine("Congratulations {winner}, you win!", names)).toBe(
+        SAFE_NO_WINNER_LINE
+      );
+    }
+  );
+
+  it("drops blank names from a tie", () => {
+    expect(finalizeRoastLine("{winner} takes it!", ["", "Alice"])).toBe("Alice takes it!");
+  });
 
   it("passes every curated fallback line", () => {
     for (const line of ROAST_BANKS) {

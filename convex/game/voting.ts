@@ -1,5 +1,5 @@
 import { mutation, internalMutation, type MutationCtx } from "../_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
@@ -7,6 +7,7 @@ import { gameLog } from "../lib/logger";
 import {
   calculateVotingEligibility,
   haveAllEligiblePlayersVoted,
+  isValidVotableImage,
 } from "../lib/gameLogic";
 import {
   getGremlinPersona,
@@ -16,14 +17,6 @@ import {
 import { computeEarlyTransitionDelayMs } from "./phases";
 
 const log = gameLog.voting;
-
-function isValidVotableImage(img: { error?: string; imageUrl: string }): boolean {
-  return (
-    !img.error &&
-    img.imageUrl.length > 0 &&
-    !img.imageUrl.startsWith("/placeholder.svg")
-  );
-}
 
 async function castMissingGremlinVotesForRound(
   ctx: MutationCtx,
@@ -142,12 +135,12 @@ export const submitVote = mutation({
 
     const userId = await getAuthUserId(ctx);
     if (!userId) {
-      throw new Error("Not authenticated");
+      throw new ConvexError("Not authenticated");
     }
 
     const user = await ctx.db.get(userId);
     if (!user) {
-      throw new Error("User not found");
+      throw new ConvexError("User not found");
     }
 
     const player = await ctx.db
@@ -157,12 +150,12 @@ export const submitVote = mutation({
       )
       .unique();
     if (!player) {
-      throw new Error("Player not in room");
+      throw new ConvexError("Player not in room");
     }
 
     const room = await ctx.db.get(args.roomId);
     if (!room || !room.currentRound) {
-      throw new Error("No active round");
+      throw new ConvexError("No active round");
     }
     const currentRoundNumber = room.currentRound;
 
@@ -175,21 +168,25 @@ export const submitVote = mutation({
       .first();
 
     if (!round || round.status !== "voting") {
-      throw new Error(`Not in voting phase (current phase: ${round?.status || "unknown"})`);
+      throw new ConvexError(`Not in voting phase (current phase: ${round?.status || "unknown"})`);
     }
 
     const image = await ctx.db.get(args.imageId);
     if (!image) {
-      throw new Error("Image not found");
+      throw new ConvexError("Image not found");
     }
 
     const prompt = await ctx.db.get(image.promptId);
     if (!prompt || prompt.roundId !== round._id) {
-      throw new Error("Invalid image for this round");
+      throw new ConvexError("Invalid image for this round");
     }
 
     if (prompt.playerId === player._id) {
-      throw new Error("Cannot vote for your own image");
+      throw new ConvexError("Cannot vote for your own image");
+    }
+
+    if (!isValidVotableImage(image)) {
+      throw new ConvexError("That image failed to generate — pick another.");
     }
 
     log.debug("vote_validated", { playerId: player._id, imageId: args.imageId });
