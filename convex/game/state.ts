@@ -8,7 +8,13 @@ import {
   isValidVotableImage,
   sortByImageId,
 } from "../lib/gameLogic";
-import { roastLineValidator, type RoastLine } from "../lib/roast";
+import {
+  readRoast,
+  roastAudioStatusValidator,
+  roastLineValidator,
+  type RoastAudioStatus,
+  type RoastLine,
+} from "../lib/roast";
 
 export const PRIVATE_CUSTOM_PROMPT_PLACEHOLDER = "[Private Custom Prompt]";
 
@@ -36,6 +42,8 @@ export const getGameState = query({
           generationCompletedCount: v.optional(v.float64()),
           generationError: v.optional(v.string()),
           roastLines: v.optional(v.array(roastLineValidator)),
+          roastAudioUrl: v.optional(v.string()),
+          roastAudioStatus: v.optional(roastAudioStatusValidator),
         })
       ),
       players: v.array(
@@ -99,6 +107,8 @@ export const getGameState = query({
           generationCompletedCount: number | undefined;
           generationError: string | undefined;
           roastLines?: RoastLine[];
+          roastAudioUrl?: string;
+          roastAudioStatus?: RoastAudioStatus;
         }
       | undefined = undefined;
 
@@ -120,6 +130,9 @@ export const getGameState = query({
               ? roundData.customPromptText
               : PRIVATE_CUSTOM_PROMPT_PLACEHOLDER
             : (card?.text ?? "Unknown question");
+        const roastVisible =
+          (roundData.status === "results" || roundData.status === "complete") &&
+          (isRoomMember || roundData.customPromptText === undefined);
         round = {
           _id: roundData._id,
           status: roundData.status,
@@ -128,11 +141,7 @@ export const getGameState = query({
           generationExpectedCount: roundData.generationExpectedCount,
           generationCompletedCount: roundData.generationCompletedCount,
           generationError: roundData.generationError,
-          ...((roundData.status === "results" || roundData.status === "complete") &&
-          roundData.roastLines &&
-          (isRoomMember || roundData.customPromptText === undefined)
-            ? { roastLines: roundData.roastLines }
-            : {}),
+          ...(roastVisible ? await readRoast(ctx, roundData) : {}),
         };
       }
     }

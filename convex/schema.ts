@@ -1,8 +1,9 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
+import { eventInquiryKindValidator } from "./lib/eventInquiry";
 import { eventPropsValidator } from "./lib/events";
-import { roastLineValidator } from "./lib/roast";
+import { roastAudioStatusValidator, roastLineValidator } from "./lib/roast";
 import { acceptedImageModelValidator } from "./generate/providers";
 
 export default defineSchema({
@@ -103,24 +104,24 @@ export default defineSchema({
     questionCardId: v.id("questionCards"),
     customPromptText: v.optional(v.string()),
     status: v.union(
-      v.literal("prompt"),      // Players submitting prompts
-      v.literal("generating"),  // AI generating images
-      v.literal("voting"),      // Players voting
-      v.literal("results"),     // Showing results
-      v.literal("complete")     // Round finished
+      v.literal("prompt"),
+      v.literal("generating"),
+      v.literal("voting"),
+      v.literal("results"),
+      v.literal("complete")
     ),
     startedAt: v.float64(),
     endedAt: v.optional(v.float64()),
     phaseEndTime: v.optional(v.float64()),
-    // Add generation tracking
     generationStartedAt: v.optional(v.float64()),
     generationCompletedAt: v.optional(v.float64()),
     generationError: v.optional(v.string()),
-    // Track scheduled phase transition for early progression
     scheduledTransitionId: v.optional(v.id("_scheduled_functions")),
     generationExpectedCount: v.optional(v.float64()),
     generationCompletedCount: v.optional(v.float64()),
     roastLines: v.optional(v.array(roastLineValidator)),
+    roastAudioStorageId: v.optional(v.id("_storage")),
+    roastAudioStatus: v.optional(roastAudioStatusValidator),
   })
     .index("by_room", ["roomId"])
     .index("by_room_and_number", ["roomId", "roundNumber"])
@@ -235,7 +236,8 @@ export default defineSchema({
   })
     .index("by_day_and_isPaid", ["dayKey", "isPaid"])
     .index("by_host_and_day", ["hostUserId", "dayKey"])
-    .index("by_host_and_status", ["hostUserId", "status"]),
+    .index("by_host_and_status", ["hostUserId", "status"])
+    .index("by_createdAt", ["createdAt"]),
 
   gameRecaps: defineTable({
     roomId: v.id("rooms"),
@@ -392,12 +394,7 @@ export default defineSchema({
   }).index("by_owner", ["ownerUserId"]),
 
   eventInquiries: defineTable({
-    kind: v.union(
-      v.literal("guest_of_honor"),
-      v.literal("corporate_event"),
-      v.literal("team_subscription"),
-      v.literal("venue_partner")
-    ),
+    kind: eventInquiryKindValidator,
     name: v.string(),
     email: v.string(),
     companyOrOccasion: v.string(),
@@ -405,5 +402,7 @@ export default defineSchema({
     groupSize: v.float64(),
     notes: v.optional(v.string()),
     createdAt: v.float64(),
-  }).index("by_email_and_created_at", ["email", "createdAt"]),
+  })
+    .index("by_email_and_created_at", ["email", "createdAt"])
+    .index("by_created_at", ["createdAt"]),
 });

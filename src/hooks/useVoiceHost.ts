@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { canSpeak, startVoicePlayback } from "@/lib/voicePlayback";
 
 const MUTE_KEY = "prompty-voice-muted";
+const SILENT_CLIP =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==";
 
 function readMuted(): boolean {
   try {
@@ -18,49 +21,65 @@ function saveMuted(muted: boolean): void {
   }
 }
 
-export function useVoiceHost(lines: string[], scope: string) {
-  const supported =
-    typeof window !== "undefined" &&
-    "speechSynthesis" in window &&
-    "SpeechSynthesisUtterance" in window;
+interface VoiceHostOptions {
+  roomKey: string | undefined;
+  roundKey: string | number | undefined;
+  lines: string[];
+  audioUrl?: string;
+  audioPending?: boolean;
+}
+
+export function useVoiceHost({
+  roomKey,
+  roundKey,
+  lines,
+  audioUrl,
+  audioPending = false,
+}: VoiceHostOptions) {
+  const supported = canSpeak() || typeof Audio !== "undefined";
   const [unlocked, setUnlocked] = useState(false);
   const [muted, setMuted] = useState(readMuted);
-  const spoken = useRef("");
+  const [failedAudioUrl, setFailedAudioUrl] = useState<string>();
+  const audio = useRef<HTMLAudioElement>();
+  const played = useRef("");
   const script = lines.join("\n");
 
   useEffect(() => {
     if (!script) {
-      spoken.current = "";
+      played.current = "";
       return;
     }
-    if (!supported || !unlocked || muted || spoken.current === script) return;
-    spoken.current = script;
-    window.speechSynthesis.cancel();
-    for (const line of script.split("\n")) {
-      window.speechSynthesis.speak(new SpeechSynthesisUtterance(line));
-    }
-  }, [supported, unlocked, muted, script]);
-
-  useEffect(
-    () => () => {
-      if (supported) window.speechSynthesis.cancel();
-    },
-    [supported, script, scope]
-  );
+    if (!unlocked || muted || audioPending) return;
+    const clip = JSON.stringify([roomKey, roundKey, script, audioUrl]);
+    if (played.current === clip) return;
+    played.current = clip;
+    return startVoicePlayback({
+      audio: audio.current,
+      audioUrl,
+      lines: script.split("\n"),
+      onAudioError: () => setFailedAudioUrl(audioUrl),
+    });
+  }, [unlocked, muted, roomKey, roundKey, script, audioUrl, audioPending]);
 
   const unlock = useCallback(() => {
-    if (!supported) return;
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
+    if (typeof Audio !== "undefined") {
+      audio.current ??= new Audio();
+      audio.current.src = SILENT_CLIP;
+      audio.current.play().catch(() => undefined);
+    }
+    if (canSpeak()) window.speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
     setUnlocked(true);
     setMuted(false);
     saveMuted(false);
-  }, [supported]);
+  }, []);
 
   const toggleMute = useCallback(() => {
-    if (!muted) window.speechSynthesis.cancel();
     saveMuted(!muted);
     setMuted(!muted);
   }, [muted]);
 
-  return { supported, unlocked, muted, unlock, toggleMute };
+  const active = unlocked && !muted;
+  const studio = active && audioUrl !== undefined && audioUrl !== failedAudioUrl;
+
+  return { supported, unlocked, muted, studio, unlock, toggleMute };
 }

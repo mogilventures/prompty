@@ -1,4 +1,6 @@
 import { v, type Infer } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 
 export const roastLineValidator = v.object({
   imageId: v.optional(v.id("generatedImages")),
@@ -7,6 +9,33 @@ export const roastLineValidator = v.object({
 });
 
 export type RoastLine = Infer<typeof roastLineValidator>;
+
+export const roastAudioStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("ready"),
+  v.literal("failed"),
+  v.literal("unavailable"),
+);
+
+export type RoastAudioStatus = Infer<typeof roastAudioStatusValidator>;
+
+export async function readRoast(
+  ctx: QueryCtx,
+  round: Doc<"rounds">,
+): Promise<{
+  roastLines?: RoastLine[];
+  roastAudioUrl?: string;
+  roastAudioStatus?: RoastAudioStatus;
+}> {
+  if (!round.roastLines) return {};
+  const roastAudioUrl =
+    round.roastAudioStorageId && (await ctx.storage.getUrl(round.roastAudioStorageId));
+  return {
+    roastLines: round.roastLines,
+    roastAudioStatus: round.roastAudioStatus,
+    ...(roastAudioUrl ? { roastAudioUrl } : {}),
+  };
+}
 
 export type RoastOutcome = "single" | "tie" | "none";
 

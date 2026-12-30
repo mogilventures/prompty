@@ -9,7 +9,7 @@ import {
   isValidVotableImage,
   sortByImageId,
 } from "../lib/gameLogic";
-import { roastLineValidator } from "../lib/roast";
+import { readRoast, roastAudioStatusValidator, roastLineValidator } from "../lib/roast";
 import { createDisplayToken } from "./helpers";
 
 export const ensureDisplayToken = mutation({
@@ -85,6 +85,8 @@ export const getDisplayRoomState = query({
             })
           ),
           roastLines: v.optional(v.array(roastLineValidator)),
+          roastAudioUrl: v.optional(v.string()),
+          roastAudioStatus: v.optional(roastAudioStatusValidator),
         })
       ),
     })
@@ -210,7 +212,7 @@ export const getDisplayRoomState = query({
         votedCount: eligible.filter(({ playerId }) => votedIds.has(playerId)).length,
         voterCount: eligible.length,
         images: sortByImageId(images),
-        ...(revealed && roundDoc.roastLines ? { roastLines: roundDoc.roastLines } : {}),
+        ...(revealed ? await readRoast(ctx, roundDoc) : {}),
       };
     }
 

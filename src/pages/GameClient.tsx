@@ -142,8 +142,11 @@ export default function GameClient() {
               <>
                 <section className="lg:col-span-8 min-w-0 space-y-4">
                   <RoastHost
-                    scope={`${roomId}:${gameState.round?._id}`}
+                    roomKey={roomId}
+                    roundKey={gameState.round?._id}
                     lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
+                    audioUrl={gameState.round?.roastAudioUrl}
+                    audioPending={gameState.round?.roastAudioStatus === "pending"}
                   />
                   <PhaseComponent
                     roomId={roomId!}

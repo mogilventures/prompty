@@ -13,24 +13,20 @@ export function VoiceToggle({
   if (!voice.supported) return null;
 
   const Icon = !voice.unlocked ? Mic : voice.muted ? VolumeX : Volume2;
-  const label = !voice.unlocked
-    ? "Enable voice host"
-    : voice.muted
-      ? "Unmute host"
-      : "Mute host";
 
   return (
-    <button
-      type="button"
-      onClick={voice.unlocked ? voice.toggleMute : voice.unlock}
-      className={cn(
-        "inline-flex min-h-10 items-center gap-2 rounded-lg border-2 border-border bg-card px-4 py-2 text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-        className
-      )}
-    >
-      <Icon className="h-[1.2em] w-[1.2em]" strokeWidth={2} aria-hidden="true" />
-      {label}
-    </button>
+    <div className={cn("inline-flex items-center gap-3", className)}>
+      <button
+        type="button"
+        onClick={voice.unlocked ? voice.toggleMute : voice.unlock}
+        aria-pressed={voice.unlocked ? voice.muted : undefined}
+        className="inline-flex min-h-10 items-center gap-2 rounded-lg border-2 border-border bg-card px-4 py-2 text-foreground transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-muted active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-pressed:bg-muted aria-pressed:text-muted-foreground"
+      >
+        <Icon className="h-[1.2em] w-[1.2em]" strokeWidth={2} aria-hidden="true" />
+        {voice.unlocked ? "Mute voice host" : "Enable voice host"}
+      </button>
+      {voice.studio && <span className="text-[0.8em] text-primary">Studio Voice</span>}
+    </div>
   );
 }
 
@@ -59,8 +55,9 @@ export function RoastBubble({ lines, className }: { lines: string[]; className?:
   );
 }
 
-export function RoastHost({ lines, scope }: { lines: string[]; scope: string }) {
-  const voice = useVoiceHost(lines, scope);
+export function RoastHost(props: Parameters<typeof useVoiceHost>[0]) {
+  const voice = useVoiceHost(props);
+  const { lines } = props;
   if (lines.length === 0) return null;
 
   return (

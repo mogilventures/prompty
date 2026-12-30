@@ -5,7 +5,7 @@ import {
   findWinningImages,
   getPlayerDisplayName,
 } from "../lib/gameLogic";
-import { roastLineValidator } from "../lib/roast";
+import { roastAudioStatusValidator, roastLineValidator } from "../lib/roast";
 
 export const getRoastContext = internalQuery({
   args: { roundId: v.id("rounds") },
@@ -54,12 +54,35 @@ export const storeRoastLines = internalMutation({
   args: {
     roundId: v.id("rounds"),
     roastLines: v.array(roastLineValidator),
+    roastAudioStatus: roastAudioStatusValidator,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const round = await ctx.db.get(args.roundId);
     if (round) {
-      await ctx.db.patch(args.roundId, { roastLines: args.roastLines });
+      await ctx.db.patch(args.roundId, {
+        roastLines: args.roastLines,
+        roastAudioStorageId: undefined,
+        roastAudioStatus: args.roastAudioStatus,
+      });
+    }
+    return null;
+  },
+});
+
+export const storeRoastAudio = internalMutation({
+  args: {
+    roundId: v.id("rounds"),
+    roastAudioStorageId: v.optional(v.id("_storage")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const round = await ctx.db.get(args.roundId);
+    if (round) {
+      await ctx.db.patch(args.roundId, {
+        roastAudioStorageId: args.roastAudioStorageId,
+        roastAudioStatus: args.roastAudioStorageId ? "ready" : "failed",
+      });
     }
     return null;
   },

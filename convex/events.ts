@@ -1,20 +1,25 @@
 import { mutation } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import { eventInquiryKindValidator } from "./lib/eventInquiry";
+import { createLogger } from "./lib/logger";
 
+const log = createLogger("events");
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const MAX_INQUIRIES_PER_EMAIL_PER_WINDOW = 5;
+const LEAD_EMAIL_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_LEAD_EMAILS_PER_24H = 25;
 const MIN_GROUP_SIZE = 2;
 const MAX_GROUP_SIZE = 500;
 
+function toSingleLine(text: string): string {
+  return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
 export const submitEventInquiry = mutation({
   args: {
-    kind: v.union(
-      v.literal("guest_of_honor"),
-      v.literal("corporate_event"),
-      v.literal("team_subscription"),
-      v.literal("venue_partner")
-    ),
+    kind: eventInquiryKindValidator,
     name: v.string(),
     email: v.string(),
     companyOrOccasion: v.string(),
@@ -27,7 +32,7 @@ export const submitEventInquiry = mutation({
     submittedAt: v.float64(),
   }),
   handler: async (ctx, args) => {
-    const name = args.name.replace(/\s+/g, " ").trim();
+    const name = toSingleLine(args.name);
     if (name.length < 2 || name.length > 100) {
       throw new ConvexError("Please enter your name (2–100 characters).");
     }
@@ -37,7 +42,7 @@ export const submitEventInquiry = mutation({
       throw new ConvexError("Please enter a valid email address.");
     }
 
-    const companyOrOccasion = args.companyOrOccasion.replace(/\s+/g, " ").trim();
+    const companyOrOccasion = toSingleLine(args.companyOrOccasion);
     if (companyOrOccasion.length < 2 || companyOrOccasion.length > 120) {
       throw new ConvexError(
         "Please tell us the company or occasion (2–120 characters)."
@@ -79,7 +84,12 @@ export const submitEventInquiry = mutation({
       );
     }
 
-    const inquiryId = await ctx.db.insert("eventInquiries", {
+    const leadsInEmailWindow = await ctx.db
+      .query("eventInquiries")
+      .withIndex("by_created_at", (q) => q.gte("createdAt", now - LEAD_EMAIL_WINDOW_MS))
+      .take(MAX_LEAD_EMAILS_PER_24H);
+
+    const inquiry = {
       kind: args.kind,
       name,
       email,
@@ -87,8 +97,24 @@ export const submitEventInquiry = mutation({
       ...(eventDate ? { eventDate } : {}),
       groupSize: args.groupSize,
       ...(notes ? { notes } : {}),
+    };
+    const inquiryId = await ctx.db.insert("eventInquiries", {
+      ...inquiry,
       createdAt: now,
     });
+    if (leadsInEmailWindow.length >= MAX_LEAD_EMAILS_PER_24H) {
+      log.warn("lead_email_suppressed", {
+        inquiryId,
+        reason: "daily_cap",
+        cap: MAX_LEAD_EMAILS_PER_24H,
+      });
+    } else {
+      await ctx.scheduler.runAfter(
+        0,
+        internal.notifications.sendEventInquiryNotification,
+        { inquiryId, ...inquiry }
+      );
+    }
 
     return {
       inquiryId,

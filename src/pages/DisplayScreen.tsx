@@ -389,7 +389,13 @@ function Stage({
 export default function DisplayScreen() {
   const { state, secondsLeft } = useDisplayRoom();
   const roast = state?.round?.roastLines?.map((entry) => entry.line) ?? [];
-  const voice = useVoiceHost(roast, `${state?.code}:${state?.currentRound}`);
+  const voice = useVoiceHost({
+    roomKey: state?.code,
+    roundKey: state?.currentRound,
+    lines: state?.enableVoiceHost ? roast : [],
+    audioUrl: state?.round?.roastAudioUrl,
+    audioPending: state?.round?.roastAudioStatus === "pending",
+  });
 
   if (state === undefined) {
     return (
