@@ -7,6 +7,7 @@ import {
   clampEventProps,
   clientEventNameValidator,
   eventPropsValidator,
+  isInternalEmail,
   isInternalUser,
   isValidAnonId,
   recordEvent,
@@ -117,10 +118,9 @@ export const getDailyFunnel = internalQuery({
     leadInquiriesCount: v.number(),
   }),
   handler: async (ctx, args) => {
-    const windowDays = Math.min(
-      MAX_FUNNEL_DAYS,
-      Math.max(1, Math.floor(args.days ?? DEFAULT_FUNNEL_DAYS)),
-    );
+    const requestedDays =
+      args.days !== undefined && Number.isFinite(args.days) ? args.days : DEFAULT_FUNNEL_DAYS;
+    const windowDays = Math.min(MAX_FUNNEL_DAYS, Math.max(1, Math.floor(requestedDays)));
     const toTimestamp = Date.now();
     const fromTimestamp = toTimestamp - windowDays * DAY_MS;
 
@@ -213,7 +213,9 @@ export const getDailyFunnel = internalQuery({
         totalEstimatedCostUsd,
         avgCostPerGameUsd: ratio(totalEstimatedCostUsd, funnelCounts.gameStarted),
       },
-      leadInquiriesCount: inquiries.length,
+      leadInquiriesCount: inquiries.filter(
+        (inquiry) => !isInternalEmail(inquiry.email, process.env.INTERNAL_ANALYTICS_EMAILS),
+      ).length,
     };
   },
 });

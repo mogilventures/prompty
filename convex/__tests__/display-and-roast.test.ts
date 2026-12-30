@@ -400,6 +400,8 @@ describe("roast master", () => {
   });
 });
 
+type Settle = { resolve: (response: Response) => void; reject: (error: Error) => void };
+
 describe("studio voice", () => {
   const readRound = (t: Harness, roundId: Id<"rounds">) =>
     t.run(async (ctx) => (await ctx.db.get(roundId))!);
@@ -440,7 +442,51 @@ describe("studio voice", () => {
 
     await t.run((ctx) => ctx.db.patch(roundId, { status: "voting" }));
     expect((await phone())?.round?.roastAudioUrl).toBeUndefined();
+    expect((await phone())?.round?.roastAudioStatus).toBeUndefined();
     expect((await tv())?.round?.roastAudioUrl).toBeUndefined();
+    expect((await tv())?.round?.roastAudioStatus).toBeUndefined();
+  });
+
+  it.each([
+    ["ready", (settle: Settle) => settle.resolve(new Response("mp3-bytes"))],
+    ["failed", (settle: Settle) => settle.reject(new Error("secret payload"))],
+  ] as const)("shows the text before the speech request ends as %s", async (status, finish) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    let settle: Settle;
+    llm.speak.mockImplementation(
+      () => new Promise<Response>((resolve, reject) => (settle = { resolve, reject }))
+    );
+    const t = convexTest(schema);
+    const { roomId, roomCode, roundId } = await seedGame(t, "results");
+    const phone = async () => (await t.query(api.game.getGameState, { roomId }))!.round!;
+    const tv = async () =>
+      (await t.query(api.rooms.display.getDisplayRoomState, {
+        code: roomCode,
+        token: "secret-token",
+      }))!.round!;
+
+    const action = t.action(internal.generate.roast.generateRoast, { roundId });
+    await vi.waitFor(() => expect(llm.speak).toHaveBeenCalledOnce());
+
+    const { roastLines } = await readRound(t, roundId);
+    expect(roastLines).toHaveLength(2);
+    for (const round of [await phone(), await tv()]) {
+      expect(round).toMatchObject({ roastLines, roastAudioStatus: "pending" });
+      expect(round.roastAudioUrl).toBeUndefined();
+    }
+
+    finish(settle!);
+    await action;
+
+    expect((await readRound(t, roundId)).roastAudioStorageId !== undefined).toBe(
+      status === "ready"
+    );
+    for (const round of [await phone(), await tv()]) {
+      expect(round).toMatchObject({ roastLines, roastAudioStatus: status });
+      expect(round.roastAudioUrl !== undefined).toBe(status === "ready");
+    }
+    warn.mockRestore();
   });
 
   it("caps the speech input and never voices unsafe model output", async () => {
@@ -466,11 +512,12 @@ describe("studio voice", () => {
     [
       "an API error",
       "request_failed",
+      "failed",
       () => llm.speak.mockRejectedValue(new Error("secret payload")),
     ],
-    ["an empty clip", "empty_audio", () => llm.speak.mockResolvedValue(new Response(""))],
-    ["a missing key", "missing_api_key", () => vi.stubEnv("OPENAI_API_KEY", "")],
-  ])("keeps the text and drops stale audio on %s", async (_name, reason, arrange) => {
+    ["an empty clip", "empty_audio", "failed", () => llm.speak.mockResolvedValue(new Response(""))],
+    ["a missing key", "missing_api_key", "unavailable", () => vi.stubEnv("OPENAI_API_KEY", "")],
+  ])("keeps the text and drops stale audio on %s", async (_name, reason, status, arrange) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     const t = convexTest(schema);
@@ -485,6 +532,7 @@ describe("studio voice", () => {
     const state = await t.query(api.game.getGameState, { roomId });
     expect(state?.round?.roastLines).toHaveLength(2);
     expect(state?.round?.roastAudioUrl).toBeUndefined();
+    expect(state?.round?.roastAudioStatus).toBe(status);
     expect(warn.mock.calls.map(([, data]) => data)).toEqual([{ reason }]);
     warn.mockRestore();
   });
@@ -497,6 +545,7 @@ describe("studio voice", () => {
 
     expect(await roastAndRead(t, roundId)).toHaveLength(2);
     expect(llm.speak).not.toHaveBeenCalled();
+    expect((await readRound(t, roundId)).roastAudioStatus).toBe("unavailable");
   });
 });
 
@@ -654,6 +703,7 @@ describe("private custom prompts", () => {
     expect(member?.round?.question).toBe(secret);
     expect(member?.round?.roastLines).toHaveLength(2);
     expect(member?.round?.roastAudioUrl).toMatch(/^https:/);
+    expect(member?.round?.roastAudioStatus).toBe("ready");
     expect((await readDisplay("secret-token"))?.round?.roastAudioUrl).toBe(
       member?.round?.roastAudioUrl
     );
@@ -662,13 +712,16 @@ describe("private custom prompts", () => {
     expect(outsider?.round?.question).toBe("[Private Custom Prompt]");
     expect(outsider?.round?.roastLines).toBeUndefined();
     expect(outsider?.round?.roastAudioUrl).toBeUndefined();
+    expect(outsider?.round?.roastAudioStatus).toBeUndefined();
     const stranger = await t.run((ctx) => ctx.db.insert("users", { displayName: "Stranger" }));
     const nonMember = await asUser(t, stranger).query(api.game.getGameState, { roomId });
     expect(nonMember?.round?.roastLines).toBeUndefined();
     expect(nonMember?.round?.roastAudioUrl).toBeUndefined();
+    expect(nonMember?.round?.roastAudioStatus).toBeUndefined();
     await t.run((ctx) => ctx.db.patch(playerIds[1], { status: "kicked" }));
     const kicked = await asUser(t, userIds[1]).query(api.game.getGameState, { roomId });
     expect(kicked?.round?.roastAudioUrl).toBeUndefined();
+    expect(kicked?.round?.roastAudioStatus).toBeUndefined();
     await t.run((ctx) => ctx.db.patch(playerIds[1], { status: "connected" }));
 
     await t.run((ctx) => ctx.db.patch(roundId, { status: "complete", startedAt: Date.now() }));

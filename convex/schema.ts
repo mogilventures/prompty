@@ -3,7 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { eventInquiryKindValidator } from "./lib/eventInquiry";
 import { eventPropsValidator } from "./lib/events";
-import { roastLineValidator } from "./lib/roast";
+import { roastAudioStatusValidator, roastLineValidator } from "./lib/roast";
 import { acceptedImageModelValidator } from "./generate/providers";
 
 export default defineSchema({
@@ -121,6 +121,7 @@ export default defineSchema({
     generationCompletedCount: v.optional(v.float64()),
     roastLines: v.optional(v.array(roastLineValidator)),
     roastAudioStorageId: v.optional(v.id("_storage")),
+    roastAudioStatus: v.optional(roastAudioStatusValidator),
   })
     .index("by_room", ["roomId"])
     .index("by_room_and_number", ["roomId", "roundNumber"])

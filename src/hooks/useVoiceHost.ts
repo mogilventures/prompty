@@ -3,7 +3,7 @@ import { canSpeak, startVoicePlayback } from "@/lib/voicePlayback";
 
 const MUTE_KEY = "prompty-voice-muted";
 const SILENT_CLIP =
-  "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==";
 
 function readMuted(): boolean {
   try {
@@ -26,10 +26,17 @@ interface VoiceHostOptions {
   roundKey: string | number | undefined;
   lines: string[];
   audioUrl?: string;
+  audioPending?: boolean;
 }
 
-export function useVoiceHost({ roomKey, roundKey, lines, audioUrl }: VoiceHostOptions) {
-  const supported = canSpeak() || (typeof window !== "undefined" && "Audio" in window);
+export function useVoiceHost({
+  roomKey,
+  roundKey,
+  lines,
+  audioUrl,
+  audioPending = false,
+}: VoiceHostOptions) {
+  const supported = canSpeak() || typeof Audio !== "undefined";
   const [unlocked, setUnlocked] = useState(false);
   const [muted, setMuted] = useState(readMuted);
   const [failedAudioUrl, setFailedAudioUrl] = useState<string>();
@@ -42,7 +49,7 @@ export function useVoiceHost({ roomKey, roundKey, lines, audioUrl }: VoiceHostOp
       played.current = "";
       return;
     }
-    if (!audio.current || !unlocked || muted) return;
+    if (!unlocked || muted || audioPending) return;
     const clip = JSON.stringify([roomKey, roundKey, script, audioUrl]);
     if (played.current === clip) return;
     played.current = clip;
@@ -52,12 +59,14 @@ export function useVoiceHost({ roomKey, roundKey, lines, audioUrl }: VoiceHostOp
       lines: script.split("\n"),
       onAudioError: () => setFailedAudioUrl(audioUrl),
     });
-  }, [unlocked, muted, roomKey, roundKey, script, audioUrl]);
+  }, [unlocked, muted, roomKey, roundKey, script, audioUrl, audioPending]);
 
   const unlock = useCallback(() => {
-    audio.current ??= new Audio();
-    audio.current.src = SILENT_CLIP;
-    audio.current.play().catch(() => undefined);
+    if (typeof Audio !== "undefined") {
+      audio.current ??= new Audio();
+      audio.current.src = SILENT_CLIP;
+      audio.current.play().catch(() => undefined);
+    }
     if (canSpeak()) window.speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
     setUnlocked(true);
     setMuted(false);

@@ -9,6 +9,9 @@ import { createLogger } from "./lib/logger";
 const log = createLogger("notifications");
 const DEFAULT_NOTIFY_EMAIL = "noah@mogil.io";
 
+const REPLY_TO_PATTERN =
+  /^[\w%+-]+(?:\.[\w%+-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/i;
+
 const KIND_LABELS: Record<EventInquiryKind, string> = {
   guest_of_honor: "Guest of honor",
   corporate_event: "Corporate event",
@@ -70,19 +73,24 @@ export const sendEventInquiryNotification = internalAction({
       )
       .join("");
 
+    const canReply = REPLY_TO_PATTERN.test(args.email);
+    const footer = canReply
+      ? "Reply to this email to answer the lead directly."
+      : "Write to the address above to answer the lead; replies to this email will not reach them.";
+
     try {
       const { error } = await new Resend(apiKey).emails.send({
         from: "prompty <hello@prompty.games>",
         to: [process.env.EVENT_INQUIRY_NOTIFY_EMAIL?.trim() || DEFAULT_NOTIFY_EMAIL],
-        replyTo: args.email,
-        subject: `New lead: ${kindLabel} — ${args.companyOrOccasion}`,
-        html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; padding: 20px;"><h1 style="font-size: 20px; color: #18181b;">New prompty lead</h1><table style="border-collapse: collapse; font-size: 15px;">${rows}</table><p style="color: #71717a; font-size: 13px;">Reply to this email to answer the lead directly.</p></body></html>`,
+        ...(canReply ? { replyTo: args.email } : {}),
+        subject: `New lead: ${kindLabel} — ${args.companyOrOccasion.replace(/[\s\p{Cc}]+/gu, " ")}`,
+        html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; padding: 20px;"><h1 style="font-size: 20px; color: #18181b;">New prompty lead</h1><table style="border-collapse: collapse; font-size: 15px;">${rows}</table><p style="color: #71717a; font-size: 13px;">${footer}</p></body></html>`,
         text: [
           "New prompty lead",
           "",
           ...fields.map(([label, value]) => `${label}: ${value}`),
           "",
-          "Reply to this email to answer the lead directly.",
+          footer,
         ].join("\n"),
       });
       return error ? failed(error.name) : { sent: true as const };

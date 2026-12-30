@@ -8,7 +8,13 @@ import {
   isValidVotableImage,
   sortByImageId,
 } from "../lib/gameLogic";
-import { readRoast, roastLineValidator, type RoastLine } from "../lib/roast";
+import {
+  readRoast,
+  roastAudioStatusValidator,
+  roastLineValidator,
+  type RoastAudioStatus,
+  type RoastLine,
+} from "../lib/roast";
 
 export const PRIVATE_CUSTOM_PROMPT_PLACEHOLDER = "[Private Custom Prompt]";
 
@@ -37,6 +43,7 @@ export const getGameState = query({
           generationError: v.optional(v.string()),
           roastLines: v.optional(v.array(roastLineValidator)),
           roastAudioUrl: v.optional(v.string()),
+          roastAudioStatus: v.optional(roastAudioStatusValidator),
         })
       ),
       players: v.array(
@@ -101,6 +108,7 @@ export const getGameState = query({
           generationError: string | undefined;
           roastLines?: RoastLine[];
           roastAudioUrl?: string;
+          roastAudioStatus?: RoastAudioStatus;
         }
       | undefined = undefined;
 

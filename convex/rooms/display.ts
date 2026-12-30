@@ -9,7 +9,7 @@ import {
   isValidVotableImage,
   sortByImageId,
 } from "../lib/gameLogic";
-import { readRoast, roastLineValidator } from "../lib/roast";
+import { readRoast, roastAudioStatusValidator, roastLineValidator } from "../lib/roast";
 import { createDisplayToken } from "./helpers";
 
 export const ensureDisplayToken = mutation({
@@ -86,6 +86,7 @@ export const getDisplayRoomState = query({
           ),
           roastLines: v.optional(v.array(roastLineValidator)),
           roastAudioUrl: v.optional(v.string()),
+          roastAudioStatus: v.optional(roastAudioStatusValidator),
         })
       ),
     })

@@ -146,6 +146,7 @@ export default function GameClient() {
                     roundKey={gameState.round?._id}
                     lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
                     audioUrl={gameState.round?.roastAudioUrl}
+                    audioPending={gameState.round?.roastAudioStatus === "pending"}
                   />
                   <PhaseComponent
                     roomId={roomId!}

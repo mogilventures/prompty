@@ -394,6 +394,7 @@ export default function DisplayScreen() {
     roundKey: state?.currentRound,
     lines: state?.enableVoiceHost ? roast : [],
     audioUrl: state?.round?.roastAudioUrl,
+    audioPending: state?.round?.roastAudioStatus === "pending",
   });
 
   if (state === undefined) {

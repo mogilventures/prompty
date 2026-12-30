@@ -36,7 +36,7 @@ export {
 
 export { calculateScores, getPublicGameRecap } from "./game/scoring";
 
-export { getRoastContext, storeRoastLines } from "./game/roast";
+export { getRoastContext, storeRoastAudio, storeRoastLines } from "./game/roast";
 
 export { startNextRound } from "./game/rounds";
 

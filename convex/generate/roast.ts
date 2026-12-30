@@ -105,17 +105,21 @@ async function writeRoast(
   return fallbackRoast(outcome);
 }
 
-async function synthesizeRoastAudio(
-  ctx: ActionCtx,
-  lines: string[],
-): Promise<Id<"_storage"> | undefined> {
+function resolveTtsApiKey(): string | undefined {
   if (process.env.ENABLE_VOICE_HOST_TTS === "false") return undefined;
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     console.warn("[roast] TTS skipped, using browser voice", { reason: "missing_api_key" });
     return undefined;
   }
+  return apiKey;
+}
 
+async function synthesizeRoastAudio(
+  ctx: ActionCtx,
+  apiKey: string,
+  lines: string[],
+): Promise<Id<"_storage"> | undefined> {
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), TTS_TIMEOUT_MS);
   try {
@@ -174,14 +178,22 @@ export const generateRoast = internalAction({
       },
     ];
 
+    const ttsApiKey = resolveTtsApiKey();
     await ctx.runMutation(internal.game.storeRoastLines, {
       roundId: args.roundId,
       roastLines,
-      roastAudioStorageId: await synthesizeRoastAudio(
-        ctx,
-        roastLines.map(({ line }) => line),
-      ),
+      roastAudioStatus: ttsApiKey ? "pending" : "unavailable",
     });
+    if (ttsApiKey) {
+      await ctx.runMutation(internal.game.storeRoastAudio, {
+        roundId: args.roundId,
+        roastAudioStorageId: await synthesizeRoastAudio(
+          ctx,
+          ttsApiKey,
+          roastLines.map(({ line }) => line),
+        ),
+      });
+    }
     return null;
   },
 });

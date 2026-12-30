@@ -77,6 +77,108 @@ describe("lead email alerts", () => {
     expect(await t.run((ctx) => ctx.db.get(inquiryId))).not.toBeNull();
   });
 
+  it("saves every lead but stops emailing after 25 in a rolling 24 hours", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const t = convexTest(schema);
+    const submit = (index: number) =>
+      t.mutation(api.events.submitEventInquiry, { ...LEAD, email: `lead${index}@example.com` });
+    const scheduledEmails = async () =>
+      (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((job) =>
+        job.name.includes("sendEventInquiryNotification")
+      ).length;
+
+    for (let index = 1; index <= 25; index++) await submit(index);
+    expect(await scheduledEmails()).toBe(25);
+    expect(warn).not.toHaveBeenCalled();
+
+    const { inquiryId } = await submit(26);
+
+    expect(await t.run((ctx) => ctx.db.get(inquiryId))).toMatchObject({
+      email: "lead26@example.com",
+    });
+    expect(await scheduledEmails()).toBe(25);
+    expect(warn.mock.calls).toEqual([
+      ["[events:lead_email_suppressed]", { inquiryId, reason: "daily_cap", cap: 25 }],
+    ]);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(resend.send).toHaveBeenCalledTimes(25);
+
+    vi.setSystemTime(NOW + DAY_MS + 60_000);
+    await submit(27);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(resend.send).toHaveBeenCalledTimes(26);
+  });
+
+  it("strips control characters from the subject", async () => {
+    const t = convexTest(schema);
+    const inquiryId = await insertInquiry(t);
+
+    await t.action(internal.notifications.sendEventInquiryNotification, {
+      inquiryId,
+      ...LEAD,
+      companyOrOccasion: "Acme\r\nBcc: x@evil.test\u0000\u007f Offsite",
+    });
+
+    expect(resend.send.mock.calls[0][0].subject).toBe(
+      "New lead: Corporate event — Acme Bcc: x@evil.test Offsite"
+    );
+  });
+
+  it("stores names and companies without control characters", async () => {
+    const t = convexTest(schema);
+    const { inquiryId } = await t.mutation(api.events.submitEventInquiry, {
+      ...LEAD,
+      name: "Jordan\u0000 Kim",
+      companyOrOccasion: "Acme\r\n\u007fOffsite",
+    });
+    expect(await t.run((ctx) => ctx.db.get(inquiryId))).toMatchObject({
+      name: "Jordan Kim",
+      companyOrOccasion: "Acme Offsite",
+    });
+  });
+
+  it.each(["first.last+tag@sub.example.co.uk", "a_b%c@example.xn--p1ai"])(
+    "replies to the ordinary address %s",
+    async (email) => {
+      const t = convexTest(schema);
+      const inquiryId = await insertInquiry(t);
+      await t.action(internal.notifications.sendEventInquiryNotification, {
+        inquiryId,
+        ...LEAD,
+        email,
+      });
+      expect(resend.send.mock.calls[0][0].replyTo).toBe(email);
+    }
+  );
+
+  it.each([
+    "a@example.com,b@example.com",
+    "<a@example.com>",
+    '"a"@example.com',
+    "a'b@example.com",
+    "a\u0000@example.com",
+    "a@example.com\n",
+    "a..b@example.com",
+    "a@-example.com",
+    "a@example..com",
+  ])("still sends the alert without replyTo for %j", async (email) => {
+    const t = convexTest(schema);
+    const inquiryId = await insertInquiry(t);
+
+    expect(
+      await t.action(internal.notifications.sendEventInquiryNotification, {
+        inquiryId,
+        ...LEAD,
+        email,
+      })
+    ).toEqual({ sent: true });
+    const message = resend.send.mock.calls[0][0];
+    expect(message).not.toHaveProperty("replyTo");
+    expect(message.text).not.toContain("Reply to this email");
+    expect(message.html).not.toContain("Reply to this email");
+  });
+
   it("escapes every user-supplied field and honours the inbox override", async () => {
     vi.stubEnv("EVENT_INQUIRY_NOTIFY_EMAIL", " leads@example.com ");
     const t = convexTest(schema);
@@ -239,6 +341,8 @@ describe("daily funnel", () => {
     [2.9, 2],
     [30, 30],
     [365, 30],
+    [NaN, 7],
+    [Infinity, 7],
   ])("clamps days %s to %s", async (days, windowDays) => {
     expect(await readFunnel(convexTest(schema), days)).toMatchObject({
       windowDays,
@@ -350,11 +454,16 @@ describe("daily funnel", () => {
     expect(imageEconomics.avgCostPerGameUsd).toBeCloseTo(0.05);
   });
 
-  it("counts leads inside the window", async () => {
+  it("counts external leads inside the window", async () => {
     const t = convexTest(schema);
     await t.run(async (ctx) => {
       await ctx.db.insert("eventInquiries", { ...LEAD, createdAt: NOW - DAY_MS });
       await ctx.db.insert("eventInquiries", { ...LEAD, createdAt: NOW - 8 * DAY_MS });
+      await ctx.db.insert("eventInquiries", {
+        ...LEAD,
+        email: "dev@internal.test",
+        createdAt: NOW - DAY_MS,
+      });
     });
     expect((await readFunnel(t)).leadInquiriesCount).toBe(1);
   });

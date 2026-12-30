@@ -7,16 +7,19 @@ function fakeAudio(play: () => Promise<void> = async () => {}) {
   return {
     src: "",
     currentTime: 3,
+    readyState: 4,
+    load: vi.fn(),
+    removeAttribute: vi.fn(),
     onerror: null as (() => void) | null,
     play: vi.fn(play),
     pause: vi.fn(),
   };
 }
 
-function start(audio: ReturnType<typeof fakeAudio>, audioUrl?: string) {
+function start(audio: ReturnType<typeof fakeAudio> | undefined, audioUrl?: string) {
   const onAudioError = vi.fn();
   const stop = startVoicePlayback({
-    audio: audio as unknown as HTMLAudioElement,
+    audio: audio as unknown as HTMLAudioElement | undefined,
     audioUrl,
     lines: ["one", "two"],
     onAudioError,
@@ -81,10 +84,41 @@ describe("voice playback", () => {
 
     expect(audio.pause).toHaveBeenCalledOnce();
     expect(audio.currentTime).toBe(0);
-    expect(audio.src).toBe("");
+    expect(audio.removeAttribute).toHaveBeenCalledWith("src");
+    expect(audio.load).toHaveBeenCalledOnce();
     expect(audio.onerror).toBeNull();
     expect(synth.cancel).toHaveBeenCalled();
     expect(spoken()).toEqual([]);
     expect(onAudioError).not.toHaveBeenCalled();
+  });
+
+  it("does not rewind a clip that never loaded", () => {
+    const audio = { ...fakeAudio(), readyState: 0 };
+    start(audio, "https://example.com/roast.mp3").stop();
+
+    expect(audio.currentTime).toBe(3);
+    expect(synth.cancel).toHaveBeenCalledOnce();
+  });
+
+  it("silences the browser voice even when rewinding throws", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const audio = Object.defineProperty(fakeAudio(), "currentTime", {
+      set() {
+        throw new Error("InvalidStateError");
+      },
+    });
+    start(audio, "https://example.com/roast.mp3").stop();
+
+    expect(audio.load).toHaveBeenCalledOnce();
+    expect(synth.cancel).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("uses the browser voice where audio elements do not exist", () => {
+    const { stop, onAudioError } = start(undefined, "https://example.com/roast.mp3");
+
+    expect(spoken()).toEqual(["one", "two"]);
+    expect(onAudioError).toHaveBeenCalledOnce();
+    expect(stop).not.toThrow();
   });
 });

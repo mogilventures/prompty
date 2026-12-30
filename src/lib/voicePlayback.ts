@@ -12,7 +12,7 @@ export function startVoicePlayback({
   lines,
   onAudioError,
 }: {
-  audio: HTMLAudioElement;
+  audio?: HTMLAudioElement;
   audioUrl?: string;
   lines: string[];
   onAudioError: () => void;
@@ -33,20 +33,31 @@ export function startVoicePlayback({
     speak();
   };
 
-  if (audioUrl) {
+  if (!audioUrl) {
+    speak();
+  } else if (!audio) {
+    fallBack();
+  } else {
     audio.onerror = fallBack;
     audio.src = audioUrl;
     audio.play().catch(fallBack);
-  } else {
-    speak();
   }
 
   return () => {
     settled = true;
-    audio.onerror = null;
-    audio.pause();
-    audio.currentTime = 0;
-    audio.src = "";
+    if (audio) {
+      audio.onerror = null;
+      audio.pause();
+      if (audio.readyState > 0) {
+        try {
+          audio.currentTime = 0;
+        } catch (error) {
+          console.warn("Could not rewind voice clip", error);
+        }
+      }
+      audio.removeAttribute("src");
+      audio.load();
+    }
     if (canSpeak()) window.speechSynthesis.cancel();
   };
 }

@@ -31,6 +31,7 @@ export interface RoundInfo {
   generationCompletedCount?: number;
   generationError?: string;
   roastAudioUrl?: string;
+  roastAudioStatus?: "pending" | "ready" | "failed" | "unavailable";
 }
 
 export interface RoomInfo {
