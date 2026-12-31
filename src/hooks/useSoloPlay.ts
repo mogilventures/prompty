@@ -46,9 +46,7 @@ export function useSoloPlay() {
     async (options: StartSoloOptions) => {
       try {
         const result = await createSoloRoom({
-          ...(options.categories && options.categories.length > 0
-            ? { categories: options.categories }
-            : {}),
+          categories: options.categories,
           ...(options.botCount !== undefined
             ? { botCount: options.botCount }
             : {}),

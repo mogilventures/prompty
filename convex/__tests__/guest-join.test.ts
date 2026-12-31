@@ -402,7 +402,7 @@ describe("Guest Join, Host-Only Room Creation & Curated Prompts", () => {
       // and one legacy "conceptual" card not in the new set)
       await t.run(async (ctx) => {
         await ctx.db.insert("questionCards", {
-          text: "Show what happens when",
+          text: "Security camera footage of",
           category: "funny",
           difficulty: 1,
           isActive: true,

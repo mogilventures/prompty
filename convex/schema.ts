@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
+import { comedyLensValidator } from "./lib/comedyLens";
 import { eventInquiryKindValidator } from "./lib/eventInquiry";
 import { eventPropsValidator } from "./lib/events";
 import { roastAudioStatusValidator, roastLineValidator } from "./lib/roast";
@@ -128,11 +129,11 @@ export default defineSchema({
     .index("by_room_and_number", ["roomId", "roundNumber"])
     .index("by_status", ["status"]),
   
-  // Player prompts
   prompts: defineTable({
     roundId: v.id("rounds"),
     playerId: v.id("players"),
     text: v.string(),
+    lens: v.optional(comedyLensValidator),
     submittedAt: v.float64(),
   })
     .index("by_round", ["roundId"])
@@ -195,7 +196,7 @@ export default defineSchema({
 
   // Image generation cache (to avoid regenerating similar prompts)
   imageCache: defineTable({
-    promptHash: v.string(), // Hash of sanitized prompt + question text
+    promptHash: v.string(),
     imageUrl: v.string(),
     storageId: v.id("_storage"),
     model: v.string(),

@@ -25,6 +25,7 @@ import {
   isGuestMultiplayerHost,
   isGuestSoloHost,
 } from "../lib/quotaUsage";
+import { comedyLensValidator } from "../lib/comedyLens";
 import { isRoomWorkSafe } from "../lib/moderation";
 import { NO_PROMPTS_MESSAGE } from "../lib/gameLogic";
 import { gameLog } from "../lib/logger";
@@ -816,6 +817,7 @@ export const getPromptsForRound = internalQuery({
       _id: v.id("prompts"),
       _creationTime: v.number(),
       text: v.string(),
+      lens: v.optional(comedyLensValidator),
       playerId: v.id("players"),
       roundId: v.id("rounds"),
       submittedAt: v.number(),

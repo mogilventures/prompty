@@ -6,6 +6,7 @@ import {
   generateGremlinPrompt,
   getGremlinPersona,
 } from "../lib/gremlins";
+import { comedyLensValidator } from "../lib/comedyLens";
 import { gameLog } from "../lib/logger";
 import {
   computeEarlyTransitionDelayMs,
@@ -23,6 +24,7 @@ export const submitPrompt = mutation({
   args: {
     roomId: v.id("rooms"),
     prompt: v.string(),
+    lens: v.optional(comedyLensValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -96,6 +98,7 @@ export const submitPrompt = mutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         text: promptToUse,
+        lens: args.lens,
         submittedAt: now,
       });
       log.info("prompt_updated", { promptId: existing._id, playerId: player._id });
@@ -104,6 +107,7 @@ export const submitPrompt = mutation({
         roundId: round._id,
         playerId: player._id,
         text: promptToUse,
+        lens: args.lens,
         submittedAt: now,
       });
       log.info("prompt_created", { promptId: newPromptId, playerId: player._id });

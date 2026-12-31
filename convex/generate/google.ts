@@ -1,6 +1,7 @@
 "use node";
 
 import { GoogleGenAI, Modality } from "@google/genai";
+import { createEnhancedPrompt } from "./lib";
 import {
   IMAGE_MODEL_COST_USD,
   ImageSafetyBlockError,
@@ -24,21 +25,10 @@ const SAFETY_FINISH_REASONS = new Set<string>([
   "SPII",
 ]);
 
-export function buildGoogleImagePrompt(
-  questionText: string,
-  prompt: string,
-): string {
-  return [
-    `Create a single vivid, high-detail square illustration that faithfully depicts: "${questionText} ${prompt}".`,
-    "Prioritize comedic clarity, expressive characters, vibrant lighting, and faithful depiction of the prompt.",
-    "Do not include watermarks or UI borders.",
-  ].join(" ");
-}
-
 export async function generateWithGoogle(
   prompt: string,
   questionText: string,
-  { signal }: { signal?: AbortSignal } = {},
+  { signal, directedPrompt }: { signal?: AbortSignal; directedPrompt?: string } = {},
 ): Promise<ProviderGenerationOutput> {
   const apiKey = resolveGoogleApiKey(process.env);
   if (!apiKey) {
@@ -48,11 +38,10 @@ export async function generateWithGoogle(
   }
 
   const ai = new GoogleGenAI({ apiKey });
-  const generationPrompt = buildGoogleImagePrompt(questionText, prompt);
 
   const genResponse = await ai.models.generateContent({
     model: GEMINI_API_MODEL,
-    contents: generationPrompt,
+    contents: directedPrompt ?? createEnhancedPrompt(questionText, prompt),
     config: {
       responseModalities: [Modality.IMAGE],
       abortSignal: signal,

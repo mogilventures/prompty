@@ -44,7 +44,11 @@ function estimateCostUsd(usage: OpenAI.ImagesResponse.Usage | undefined): number
 export async function generateWithOpenAI(
   prompt: string,
   questionText: string,
-  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs?: number } = {},
+  {
+    signal,
+    timeoutMs,
+    directedPrompt,
+  }: { signal?: AbortSignal; timeoutMs?: number; directedPrompt?: string } = {},
 ): Promise<ProviderGenerationOutput> {
   const apiKey = process.env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
@@ -58,7 +62,7 @@ export async function generateWithOpenAI(
     .generate(
       {
         model: OPENAI_API_MODEL,
-        prompt: createEnhancedPrompt(questionText, prompt),
+        prompt: directedPrompt ?? createEnhancedPrompt(questionText, prompt),
         n: 1,
         size: "1024x1024",
         quality: "low",

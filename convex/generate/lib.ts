@@ -1,5 +1,6 @@
 "use node";
 import sharp from "sharp";
+import { buildDeadpanFallbackPrompt, type ComedyLens } from "../lib/comedyLens";
 
 export async function resizeAndConvertToWebp(
   inputBuffer: Buffer
@@ -108,36 +109,10 @@ export function sanitizePrompt(prompt: string): string {
   return sanitized;
 }
 
-export function createEnhancedPrompt(questionText: string, userPrompt: string): string {
-  const style = getRandomStyle();
-  const quality = getQualityModifiers();
-  
-  return `${questionText} ${userPrompt}. ${quality} Style: ${style}`;
-}
-
-function getRandomStyle(): string {
-  const styles = [
-    "vibrant digital art",
-    "expressive oil painting", 
-    "whimsical watercolor",
-    "playful cartoon illustration",
-    "stunning photorealistic render",
-    "imaginative concept art",
-    "dreamlike surreal art",
-    "clean minimalist design",
-    "nostalgic retro 80s style",
-    "dynamic anime artwork",
-  ];
-  return styles[Math.floor(Math.random() * styles.length)];
-}
-
-function getQualityModifiers(): string {
-  const modifiers = [
-    "High quality, detailed,",
-    "Professional artwork,",
-    "Masterpiece quality,",
-    "Stunning visual,", 
-    "Creative interpretation,",
-  ];
-  return modifiers[Math.floor(Math.random() * modifiers.length)];
+export function createEnhancedPrompt(
+  questionText: string,
+  userPrompt: string,
+  lens?: ComedyLens,
+): string {
+  return buildDeadpanFallbackPrompt(questionText, userPrompt, lens);
 }

@@ -21,6 +21,7 @@ export interface FalGenerationDeps {
   apiKey?: string;
   fetchFn?: typeof fetch;
   signal?: AbortSignal;
+  directedPrompt?: string;
   now?: () => number;
 }
 
@@ -45,9 +46,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function buildFalFluxRequestBody(
   questionText: string,
   prompt: string,
+  directedPrompt?: string,
 ): FalFluxRequestBody {
   return {
-    prompt: createEnhancedPrompt(questionText, prompt),
+    prompt: directedPrompt ?? createEnhancedPrompt(questionText, prompt),
     image_size: "square_hd",
     num_inference_steps: FAL_FLUX_SCHNELL_INFERENCE_STEPS,
     num_images: 1,
@@ -117,7 +119,11 @@ export async function generateWithFal(
   const signal = deps.signal ?? AbortSignal.timeout(FAL_REQUEST_TIMEOUT_MS);
   const now = deps.now ?? Date.now;
 
-  const requestBody = buildFalFluxRequestBody(questionText, prompt);
+  const requestBody = buildFalFluxRequestBody(
+    questionText,
+    prompt,
+    deps.directedPrompt,
+  );
 
   const response = await fetchFn(FAL_FLUX_SCHNELL_ENDPOINT, {
     method: "POST",

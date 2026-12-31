@@ -1,3 +1,5 @@
+import type { ComedyLens } from "../../../convex/lib/comedyLens";
+
 export interface Player {
   _id: string;
   displayName: string;
@@ -55,7 +57,7 @@ export interface BasePhaseProps {
   roomId: string;
   gameState: GameState;
   timeRemaining: number;
-  handleSubmitPrompt?: (prompt: string) => Promise<void>;
+  handleSubmitPrompt?: (prompt: string, lens?: ComedyLens) => Promise<void>;
   handleSubmitVote?: (imageId: string) => Promise<void>;
   onPhaseComplete?: () => void;
 }

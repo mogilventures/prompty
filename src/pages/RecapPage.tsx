@@ -515,10 +515,7 @@ const RecapPage: React.FC = () => {
                     size="lg"
                     onClick={() =>
                       void startSoloGame({
-                        categories:
-                          recap.promptPackCategories.length > 0
-                            ? recap.promptPackCategories
-                            : undefined,
+                        categories: recap.promptPackCategories,
                       })
                     }
                     disabled={isStartingSolo}
