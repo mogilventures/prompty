@@ -10,6 +10,7 @@ import {
   NO_PROMPTS_MESSAGE,
 } from "../lib/gameLogic";
 import { gameLog } from "../lib/logger";
+import { cannedIntro } from "../lib/roast";
 
 const log = gameLog.phases;
 
@@ -263,14 +264,27 @@ export const transitionPhase = internalMutation({
       }
 
       case "voting": {
+        const room = await ctx.db.get(round.roomId);
+        const voiceHostEnabled = room !== null && room.settings.enableVoiceHost !== false;
+        if (voiceHostEnabled) {
+          const anyVote = await ctx.db
+            .query("votes")
+            .withIndex("by_round", (q) => q.eq("roundId", args.roundId))
+            .first();
+          await ctx.db.patch(args.roundId, {
+            roastLines: [cannedIntro(anyVote !== null)],
+            roastAudioStorageId: undefined,
+            roastAudioStatus: "pending",
+          });
+        }
+
         await enterResults(ctx, round, now);
 
         await ctx.scheduler.runAfter(0, internal.game.calculateScores, {
           roundId: args.roundId,
         });
 
-        const resultsRoom = await ctx.db.get(round.roomId);
-        if (resultsRoom && resultsRoom.settings.enableVoiceHost !== false) {
+        if (voiceHostEnabled) {
           await ctx.scheduler.runAfter(0, internal.generate.roast.generateRoast, {
             roundId: args.roundId,
           });

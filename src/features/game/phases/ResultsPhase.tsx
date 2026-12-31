@@ -1,552 +1,387 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Bot, Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles, ArrowUp, ImageDown, Loader2 } from "lucide-react";
+import React, { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Crown, Download, Facebook, ImageDown, Loader2, MoreHorizontal, Share2, Trophy, Twitter } from "lucide-react";
 import { toast } from "sonner";
-import { GameImage } from "@/components/game/GameImage";
-import { GenerationErrorBanner } from "@/components/game/GenerationErrorBanner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { 
-  GentlePulse, 
-  PointAddition, 
-  GlowEffect,
-  CardShadow 
-} from "@/components/interactions/MicroInteractions";
 import {
-  canNativeShareFiles,
-  downloadWinnerCard,
-  shareWinnerCard,
-} from "@/lib/recapCard";
-import {
-  CONFETTI_COLORS,
-  WINNER_MESSAGES,
-  type BasePhaseProps,
-  type Player,
-} from "@/features/game/types";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BotBadge } from "@/components/game/BotBadge";
+import { GameImage } from "@/components/game/GameImage";
+import { GenerationErrorBanner } from "@/components/game/GenerationErrorBanner";
+import { JoinedSentence } from "@/components/game/JoinedSentence";
+import { PhaseHeading } from "@/components/game/PhaseHeading";
+import { WinnerConfetti } from "@/components/game/WinnerConfetti";
+import type { BasePhaseProps, GameImage as GameImageData, Player } from "@/features/game/types";
+import { SPOTLIGHT_STEP, useWinnerSpotlight } from "@/hooks/useWinnerSpotlight";
+import { IMAGE_OUTLINE } from "@/lib/imageOutline";
+import { canNativeShareFiles, downloadWinnerCard, shareWinnerCard } from "@/lib/recapCard";
+import { cn } from "@/lib/utils";
 import { GAME_CONFIG as SCORING } from "../../../../convex/lib/constants";
 
-const CONFETTI_PARTICLES = Array.from({ length: 25 }, (_, id) => ({
-  id,
-  color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-  x: Math.random() * 100,
-  delay: Math.random() * 3,
-}));
+const SHARE_TEXT = "Check out this winning AI-generated image!";
 
 function formatVotes(count: number) {
   return `${count} ${count === 1 ? "vote" : "votes"}`;
 }
 
-const Confetti: React.FC = () => {
+function SpotlightStep({
+  isVisible,
+  className,
+  children,
+}: {
+  isVisible: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const reduceMotion = useReducedMotion() ?? false;
+  const hiddenTransform = reduceMotion ? "none" : "translateY(8px) scale(0.97)";
+
   return (
-    <div className="fixed inset-0 pointer-events-none z-10">
-      {CONFETTI_PARTICLES.map((particle) => (
-        <motion.div
-          key={particle.id}
-          className="absolute w-2 h-2 rounded-full"
-          style={{
-            backgroundColor: particle.color,
-            left: `${particle.x}%`,
-            top: "-10px",
-            willChange: "transform, opacity",
-          }}
-          animate={{
-            y: ["0vh", "100vh"],
-            rotate: [0, 360],
-            opacity: [1, 0],
-          }}
-          transition={{
-            duration: 3,
-            delay: particle.delay,
-            ease: "easeOut",
-          }}
-        />
-      ))}
-    </div>
+    <motion.div
+      initial={false}
+      animate={{
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? "translateY(0px) scale(1)" : hiddenTransform,
+      }}
+      transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
   );
-};
+}
 
-const ResultsPhase: React.FC<BasePhaseProps> = ({
-  gameState,
-  timeRemaining,
-}) => {
-  const { players, images, round } = gameState;
-  const currentQuestion = round?.question || "Round Results";
-  const [showConfetti, setShowConfetti] = useState(true);
-  const [winnerMessage] = useState(WINNER_MESSAGES[Math.floor(Math.random() * WINNER_MESSAGES.length)]);
-  const [showScoreAnimations, setShowScoreAnimations] = useState(false);
+function VoteTally({ images, isCounted }: { images: GameImageData[]; isCounted: boolean }) {
+  const mostVotes = Math.max(1, ...images.map((image) => image.voteCount));
+
+  return (
+    <ul
+      className="mx-auto grid max-w-xl gap-1.5 sm:gap-3"
+      style={{ gridTemplateColumns: `repeat(${images.length}, minmax(0, 1fr))` }}
+      aria-label="Votes per image"
+      data-testid="vote-tally"
+    >
+      {images.map((image) => (
+        <li key={image._id} className="flex min-w-0 flex-col items-center gap-1">
+          <span className="flex h-12 w-full items-end overflow-hidden rounded-md bg-muted" aria-hidden="true">
+            <span
+              className={cn(
+                "h-full w-full origin-bottom transition-transform duration-300 ease-out motion-reduce:transition-none",
+                image.isWinner ? "bg-highlight" : "bg-primary/60"
+              )}
+              style={{ transform: `scaleY(${isCounted ? image.voteCount / mostVotes : 0})` }}
+            />
+          </span>
+          <GameImage
+            compact
+            src={image.imageUrl}
+            error={image.error}
+            alt={image.promptText}
+            className="aspect-square w-full max-w-12 rounded-md object-cover"
+          />
+          <span className="text-sm font-bold tabular-nums">
+            {image.voteCount}
+            <span className="sr-only"> {image.voteCount === 1 ? "vote" : "votes"}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function WinnerCard({
+  image,
+  question,
+  step,
+}: {
+  image: GameImageData;
+  question: string;
+  step: number;
+}) {
+  return (
+    <SpotlightStep
+      isVisible={step >= SPOTLIGHT_STEP.winner}
+      className="mx-auto w-full max-w-md min-w-0 space-y-3"
+    >
+      <div className="rounded-2xl bg-highlight p-2 shadow-lg" data-testid="winner-image">
+        <GameImage
+          src={image.imageUrl}
+          error={image.error}
+          alt={`Winning image for "${image.promptText}"`}
+          crossOrigin="anonymous"
+          className={cn("aspect-square w-full rounded-lg object-cover", IMAGE_OUTLINE)}
+        />
+      </div>
+      <p className="text-center text-2xl" data-testid="winner-prompt">
+        <JoinedSentence question={question} punchline={image.promptText} />
+      </p>
+      <SpotlightStep
+        isVisible={step >= SPOTLIGHT_STEP.author}
+        className="flex flex-wrap items-center justify-center gap-2"
+      >
+        <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-highlight px-4 py-1.5 font-display font-bold text-highlight-foreground">
+          <Crown className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate">{image.authorName}</span>
+        </span>
+        {image.authorIsBot && <BotBadge />}
+        <span className="text-sm tabular-nums text-muted-foreground">
+          {formatVotes(image.voteCount)}
+        </span>
+      </SpotlightStep>
+    </SpotlightStep>
+  );
+}
+
+const ResultsPhase: React.FC<BasePhaseProps> = ({ gameState, timeRemaining }) => {
+  const { players, images, round, room } = gameState;
+  const question = round?.question || "Round Results";
   const [isExportingCard, setIsExportingCard] = useState(false);
-  
-  const winningImages = images.filter((img) => img.isWinner);
+
+  const winningImages = images.filter((image) => image.isWinner);
   const primaryWinner = winningImages[0];
-  const canShareRecapCard = canNativeShareFiles();
-  const pointsPerWinner =
-    winningImages.length > 0
-      ? Math.floor(SCORING.POINTS_PER_WIN / winningImages.length)
-      : 0;
-  const isFinalRound =
-    (gameState.room.currentRound ?? 1) >= gameState.room.totalRounds;
-
-  useEffect(() => {
-    const confettiTimer = setTimeout(() => setShowConfetti(false), 4000);
-    const scoreTimer = setTimeout(() => setShowScoreAnimations(true), 2000);
-    return () => {
-      clearTimeout(confettiTimer);
-      clearTimeout(scoreTimer);
-    };
-  }, []);
-
-  const handleDownload = async (imageUrl: string) => {
-    if (!imageUrl) return;
-    
-    try {
-      const response = await fetch(imageUrl);
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `winning-image-${Date.now()}.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (error) {
-      console.error('Download failed:', error);
-    }
-  };
-
-  const handleShare = (platform: 'twitter' | 'facebook') => {
-    const text = `Check out this winning AI-generated image! ${winnerMessage}`;
-    const url = window.location.href;
-    
-    if (platform === 'twitter') {
-      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`);
-    } else {
-      window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(text)}`);
-    }
-  };
+  const isTie = winningImages.length > 1;
+  const step = useWinnerSpotlight(primaryWinner !== undefined);
+  const canShareCard = canNativeShareFiles();
+  const roundNumber = room.currentRound ?? 1;
+  const isFinalRound = roundNumber >= room.totalRounds;
+  const pointsPerWinner = primaryWinner
+    ? Math.floor(SCORING.POINTS_PER_WIN / winningImages.length)
+    : 0;
+  const rankedPlayers = [...players].sort((a, b) => b.score - a.score);
 
   const getRoundPoints = (player: Player) => {
-    if (winningImages.length === 0) return 0;
-    const wonImages = winningImages.filter(
-      (img) => img.authorPlayerId === player._id
-    ).length;
+    if (!primaryWinner) return 0;
+    const wonImages = winningImages.filter((image) => image.authorPlayerId === player._id).length;
     return wonImages * pointsPerWinner + (player.hasVoted ? SCORING.POINTS_PER_VOTE : 0);
   };
 
-  const sortedPlayers = [...players].sort((a, b) => b.score - a.score);
-
-  const buildWinnerCardInput = () => {
-    if (!primaryWinner) return null;
-    const winnerName =
-      winningImages.length > 1
-        ? `${winningImages.length}-Way Tie`
-        : primaryWinner.authorName ?? "Round Winner";
-
-    return {
-      roundNumber: gameState.room.currentRound ?? 1,
-      question: currentQuestion,
-      promptText: primaryWinner.promptText,
-      winnerName,
-      winnerIsBot:
-        winningImages.length === 1 ? Boolean(primaryWinner.authorIsBot) : false,
-      voteCount: primaryWinner.voteCount,
-      imageUrl: primaryWinner.imageUrl,
-      isTie: winningImages.length > 1,
-      tiedCount: winningImages.length,
-    };
+  const downloadRawImage = async () => {
+    try {
+      const response = await fetch(primaryWinner.imageUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const url = window.URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `prompty-round-${roundNumber}-winner.webp`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Download failed:", error);
+      toast.error("Could not download the image");
+    }
   };
 
-  const handleSaveOrShareWinnerCard = async (mode: "share" | "download") => {
-    const input = buildWinnerCardInput();
-    if (!input || isExportingCard) return;
+  const shareTo = (platform: "twitter" | "facebook") => {
+    const text = encodeURIComponent(SHARE_TEXT);
+    const url = encodeURIComponent(window.location.href);
+    window.open(
+      platform === "twitter"
+        ? `https://twitter.com/intent/tweet?text=${text}&url=${url}`
+        : `https://www.facebook.com/sharer/sharer.php?u=${url}&quote=${text}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  };
+
+  const exportWinnerCard = async (mode: "share" | "download") => {
+    if (isExportingCard) return;
+    const card = {
+      roundNumber,
+      question,
+      promptText: primaryWinner.promptText,
+      winnerName: isTie
+        ? `${winningImages.length}-Way Tie`
+        : primaryWinner.authorName ?? "Round Winner",
+      winnerIsBot: !isTie && Boolean(primaryWinner.authorIsBot),
+      voteCount: primaryWinner.voteCount,
+      imageUrl: primaryWinner.imageUrl,
+      isTie,
+      tiedCount: winningImages.length,
+    };
 
     setIsExportingCard(true);
     try {
       if (mode === "share") {
-        const result = await shareWinnerCard(input);
-        if (result === "shared") {
-          toast.success("Winner card shared!");
-        } else if (result === "downloaded") {
-          toast.success("1080×1080 Winner Card saved!");
-        }
+        const result = await shareWinnerCard(card);
+        if (result === "shared") toast.success("Winner card shared!");
+        if (result === "downloaded") toast.success("Winner card saved!");
       } else {
-        await downloadWinnerCard(input);
-        toast.success("1080×1080 Winner Card saved!");
+        await downloadWinnerCard(card);
+        toast.success("Winner card saved!");
       }
     } catch (error) {
       console.error("Failed to create winner card:", error);
-      toast.error("Could not generate Winner Card");
+      toast.error("Could not generate the winner card");
     } finally {
       setIsExportingCard(false);
     }
   };
 
-  return (
-    <div className="min-w-0 space-y-8 relative" data-testid="results-phase">
-      <GenerationErrorBanner message={round?.generationError} />
+  const PrimaryIcon = isExportingCard ? Loader2 : canShareCard ? Share2 : ImageDown;
 
-      <AnimatePresence>
-        {showConfetti && primaryWinner && <Confetti />}
+  return (
+    <div className="min-w-0 space-y-8" data-testid="results-phase">
+      <GenerationErrorBanner message={round?.generationError} />
+      <AnimatePresence initial={false}>
+        {primaryWinner && step >= SPOTLIGHT_STEP.author && <WinnerConfetti key="confetti" />}
       </AnimatePresence>
 
-      <div className="text-center space-y-4">
-        <GentlePulse>
-          <motion.h2
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-2xl md:text-3xl font-display flex items-center justify-center gap-3"
-          >
-            <Trophy className="w-8 h-8 shrink-0 text-primary" aria-hidden="true" />
-            <span className="min-w-0">Round Results!</span>
-            <Trophy className="w-8 h-8 shrink-0 text-primary" aria-hidden="true" />
-          </motion.h2>
-        </GentlePulse>
-
-        {!primaryWinner && (
-          <div className="space-y-1" data-testid="no-votes-state">
+      <div className="space-y-1 text-center">
+        <PhaseHeading>{isFinalRound ? "Final results" : `Round ${roundNumber} results`}</PhaseHeading>
+        {!primaryWinner ? (
+          <div data-testid="no-votes-state">
             <p className="text-lg font-medium">No votes this round</p>
             <p className="text-sm text-muted-foreground">
               Nobody takes the crown, so scores stay the same.
             </p>
           </div>
-        )}
-
-        {primaryWinner && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-            className="space-y-2"
-          >
-            <p className="text-lg font-medium">
-              🎉 Winner{winningImages.length > 1 ? 's' : ''} this round! 🎉
+        ) : (
+          isTie && (
+            <p className="text-muted-foreground">
+              {winningImages.length} images tied with {formatVotes(primaryWinner.voteCount)} each
             </p>
-            {winningImages.length > 1 ? (
-              <p className="text-sm text-muted-foreground">
-                {winningImages.length} images tied with {formatVotes(primaryWinner.voteCount)} each!
-              </p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Won with {formatVotes(primaryWinner.voteCount)}!
-              </p>
-            )}
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 1 }}
-              className="text-2xl font-display text-primary"
-            >
-              {winnerMessage}
-            </motion.p>
-          </motion.div>
+          )
         )}
       </div>
 
       {primaryWinner && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.3 }}
-          className="relative"
-        >
-          <CardShadow>
-            <Card className="p-4 sm:p-6 border-highlight">
-              <div className="flex flex-col lg:flex-row gap-6 items-center">
-                <div className="relative w-full max-w-64 shrink-0">
-                  <GlowEffect isGlowing={true}>
-                    <GentlePulse>
-                      <motion.div
-                        data-testid="winner-image"
-                        className="relative aspect-square w-full max-w-64 border-4 border-highlight rounded-xl overflow-hidden"
-                        animate={{
-                          boxShadow: [
-                            "0 0 20px rgba(255, 215, 0, 0.5)",
-                            "0 0 40px rgba(255, 215, 0, 0.8)",
-                            "0 0 20px rgba(255, 215, 0, 0.5)"
-                          ]
-                        }}
-                        transition={{ duration: 2, repeat: Infinity }}
-                      >
-                        <GameImage
-                          src={primaryWinner.imageUrl}
-                          error={primaryWinner.error}
-                          alt="Winning submission"
-                          crossOrigin="anonymous"
-                          className="w-full h-full object-cover"
-                        />
+        <>
+          <VoteTally images={images} isCounted={step >= SPOTLIGHT_STEP.votes} />
 
-                        <div className="absolute bottom-2 right-2 bg-highlight text-highlight-foreground px-2 py-1 text-sm font-bold rounded-md">
-                          {formatVotes(primaryWinner.voteCount)}
-                        </div>
-                      </motion.div>
-                    </GentlePulse>
-                  </GlowEffect>
+          <div className={cn(isTie && "mx-auto grid max-w-4xl gap-6 sm:grid-cols-2")}>
+            {winningImages.map((image) => (
+              <WinnerCard key={image._id} image={image} question={question} step={step} />
+            ))}
+          </div>
 
-                  <div className="absolute -top-3 -right-3">
-                    <motion.div
-                      animate={{ rotate: [0, 10, -10, 0] }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                      className="w-8 h-8 bg-highlight rounded-full flex items-center justify-center"
-                    >
-                      <Crown className="w-5 h-5 text-highlight-foreground" />
-                    </motion.div>
-                  </div>
-
-                  <PointAddition
-                    points={pointsPerWinner}
-                    isVisible={showScoreAnimations}
-                    className="rounded-full absolute inset-x-0 mx-auto top-2 w-fit border border-primary bg-background px-2"
-                  />
-                </div>
-
-              <div className="min-w-0 w-full flex-1 space-y-4 text-center lg:text-left">
-                <div>
-                  <h3 className="text-xl font-display mb-2">Winning Prompt:</h3>
-                  <p
-                    data-testid="winner-prompt"
-                    className="[overflow-wrap:anywhere] text-lg italic bg-muted/50 p-4 rounded-xl"
+          <div className="flex justify-center gap-2">
+            <Button
+              onClick={() => void exportWinnerCard(canShareCard ? "share" : "download")}
+              disabled={isExportingCard}
+              data-testid="save-share-winner-card"
+            >
+              <PrimaryIcon className={cn(isExportingCard && "animate-spin")} aria-hidden="true" />
+              {isExportingCard
+                ? "Rendering card…"
+                : canShareCard
+                  ? "Share winner card"
+                  : "Save winner card"}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More ways to save and share">
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canShareCard && (
+                  <DropdownMenuItem
+                    className="min-h-11 gap-2"
+                    onSelect={() => void exportWinnerCard("download")}
+                    data-testid="download-winner-card"
                   >
-                    "{primaryWinner.promptText}"
-                  </p>
-                  {primaryWinner.authorName && (
-                    <div className="mt-2 inline-flex max-w-full items-center gap-2 text-sm text-muted-foreground">
-                      <span className="min-w-0 [overflow-wrap:anywhere]">by {primaryWinner.authorName}</span>
-                      {primaryWinner.authorIsBot && (
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                        >
-                          <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                          BOT · GREMLIN
-                        </Badge>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2 justify-center lg:justify-start">
-                  <Button
-                    onClick={() =>
-                      handleSaveOrShareWinnerCard(canShareRecapCard ? "share" : "download")
-                    }
-                    size="sm"
-                    disabled={isExportingCard}
-                    data-testid="save-share-winner-card"
-                  >
-                    {isExportingCard ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : canShareRecapCard ? (
-                      <Share2 className="w-4 h-4" />
-                    ) : (
-                      <ImageDown className="w-4 h-4" />
-                    )}
-                    {isExportingCard
-                      ? "Rendering Card..."
-                      : canShareRecapCard
-                        ? "Share Winner Card"
-                        : "Save Winner Card"}
-                  </Button>
-                  {canShareRecapCard && (
-                    <Button
-                      onClick={() => handleSaveOrShareWinnerCard("download")}
-                      variant="outline"
-                      size="sm"
-                      disabled={isExportingCard}
-                      data-testid="download-winner-card"
-                    >
-                      <ImageDown className="w-4 h-4" />
-                      Save PNG
-                    </Button>
-                  )}
-                  <Button
-                    onClick={() => handleDownload(primaryWinner.imageUrl)}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <Download className="w-4 h-4" />
-                    Raw Image
-                  </Button>
-                  <Button
-                    onClick={() => handleShare('twitter')}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <Twitter className="w-4 h-4" />
-                    Share
-                  </Button>
-                  <Button
-                    onClick={() => handleShare('facebook')}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <Facebook className="w-4 h-4" />
-                    Share
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </Card>
-          </CardShadow>
-        </motion.div>
+                    <ImageDown className="h-4 w-4" aria-hidden="true" />
+                    Save card as PNG
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem className="min-h-11 gap-2" onSelect={() => void downloadRawImage()}>
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Save raw image
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11 gap-2" onSelect={() => shareTo("twitter")}>
+                  <Twitter className="h-4 w-4" aria-hidden="true" />
+                  Share on X
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-11 gap-2" onSelect={() => shareTo("facebook")}>
+                  <Facebook className="h-4 w-4" aria-hidden="true" />
+                  Share on Facebook
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </>
       )}
 
-      <div className="space-y-4">
-        <h3 className="text-xl font-display text-center">All Submissions</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <SpotlightStep isVisible={step >= SPOTLIGHT_STEP.scores}>
+        <Card className="mx-auto max-w-2xl p-4 sm:p-6" data-testid="scoreboard">
+          <h2 className="mb-4 text-center font-display text-xl">
+            {isFinalRound ? "Final scores" : "Scoreboard"}
+          </h2>
+          <ol className="space-y-2">
+            {rankedPlayers.map((player, index) => {
+              const roundPoints = getRoundPoints(player);
+              const wonRound = winningImages.some((image) => image.authorPlayerId === player._id);
+
+              return (
+                <li
+                  key={player._id}
+                  className={cn(
+                    "flex min-w-0 items-center justify-between gap-3 rounded-lg px-3 py-2.5",
+                    wonRound ? "bg-highlight/20" : "bg-muted/60"
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    {index === 0 && player.score > 0 && (
+                      <Trophy className="h-4 w-4 shrink-0 text-primary" role="img" aria-label="Leading" />
+                    )}
+                    <span className="truncate font-medium">{player.displayName}</span>
+                    {player.isBot && <BotBadge />}
+                    {wonRound && (
+                      <Crown className="h-4 w-4 shrink-0" role="img" aria-label="Round winner" />
+                    )}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3 tabular-nums">
+                    {roundPoints > 0 && (
+                      <span className="text-sm font-semibold text-success">+{roundPoints}</span>
+                    )}
+                    <span className="min-w-[3ch] text-right text-lg font-bold">{player.score}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
+      </SpotlightStep>
+
+      <section className="space-y-4">
+        <h2 className="text-center font-display text-xl">All submissions</h2>
+        <ul className="flex flex-wrap justify-center gap-3">
           {images.map((image) => (
-            <motion.div
+            <li
               key={image._id}
-              className="relative min-w-0"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              whileHover={{ scale: 1.02 }}
+              className="w-[calc((100%-0.75rem)/2)] space-y-2 rounded-2xl border border-border bg-card p-2 sm:w-[calc((100%-1.5rem)/3)] md:w-[calc((100%-2.25rem)/4)]"
             >
-              <Card className={`overflow-hidden ${image.isWinner ? 'border-highlight' : ''}`}>
-                <div className="aspect-square relative">
-                  <GameImage
-                    src={image.imageUrl}
-                    error={image.error}
-                    alt={`Image for "${image.promptText}"`}
-                    className="w-full h-full object-cover"
-                  />
-                  
-                  {image.isWinner && (
-                    <div className="absolute top-2 right-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-highlight text-highlight-foreground">
-                        <Crown className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  )}
-                  
-                  <div className="absolute bottom-2 right-2 bg-background/90 px-2 py-1 text-xs font-bold rounded-md">
-                    {formatVotes(image.voteCount)}
-                  </div>
-                  
-                </div>
-                <div className="space-y-1 p-3 text-sm">
-                  <p className="font-medium leading-snug [overflow-wrap:anywhere]">
-                    “{image.promptText}”
-                  </p>
-                  {image.authorName && (
-                    <p className="truncate text-muted-foreground">by {image.authorName}</p>
-                  )}
-                </div>
-              </Card>
-            </motion.div>
+              <GameImage
+                src={image.imageUrl}
+                error={image.error}
+                alt={`Image for "${image.promptText}"`}
+                className={cn("aspect-square w-full rounded-lg object-cover", IMAGE_OUTLINE)}
+              />
+              <div className="space-y-1 px-1 pb-1 text-sm">
+                <JoinedSentence question={question} punchline={image.promptText} />
+                <p className="truncate text-muted-foreground">
+                  {image.authorName} · {formatVotes(image.voteCount)}
+                </p>
+              </div>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </section>
 
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1.2 }}
-      >
-        <CardShadow>
-          <Card className="p-6" data-testid="scoreboard">
-            <h3 className="text-xl font-display mb-4 text-center">Updated Scoreboard</h3>
-            <div className="space-y-2">
-              {sortedPlayers.map((player, index) => {
-                const roundPoints = getRoundPoints(player);
-                const playerHasWonImage = winningImages.some(
-                  (img) => img.authorPlayerId === player._id
-                );
-                
-                return (
-                  <motion.div
-                    key={player._id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 1.4 + index * 0.1 }}
-                    className={`flex min-w-0 items-center justify-between gap-3 p-3 bg-muted/30 rounded-lg border border-border ${
-                      playerHasWonImage ? 'bg-highlight/15 border-highlight' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex min-w-0 items-center gap-2">
-                        {index === 0 && <Trophy className="w-5 h-5 shrink-0 text-primary" />}
-                        {index === 1 && <Star className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                        {index === 2 && <Sparkles className="w-4 h-4 shrink-0 text-muted-foreground" />}
-                        <span className="truncate font-medium">{player.displayName}</span>
-                        {player.isBot && (
-                          <Badge
-                            variant="outline"
-                            className="shrink-0 gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                          >
-                            <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                            BOT
-                          </Badge>
-                        )}
-                        {playerHasWonImage && (
-                          <Crown
-                            className="w-4 h-4 shrink-0 text-primary"
-                            role="img"
-                            aria-label="Round winner"
-                          />
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-3">
-                      <AnimatePresence>
-                        {showScoreAnimations && roundPoints > 0 && (
-                          <motion.div
-                            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0 }}
-                            className="flex items-center gap-1 text-success text-sm font-medium"
-                          >
-                            <ArrowUp className="w-3 h-3" />
-                            +{roundPoints}
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-
-                      <div className="text-right">
-                        <motion.div 
-                          className="text-lg font-bold"
-                          animate={playerHasWonImage && showScoreAnimations ? { 
-                            scale: [1, 1.2, 1],
-                            color: ["hsl(var(--foreground))", "hsl(var(--primary))", "hsl(var(--foreground))"]
-                          } : {}}
-                          transition={{ duration: 0.6, delay: 2 }}
-                        >
-                          {player.score}
-                        </motion.div>
-                        <div className="text-xs text-muted-foreground">points</div>
-                      </div>
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </Card>
-        </CardShadow>
-      </motion.div>
-
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 2 }}
-        className="text-center space-y-4"
-      >
-        <div className="flex items-center justify-center gap-2">
-          <Sparkles className="w-5 h-5 text-primary" />
-          <span className="text-lg font-medium">{isFinalRound ? "Final results in" : "Next round starting in"}</span>
-          <Sparkles className="w-5 h-5 text-primary" />
-        </div>
-        <motion.div
-          className="w-fit mx-auto font-mono text-4xl font-bold tabular-nums text-primary"
-          animate={{ scale: [1, 1.1, 1] }}
-          transition={{ duration: 1, repeat: Infinity }}
-        >
-          {timeRemaining}s
-        </motion.div>
-        <p className="text-sm text-muted-foreground">
-          {isFinalRound ? "Tallying the final scores!" : "Get ready for the next challenge!"}
-        </p>
-      </motion.div>
+      <p className="text-center text-muted-foreground tabular-nums">
+        {timeRemaining > 0
+          ? `${isFinalRound ? "Podium" : "Next round"} in ${timeRemaining}s`
+          : isFinalRound
+            ? "Tallying the final scores"
+            : "Next round coming right up"}
+      </p>
     </div>
   );
 };

@@ -4,18 +4,25 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Crown, Loader2 } from "lucide-react";
 import { PromptyWordmark } from "@/components/brand/PromptyWordmark";
 import { GameImage } from "@/components/game/GameImage";
+import { JoinedSentence } from "@/components/game/JoinedSentence";
+import { RevealStage } from "@/components/game/RevealStage";
+import { SoundToggle } from "@/components/game/SoundToggle";
+import { WinnerConfetti } from "@/components/game/WinnerConfetti";
 import { JoinQrCode } from "@/components/room/JoinQrCode";
 import { RoastBubble, VoiceToggle } from "@/components/room/RoastHost";
 import { useDisplayRoom, type DisplayState } from "@/hooks/useDisplayRoom";
+import { useRevealSequence } from "@/hooks/useRevealSequence";
 import { useVoiceHost } from "@/hooks/useVoiceHost";
+import { useVotingTicks } from "@/hooks/useVotingTicks";
+import { SPOTLIGHT_STEP, useWinnerSpotlight } from "@/hooks/useWinnerSpotlight";
+import { IMAGE_OUTLINE } from "@/lib/imageOutline";
 import { buildInviteUrl } from "@/lib/inviteUrl";
 import { cn } from "@/lib/utils";
+import { isValidVotableImage } from "../../convex/lib/gameLogic";
 
 type Round = NonNullable<DisplayState["round"]>;
 type Player = DisplayState["players"][number];
 
-const IMAGE_OUTLINE =
-  "outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]";
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
 function joinAddress(state: DisplayState) {
@@ -65,7 +72,7 @@ function Countdown({ round, secondsLeft }: { round: Round; secondsLeft: number }
       <span
         className={cn(
           "w-[3ch] text-right font-mono text-[8vmin] font-bold leading-none tabular-nums",
-          urgent && "text-destructive motion-safe:animate-timer-pulse"
+          urgent && "text-destructive"
         )}
         aria-label={`${secondsLeft} seconds left`}
       >
@@ -204,7 +211,7 @@ function Gallery({ images }: { images: Round["images"] }) {
           className="flex min-h-0 flex-col gap-2 rounded-2xl bg-card p-2"
         >
           <SquareImage image={image} />
-          <p className="line-clamp-2 text-center text-[2.6vmin] leading-tight">
+          <p className="line-clamp-3 text-center text-[2.6vmin] font-bold leading-tight">
             <span className="mr-2 text-primary">{index + 1}</span>
             {image.promptText}
           </p>
@@ -215,12 +222,33 @@ function Gallery({ images }: { images: Round["images"] }) {
 }
 
 function Voting({ round, secondsLeft }: { round: Round; secondsLeft: number }) {
+  const votableImages = round.images.filter(isValidVotableImage);
+  const reveal = useRevealSequence({
+    count: votableImages.length,
+    phaseEndTime: round.phaseEndTime,
+  });
+  useVotingTicks(true, secondsLeft);
+
   return (
     <div className="flex h-full flex-col gap-[2vmin]">
-      <h1 className="line-clamp-2 text-balance text-center font-display text-[5vmin] leading-tight">
-        {round.question}
-      </h1>
-      <Gallery images={round.images} />
+      {reveal.isRevealing ? (
+        <RevealStage
+          question={round.question}
+          image={votableImages[reveal.index]}
+          position={reveal.index + 1}
+          total={votableImages.length}
+          onSkip={reveal.skip}
+          className="min-h-0 flex-1 text-[3.6vmin]"
+          imageClassName="w-[46vmin]"
+        />
+      ) : (
+        <>
+          <h1 className="line-clamp-2 text-balance text-center font-display text-[5vmin] leading-tight">
+            {round.question}
+          </h1>
+          <Gallery images={round.images} />
+        </>
+      )}
       <div className="flex items-center gap-[4vmin]">
         <p className="shrink-0 text-[3.5vmin] tabular-nums">
           Vote on your phone · {Math.min(round.votedCount, round.voterCount)}/{round.voterCount}
@@ -231,7 +259,7 @@ function Voting({ round, secondsLeft }: { round: Round; secondsLeft: number }) {
   );
 }
 
-function VoteBars({ images }: { images: Round["images"] }) {
+function VoteBars({ images, isCounted }: { images: Round["images"]; isCounted: boolean }) {
   const ranked = [...images].sort((a, b) => (b.voteCount ?? 0) - (a.voteCount ?? 0));
   const most = Math.max(ranked[0]?.voteCount ?? 0, 1);
 
@@ -247,13 +275,14 @@ function VoteBars({ images }: { images: Round["images"] }) {
             className={cn("aspect-square h-full rounded-lg object-cover", IMAGE_OUTLINE)}
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[2.5vmin] leading-tight">{image.authorName}</p>
+            <p className="truncate text-[2.5vmin] leading-tight">{image.promptText}</p>
             <div className="h-[1.2vmin] overflow-hidden rounded-full bg-muted">
-              <motion.div
-                className={cn("h-full origin-left", image.isWinner ? "bg-highlight" : "bg-primary")}
-                initial={{ scaleX: 0 }}
-                animate={{ scaleX: (image.voteCount ?? 0) / most }}
-                transition={{ duration: 0.8, delay: 0.3, ease: EASE_OUT }}
+              <div
+                className={cn(
+                  "h-full origin-left transition-transform duration-300 ease-out motion-reduce:transition-none",
+                  image.isWinner ? "bg-highlight" : "bg-primary"
+                )}
+                style={{ transform: `scaleX(${isCounted ? (image.voteCount ?? 0) / most : 0})` }}
               />
             </div>
           </div>
@@ -264,9 +293,20 @@ function VoteBars({ images }: { images: Round["images"] }) {
   );
 }
 
-function Results({ round, roast }: { round: Round; roast: string[] }) {
-  const reduceMotion = useReducedMotion();
+function Results({
+  round,
+  roast,
+  isFinalRound,
+}: {
+  round: Round;
+  roast: string[];
+  isFinalRound: boolean;
+}) {
+  const reduceMotion = useReducedMotion() ?? false;
   const winners = round.images.filter((image) => image.isWinner);
+  const step = useWinnerSpotlight(winners.length > 0);
+  const showsWinner = step >= SPOTLIGHT_STEP.winner;
+  const showsAuthor = step >= SPOTLIGHT_STEP.author;
 
   return (
     <div className="flex h-full flex-col gap-[2vmin]">
@@ -275,8 +315,11 @@ function Results({ round, roast }: { round: Round; roast: string[] }) {
           {round.generationError}
         </p>
       )}
-      <h1 className="line-clamp-2 text-balance text-center font-display text-[4.5vmin] leading-tight">
-        {round.question}
+      <AnimatePresence initial={false}>
+        {winners.length > 0 && showsAuthor && <WinnerConfetti key="confetti" />}
+      </AnimatePresence>
+      <h1 className="text-center font-display text-[4.5vmin] leading-tight">
+        {isFinalRound ? "Final results" : "Round results"}
       </h1>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-[3vmin]">
         {winners.length === 0 ? (
@@ -288,26 +331,42 @@ function Results({ round, roast }: { round: Round; roast: string[] }) {
             {winners.map((winner) => (
               <motion.figure
                 key={winner._id}
-                initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4, ease: EASE_OUT }}
+                initial={false}
+                animate={{
+                  opacity: showsWinner ? 1 : 0,
+                  transform: showsWinner || reduceMotion ? "scale(1)" : "scale(0.95)",
+                }}
+                transition={{ duration: 0.3, ease: EASE_OUT }}
                 className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-2xl border-4 border-highlight bg-card p-2"
               >
                 <SquareImage image={winner} />
                 <figcaption className="text-center">
-                  <p className="mx-auto mb-[1vmin] flex w-fit max-w-full items-center justify-center gap-[1vmin] rounded-full bg-highlight px-[2vmin] py-[0.6vmin] font-display text-[4.5vmin] leading-tight text-highlight-foreground">
+                  <JoinedSentence
+                    question={round.question}
+                    punchline={winner.promptText}
+                    className="text-[3.2vmin]"
+                  />
+                  <p
+                    className={cn(
+                      "mx-auto mt-[1vmin] flex w-fit max-w-full items-center justify-center gap-[1vmin] rounded-full bg-highlight px-[2vmin] py-[0.6vmin] font-display text-[4vmin] leading-tight text-highlight-foreground transition-opacity duration-200 ease-out",
+                      !showsAuthor && "opacity-0"
+                    )}
+                  >
                     <Crown className="h-[1em] w-[1em] shrink-0" strokeWidth={2} aria-hidden="true" />
                     <span className="truncate">{winner.authorName}</span>
                   </p>
-                  <p className="line-clamp-2 text-[2.8vmin] leading-tight">“{winner.promptText}”</p>
                 </figcaption>
               </motion.figure>
             ))}
           </div>
         )}
         <div className="flex min-h-0 flex-col gap-[2vmin]">
-          <RoastBubble lines={roast} className="text-[3vmin]" />
-          <VoteBars images={round.images} />
+          <RoastBubble
+            lines={roast}
+            awaitingPunchline={round.roastAudioStatus === "pending"}
+            className="text-[3vmin]"
+          />
+          <VoteBars images={round.images} isCounted={step >= SPOTLIGHT_STEP.votes} />
         </div>
       </div>
     </div>
@@ -382,9 +441,18 @@ function Stage({
       </Centered>
     );
   }
-  if (round.status === "voting") return <Voting round={round} secondsLeft={secondsLeft} />;
+  if (round.status === "voting") {
+    return <Voting key={state.currentRound} round={round} secondsLeft={secondsLeft} />;
+  }
   if (round.status === "results" || round.status === "complete") {
-    return <Results round={round} roast={roast} />;
+    return (
+      <Results
+        key={state.currentRound}
+        round={round}
+        roast={roast}
+        isFinalRound={(state.currentRound ?? 1) >= state.totalRounds}
+      />
+    );
   }
   return <QuestionStage state={state} round={round} secondsLeft={secondsLeft} />;
 }
@@ -445,7 +513,7 @@ export default function DisplayScreen() {
               </span>
             </p>
           )}
-          {state.enableVoiceHost && <VoiceToggle voice={voice} />}
+          {state.enableVoiceHost ? <VoiceToggle voice={voice} /> : <SoundToggle />}
         </div>
       </header>
       <div className="min-h-0 flex-1">

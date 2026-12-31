@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react";
-import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../convex/_generated/api";
+import { useSecondsLeft } from "./useSecondsLeft";
 
 export function useDisplayRoom() {
   const { code = "" } = useParams<{ code: string }>();
@@ -10,16 +10,7 @@ export function useDisplayRoom() {
     code,
     token: searchParams.get("token") ?? "",
   });
-
-  const phaseEndTime = state?.round?.phaseEndTime;
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(interval);
-  }, [phaseEndTime]);
-
-  const secondsLeft = phaseEndTime ? Math.max(0, Math.ceil((phaseEndTime - now) / 1000)) : 0;
+  const secondsLeft = useSecondsLeft(state?.round?.phaseEndTime);
 
   return { state, secondsLeft };
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Mic, Volume2, VolumeX } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useVoiceHost } from "@/hooks/useVoiceHost";
@@ -30,40 +31,66 @@ export function VoiceToggle({
   );
 }
 
-export function RoastBubble({ lines, className }: { lines: string[]; className?: string }) {
-  const reduceMotion = useReducedMotion();
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+const PUNCHLINE_DELAY_MS = 950;
+
+function RoastLine({ line, notBefore }: { line: string; notBefore: number }) {
+  const reduceMotion = useReducedMotion() ?? false;
+  const [delay] = useState(() => (reduceMotion ? 0 : Math.max(0, notBefore - Date.now()) / 1000));
+
+  return (
+    <motion.p
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, transform: "translateY(8px)" }}
+      animate={reduceMotion ? { opacity: 1 } : { opacity: 1, transform: "translateY(0px)" }}
+      transition={{ duration: 0.25, delay, ease: EASE_OUT }}
+      className="text-pretty leading-tight [overflow-wrap:anywhere]"
+    >
+      {line}
+    </motion.p>
+  );
+}
+
+export function RoastBubble({
+  lines,
+  awaitingPunchline = false,
+  className,
+}: {
+  lines: string[];
+  awaitingPunchline?: boolean;
+  className?: string;
+}) {
+  const [mountedAt] = useState(() => Date.now());
   if (lines.length === 0) return null;
 
   return (
-    <motion.figure
-      key={lines.join("\n")}
-      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+    <figure
       className={cn("rounded-2xl border-2 border-primary bg-card p-4 text-card-foreground", className)}
       data-testid="roast-bubble"
     >
       <figcaption className="text-[0.7em] uppercase tracking-[0.18em] text-primary">
         AI Roast-Master
       </figcaption>
-      {lines.map((line) => (
-        <p key={line} className="text-pretty leading-tight">
-          {line}
-        </p>
-      ))}
-    </motion.figure>
+      <RoastLine key={lines[0]} line={lines[0]} notBefore={mountedAt} />
+      {(lines.length > 1 || awaitingPunchline) && (
+        <div className="min-h-[2.5em]">
+          {lines.slice(1).map((line) => (
+            <RoastLine key={line} line={line} notBefore={mountedAt + PUNCHLINE_DELAY_MS} />
+          ))}
+        </div>
+      )}
+    </figure>
   );
 }
 
 export function RoastHost(props: Parameters<typeof useVoiceHost>[0]) {
   const voice = useVoiceHost(props);
-  const { lines } = props;
+  const { lines, audioPending } = props;
   if (lines.length === 0) return null;
 
   return (
     <div className="space-y-2">
-      <RoastBubble lines={lines} className="text-xl" />
-      <VoiceToggle voice={voice} />
+      <RoastBubble lines={lines} awaitingPunchline={audioPending} className="text-lg" />
+      {!voice.unlocked && <VoiceToggle voice={voice} />}
     </div>
   );
 }

@@ -6,7 +6,7 @@ interface GameLayoutProps {
 
 const GameLayout: React.FC<GameLayoutProps> = ({ children }) => {
   return (
-    <div className="min-h-screen overflow-x-clip bg-background text-foreground">
+    <div className="min-h-dvh overflow-x-clip bg-background text-foreground">
       {children}
     </div>
   );

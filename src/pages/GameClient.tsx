@@ -1,4 +1,4 @@
-import React, { useMemo, Suspense, lazy } from "react";
+import { useEffect, useMemo } from "react";
 import { Helmet } from "react-helmet-async";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,9 @@ import { useGame } from "@/hooks/useGame";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { RoastHost } from "@/components/room/RoastHost";
+import GameLayout from "@/features/game/GameLayout";
+import GameTopBar from "@/features/game/GameTopBar";
+import { useVotingTicks } from "@/hooks/useVotingTicks";
 
 import {
   PromptPhase,
@@ -22,9 +25,21 @@ import {
   GameOverPhase,
 } from "@/utils/gamePhases";
 
-const GameTopBar = lazy(() => import("@/features/game/GameTopBar"));
-const PlayerSidebar = lazy(() => import("@/features/game/PlayerSidebar"));
-const GameLayout = lazy(() => import("@/features/game/GameLayout"));
+const PHASE_ANNOUNCEMENTS: Record<string, string> = {
+  prompt: "Write your prompt",
+  generating: "Prompts are in. Painting the images",
+  voting: "Time to vote",
+  results: "Results are in",
+  finished: "Game over. Final results",
+};
+
+function getAnnouncement(phase: string, round: number, secondsLeft: number): string {
+  const canStillAct = phase === "prompt" || phase === "voting";
+  if (canStillAct && secondsLeft > 0 && secondsLeft <= 5) return "5 seconds left";
+  if (canStillAct && secondsLeft > 0 && secondsLeft <= 10) return "10 seconds left";
+  const message = PHASE_ANNOUNCEMENTS[phase] ?? "Waiting for the next round";
+  return phase === "finished" ? message : `Round ${round}: ${message}`;
+}
 
 export default function GameClient() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -40,7 +55,6 @@ export default function GameClient() {
     isFinished,
     currentPhase,
     timeRemaining,
-    generationProgress,
     handleSubmitPrompt,
     handleSubmitVote,
     handlePlayAgain,
@@ -52,7 +66,6 @@ export default function GameClient() {
     
     switch (currentPhase) {
       case "prompt":
-      case "prompting":
         return PromptPhase;
       case "generating":
         return GeneratingPhase;
@@ -66,9 +79,17 @@ export default function GameClient() {
     }
   }, [currentPhase]);
   
+  const phase = currentPhase === "complete" ? "results" : currentPhase;
+  const phaseKey = `${gameState?.round?._id ?? ""}:${phase}`;
+  useVotingTicks(phase === "voting", timeRemaining);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [phaseKey]);
+
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-dvh flex items-center justify-center">
         <LoadingSpinner size="lg" />
       </div>
     );
@@ -76,7 +97,7 @@ export default function GameClient() {
   
   if (!gameState) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-dvh flex items-center justify-center">
         <Card className="p-6">
           <h2 className="text-xl font-semibold mb-2">Game Not Found</h2>
           <p className="text-muted-foreground mb-4">This game doesn't exist or has ended.</p>
@@ -101,77 +122,63 @@ export default function GameClient() {
     }
   };
 
+  const currentRound = gameState.room.currentRound || 1;
   const roomCode = gameState.room.code || roomId?.slice(-6).toUpperCase() || "";
   const title = isFinished
     ? `Game Over — Room ${roomCode}`
-    : `Game - Round ${gameState.room.currentRound || 1}/${gameState.room.totalRounds}`;
+    : `Game - Round ${currentRound}/${gameState.room.totalRounds}`;
   const description = isFinished
     ? `Final results and winning images for room ${roomCode}`
-    : `Playing round ${gameState.room.currentRound || 1} of ${gameState.room.totalRounds}`;
+    : `Playing round ${currentRound} of ${gameState.room.totalRounds}`;
   const canonical = `${window.location.origin}/play/${roomId}`;
   
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <GameLayout>
       <Helmet>
         <title>{title}</title>
         <meta name="description" content={description} />
         <link rel="canonical" href={canonical} />
       </Helmet>
 
-      <Suspense fallback={<LoadingSpinner />}>
-        <GameLayout>
-          <Suspense fallback={<div className="h-16 bg-muted animate-pulse" />}>
-            <GameTopBar
-              roomCode={roomCode}
-              currentRound={gameState.room.currentRound || gameState.room.totalRounds || 1}
-              totalRounds={gameState.room.totalRounds || 5}
-              onLeave={handleLeave}
+      <GameTopBar
+        roomCode={roomCode}
+        currentRound={currentRound}
+        totalRounds={gameState.room.totalRounds}
+        currentPhase={phase}
+        timeRemaining={timeRemaining}
+        players={gameState.players}
+        onLeave={handleLeave}
+      />
+      <p className="sr-only" aria-live="polite" data-testid="phase-announcer">
+        {getAnnouncement(phase, currentRound, timeRemaining)}
+      </p>
+
+      <main className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 md:pt-6">
+        {isFinished ? (
+          <GameOverPhase
+            roomId={roomId!}
+            summary={gameSummary}
+            onPlayAgain={handlePlayAgain}
+          />
+        ) : (
+          <>
+            <RoastHost
+              roomKey={roomId}
+              roundKey={gameState.round?._id}
+              lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
+              audioUrl={gameState.round?.roastAudioUrl}
+              audioPending={gameState.round?.roastAudioStatus === "pending"}
             />
-          </Suspense>
-          
-          <main className="container mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {isFinished ? (
-              <section className="lg:col-span-12 min-w-0">
-                <GameOverPhase
-                  roomId={roomId!}
-                  summary={gameSummary}
-                  onPlayAgain={handlePlayAgain}
-                />
-              </section>
-            ) : (
-              <>
-                <section className="lg:col-span-8 min-w-0 space-y-4">
-                  <RoastHost
-                    roomKey={roomId}
-                    roundKey={gameState.round?._id}
-                    lines={gameState.round?.roastLines?.map((entry) => entry.line) ?? []}
-                    audioUrl={gameState.round?.roastAudioUrl}
-                    audioPending={gameState.round?.roastAudioStatus === "pending"}
-                  />
-                  <PhaseComponent
-                    roomId={roomId!}
-                    gameState={gameState}
-                    timeRemaining={timeRemaining}
-                    handleSubmitPrompt={handleSubmitPrompt}
-                    handleSubmitVote={handleSubmitVote}
-                  />
-                </section>
-                
-                <aside className="lg:col-span-4 min-w-0">
-                  <Suspense fallback={<div className="h-32 bg-muted animate-pulse rounded" />}>
-                    <PlayerSidebar
-                      players={gameState.players}
-                      currentPhase={currentPhase}
-                      timeRemaining={timeRemaining}
-                      generationProgress={generationProgress}
-                    />
-                  </Suspense>
-                </aside>
-              </>
-            )}
-          </main>
-        </GameLayout>
-      </Suspense>
-    </div>
+            <PhaseComponent
+              roomId={roomId!}
+              gameState={gameState}
+              timeRemaining={timeRemaining}
+              handleSubmitPrompt={handleSubmitPrompt}
+              handleSubmitVote={handleSubmitVote}
+            />
+          </>
+        )}
+      </main>
+    </GameLayout>
   );
 }

@@ -1,71 +1,56 @@
-import React, { useState, useEffect, ReactNode } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useState, ReactNode } from "react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-export const ButtonLift: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <motion.div
-    className={cn("cursor-pointer", className)}
-    whileHover={{ 
-      y: -2, 
-      transition: { duration: 0.2, ease: "easeOut" } 
-    }}
-    whileTap={{ 
-      y: 0, 
-      transition: { duration: 0.1 } 
-    }}
-  >
-    {children}
-  </motion.div>
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+
+function RespectMotion({ children }: { children: ReactNode }) {
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+}
+
+export const ButtonLift: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <RespectMotion>
+    <motion.div
+      className={cn("cursor-pointer", className)}
+      whileHover={{ y: -2 }}
+      whileTap={{ y: 0 }}
+      transition={{ duration: 0.15, ease: EASE_OUT }}
+    >
+      {children}
+    </motion.div>
+  </RespectMotion>
 );
 
-export const CardShadow: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <motion.div
-    className={cn("rounded-lg transition-shadow duration-300", className)}
-    whileHover={{ 
-      boxShadow: "0 10px 30px -10px hsl(var(--primary) / 0.3)",
-      transition: { duration: 0.3 } 
-    }}
-  >
+export const CardShadow: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <div className={cn("group relative rounded-2xl", className)}>
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-0 shadow-lg transition-opacity duration-150 ease-out group-hover:opacity-100"
+    />
     {children}
-  </motion.div>
+  </div>
 );
 
-export const LinkUnderline: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <span className={cn("relative inline-block cursor-pointer", className)}>
+export const LinkUnderline: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <span className={cn("group relative inline-block cursor-pointer", className)}>
     {children}
-    <motion.span
-      className="absolute bottom-0 left-0 h-0.5 bg-primary"
-      initial={{ width: 0 }}
-      whileHover={{ 
-        width: "100%",
-        transition: { duration: 0.3, ease: "easeOut" }
-      }}
+    <span
+      aria-hidden="true"
+      className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-primary transition-transform duration-200 ease-out group-hover:scale-x-100 motion-reduce:transition-none"
     />
   </span>
 );
 
-export const IconRotate: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <motion.div
-    className={cn("inline-block", className)}
-    whileHover={{ 
-      rotate: 15,
-      transition: { duration: 0.3, ease: "easeInOut" }
-    }}
-  >
-    {children}
-  </motion.div>
+export const IconRotate: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <RespectMotion>
+    <motion.div
+      className={cn("inline-block", className)}
+      whileHover={{ rotate: 15 }}
+      transition={{ duration: 0.2, ease: EASE_OUT }}
+    >
+      {children}
+    </motion.div>
+  </RespectMotion>
 );
 
 export const RippleEffect: React.FC<{ children: ReactNode; className?: string }> = ({ 
@@ -89,48 +74,41 @@ export const RippleEffect: React.FC<{ children: ReactNode; className?: string }>
   };
 
   return (
-    <div 
-      className={cn("relative overflow-hidden cursor-pointer", className)}
+    <div
+      className={cn("relative cursor-pointer overflow-hidden", className)}
       onClick={handleClick}
     >
       {children}
-      <AnimatePresence>
-        {ripples.map(ripple => (
-          <motion.div
-            key={ripple.id}
-            className="absolute rounded-full bg-primary/20 pointer-events-none"
-            style={{
-              left: ripple.x,
-              top: ripple.y,
-            }}
-            initial={{ width: 0, height: 0, x: "-50%", y: "-50%" }}
-            animate={{ 
-              width: 200, 
-              height: 200,
-              opacity: [0.7, 0],
-              transition: { duration: 0.6, ease: "easeOut" }
-            }}
-            exit={{ opacity: 0 }}
-          />
-        ))}
-      </AnimatePresence>
+      <RespectMotion>
+        <AnimatePresence>
+          {ripples.map(ripple => (
+            <motion.span
+              key={ripple.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute -ml-[100px] -mt-[100px] h-[200px] w-[200px] rounded-full bg-primary/20"
+              style={{ left: ripple.x, top: ripple.y }}
+              initial={{ opacity: 0.7, scale: 0.3 }}
+              animate={{ opacity: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.5, ease: EASE_OUT }}
+            />
+          ))}
+        </AnimatePresence>
+      </RespectMotion>
     </div>
   );
 };
 
-export const ScaleClick: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <motion.div
-    className={cn("cursor-pointer", className)}
-    whileTap={{ 
-      scale: 0.95,
-      transition: { duration: 0.1 }
-    }}
-  >
-    {children}
-  </motion.div>
+export const ScaleClick: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <RespectMotion>
+    <motion.div
+      className={cn("cursor-pointer", className)}
+      whileTap={{ scale: 0.96 }}
+      transition={{ duration: 0.1 }}
+    >
+      {children}
+    </motion.div>
+  </RespectMotion>
 );
 
 export const ColorFlash: React.FC<{ 
@@ -162,39 +140,38 @@ export const ColorFlash: React.FC<{
   );
 };
 
-export const CheckmarkDraw: React.FC<{ isVisible: boolean; className?: string }> = ({ 
-  isVisible, 
-  className 
-}) => (
-  <motion.svg
-    className={cn("w-6 h-6", className)}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-  >
-    <motion.path
-      d="M20 6L9 17l-5-5"
-      initial={{ pathLength: 0 }}
-      animate={{ pathLength: isVisible ? 1 : 0 }}
-      transition={{ duration: 0.6, ease: "easeInOut" }}
-    />
-  </motion.svg>
-);
+export const CheckmarkDraw: React.FC<{ isVisible: boolean; className?: string }> = ({
+  isVisible,
+  className,
+}) => {
+  const reduceMotion = useReducedMotion();
 
-export const ProgressCompletion: React.FC<{ 
-  progress: number; 
-  className?: string;
-}> = ({ 
-  progress, 
-  className 
+  return (
+    <svg
+      className={cn("h-6 w-6", className)}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <motion.path
+        d="M20 6L9 17l-5-5"
+        initial={{ pathLength: 0, opacity: 0 }}
+        animate={{ pathLength: isVisible ? 1 : 0, opacity: isVisible ? 1 : 0 }}
+        transition={{ duration: reduceMotion ? 0 : 0.3, ease: EASE_OUT }}
+      />
+    </svg>
+  );
+};
+
+export const ProgressCompletion: React.FC<{ progress: number; className?: string }> = ({
+  progress,
+  className,
 }) => (
-  <div className={cn("w-full bg-muted rounded-full h-2", className)}>
-    <motion.div
-      className="h-full bg-primary rounded-full"
-      initial={{ width: 0 }}
-      animate={{ width: `${progress}%` }}
-      transition={{ duration: 0.5, ease: "easeOut" }}
+  <div className={cn("h-2 w-full overflow-hidden rounded-full bg-muted", className)}>
+    <div
+      className="h-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none"
+      style={{ transform: `scaleX(${progress / 100})` }}
     />
   </div>
 );
@@ -204,19 +181,21 @@ export const PointAddition: React.FC<{
   isVisible: boolean;
   className?: string;
 }> = ({ points, isVisible, className }) => (
-  <AnimatePresence>
-    {isVisible && (
-      <motion.div
-        className={cn("pointer-events-none text-2xl font-bold text-primary", className)}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.5 }}
-      >
-        +{points}
-      </motion.div>
-    )}
-  </AnimatePresence>
+  <RespectMotion>
+    <AnimatePresence>
+      {isVisible && (
+        <motion.div
+          className={cn("pointer-events-none text-2xl font-bold text-primary", className)}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.25, ease: EASE_OUT }}
+        >
+          +{points}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  </RespectMotion>
 );
 
 export const SpinnerVariation: React.FC<{ 
@@ -226,6 +205,9 @@ export const SpinnerVariation: React.FC<{
   variant = "dots", 
   className 
 }) => {
+  const reduceMotion = useReducedMotion();
+  const repeat = reduceMotion ? 0 : Infinity;
+
   if (variant === "dots") {
     return (
       <div className={cn("flex space-x-1", className)}>
@@ -239,7 +221,7 @@ export const SpinnerVariation: React.FC<{
             }}
             transition={{
               duration: 1,
-              repeat: Infinity,
+              repeat,
               delay: i * 0.2,
             }}
           />
@@ -258,7 +240,7 @@ export const SpinnerVariation: React.FC<{
         }}
         transition={{
           duration: 1,
-          repeat: Infinity,
+          repeat,
         }}
       />
     );
@@ -273,7 +255,7 @@ export const SpinnerVariation: React.FC<{
           animate={{ y: [0, -10, 0] }}
           transition={{
             duration: 0.6,
-            repeat: Infinity,
+            repeat,
             delay: i * 0.1,
           }}
         />
@@ -282,103 +264,78 @@ export const SpinnerVariation: React.FC<{
   );
 };
 
-export const GentlePulse: React.FC<{ children: ReactNode; className?: string }> = ({ 
-  children, 
-  className 
-}) => (
-  <motion.div
-    className={cn("", className)}
-    animate={{
-      scale: [1, 1.02, 1],
-    }}
-    transition={{
-      duration: 2,
-      repeat: Infinity,
-      ease: "easeInOut",
-    }}
-  >
-    {children}
-  </motion.div>
+export const GentlePulse: React.FC<{ children: ReactNode; className?: string }> = ({ children, className }) => (
+  <RespectMotion>
+    <motion.div
+      className={className}
+      animate={{ scale: [1, 1.02, 1] }}
+      transition={{ duration: 0.4, ease: EASE_OUT }}
+    >
+      {children}
+    </motion.div>
+  </RespectMotion>
 );
 
-export const ShakeAttention: React.FC<{ 
-  children: ReactNode; 
+export const ShakeAttention: React.FC<{
+  children: ReactNode;
   isShaking: boolean;
   className?: string;
-}> = ({ 
-  children, 
-  isShaking,
-  className 
-}) => (
-  <motion.div
-    className={cn("", className)}
-    animate={isShaking ? {
-      x: [0, -2, 2, -2, 2, 0],
-    } : {}}
-    transition={{
-      duration: 0.5,
-      ease: "easeInOut",
-    }}
-  >
-    {children}
-  </motion.div>
+}> = ({ children, isShaking, className }) => (
+  <RespectMotion>
+    <motion.div
+      className={className}
+      animate={isShaking ? { x: [0, -2, 2, -2, 2, 0] } : { x: 0 }}
+      transition={{ duration: 0.3 }}
+    >
+      {children}
+    </motion.div>
+  </RespectMotion>
 );
 
-export const GlowEffect: React.FC<{ 
-  children: ReactNode; 
+export const GlowEffect: React.FC<{
+  children: ReactNode;
   isGlowing: boolean;
   className?: string;
-}> = ({ 
-  children, 
-  isGlowing,
-  className 
-}) => (
-  <motion.div
-    className={cn("transition-all duration-500", className)}
-    animate={{
-      boxShadow: isGlowing 
-        ? "0 0 20px hsl(var(--primary) / 0.5)" 
-        : "0 0 0px hsl(var(--primary) / 0)",
-    }}
-  >
+}> = ({ children, isGlowing, className }) => (
+  <div className={cn("relative rounded-xl", className)}>
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-0 rounded-[inherit] shadow-[0_0_20px_hsl(var(--primary)/0.5)] transition-opacity duration-200 ease-out",
+        isGlowing ? "opacity-100" : "opacity-0"
+      )}
+    />
     {children}
-  </motion.div>
+  </div>
 );
 
-export const FadeVariations: React.FC<{ 
+const FADE_OFFSETS = {
+  up: { y: 12 },
+  down: { y: -12 },
+  left: { x: 12 },
+  right: { x: -12 },
+  scale: { scale: 0.95 },
+};
+
+export const FadeVariations: React.FC<{
   children: ReactNode;
-  variant?: "up" | "down" | "left" | "right" | "scale";
+  variant?: keyof typeof FADE_OFFSETS;
   isVisible: boolean;
   className?: string;
-}> = ({ 
-  children, 
-  variant = "up",
-  isVisible,
-  className 
-}) => {
-  const variants = {
-    up: { opacity: [0, 1], y: [20, 0] },
-    down: { opacity: [0, 1], y: [-20, 0] },
-    left: { opacity: [0, 1], x: [20, 0] },
-    right: { opacity: [0, 1], x: [-20, 0] },
-    scale: { opacity: [0, 1], scale: [0.8, 1] },
-  };
-
-  return (
+}> = ({ children, variant = "up", isVisible, className }) => (
+  <RespectMotion>
     <AnimatePresence>
       {isVisible && (
         <motion.div
           className={className}
-          initial={{ opacity: 0, ...Object.fromEntries(
-            Object.entries(variants[variant]).slice(1).map(([key, [start]]) => [key, start])
-          )}}
-          animate={variants[variant]}
+          initial={{ opacity: 0, ...FADE_OFFSETS[variant] }}
+          animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
+          transition={{ duration: 0.25, ease: EASE_OUT }}
         >
           {children}
         </motion.div>
       )}
     </AnimatePresence>
-  );
-};
+  </RespectMotion>
+);

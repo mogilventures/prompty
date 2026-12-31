@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { api, internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
-import { SAFE_ROAST_LINE } from "../lib/roast";
+import { ROAST_BANKS, SAFE_ROAST_LINE } from "../lib/roast";
 
 const llm = vi.hoisted(() => ({ create: vi.fn(), speak: vi.fn() }));
 
@@ -286,7 +286,7 @@ describe("roast master", () => {
   it("uses the LLM when configured and keeps player names out of the request", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     llm.create.mockResolvedValue({
-      choices: [{ message: { content: '{"intro":"Here we go","winner":"{winner} did that."}' } }],
+      choices: [{ message: { content: '{"winner":"{winner} did that."}' } }],
     });
     const t = convexTest(schema);
     const { roundId, playerIds, imageIds } = await seedGame(t, "results");
@@ -294,7 +294,7 @@ describe("roast master", () => {
 
     const [intro, winner] = await roastAndRead(t, roundId);
 
-    expect(intro.line).toBe("Here we go");
+    expect(intro.line).toBe("not yet");
     expect(winner.line).toBe("TestPlayer2 did that.");
     expect(JSON.stringify(llm.create.mock.calls)).not.toContain("TestPlayer");
   });
@@ -304,7 +304,7 @@ describe("roast master", () => {
     async (unsafe) => {
       vi.stubEnv("OPENAI_API_KEY", "test-key");
       llm.create.mockResolvedValue({
-        choices: [{ message: { content: JSON.stringify({ intro: "Here we go", winner: unsafe }) } }],
+        choices: [{ message: { content: JSON.stringify({ winner: unsafe }) } }],
       });
       const t = convexTest(schema);
       const { roundId, playerIds, imageIds } = await seedGame(t, "results");
@@ -342,7 +342,7 @@ describe("roast master", () => {
       choices: [
         {
           message: {
-            content: '{"intro":"The votes are in","winner":"Congratulations {winner}, you win!"}',
+            content: '{"winner":"Congratulations {winner}, you win!"}',
           },
         },
       ],
@@ -400,6 +400,62 @@ describe("roast master", () => {
   });
 });
 
+describe("instant roast intro", () => {
+  async function enterResults(t: Harness, enableVoiceHost: boolean, withVote: boolean) {
+    const seeded = await seedGame(t, "voting");
+    const { roomId, roundId, playerIds, imageIds } = seeded;
+    await t.run(async (ctx) => {
+      const room = (await ctx.db.get(roomId))!;
+      await ctx.db.patch(roomId, { settings: { ...room.settings, enableVoiceHost } });
+      await ctx.db.patch(roundId, { roastLines: undefined });
+    });
+    if (withVote) await vote(t, roundId, playerIds[0], imageIds[1]);
+    vi.advanceTimersByTime(10_000);
+    await t.mutation(internal.game.transitionPhase, { roundId });
+    return seeded;
+  }
+
+  it("is on phones and the big screen the moment results begin, and survives the punchline", async () => {
+    const t = convexTest(schema);
+    const { roomId, roomCode, roundId } = await enterResults(t, true, true);
+
+    const phone = await t.query(api.game.getGameState, { roomId });
+    const tv = await t.query(api.rooms.display.getDisplayRoomState, {
+      code: roomCode,
+      token: "secret-token",
+    });
+    const [intro, ...rest] = phone!.round!.roastLines!;
+    expect(intro.kind).toBe("intro");
+    expect(ROAST_BANKS).toContain(intro.line);
+    expect(rest).toEqual([]);
+    expect(phone!.round!.roastAudioStatus).toBe("pending");
+    expect(tv!.round!.roastLines).toEqual([intro]);
+
+    const lines = await roastAndRead(t, roundId);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual(intro);
+    expect(lines[1].line).toContain("TestPlayer2");
+  });
+
+  it("never claims votes came in when nobody voted", async () => {
+    const t = convexTest(schema);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0);
+    const { roundId } = await enterResults(t, true, false);
+    random.mockRestore();
+    const round = await t.run((ctx) => ctx.db.get(roundId));
+    expect(round!.roastLines![0].line).toBe("The ballot box is open, and there is a moth in it.");
+  });
+
+  it("is skipped when the voice host is off", async () => {
+    const t = convexTest(schema);
+    const { roundId } = await enterResults(t, false, true);
+    const round = await t.run((ctx) => ctx.db.get(roundId));
+    expect(round!.status).toBe("results");
+    expect(round!.roastLines).toBeUndefined();
+    expect(round!.roastAudioStatus).toBeUndefined();
+  });
+});
+
 type Settle = { resolve: (response: Response) => void; reject: (error: Error) => void };
 
 describe("studio voice", () => {
@@ -409,7 +465,7 @@ describe("studio voice", () => {
   it("stores one mp3 of the finalized lines and reveals it only with the results", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     llm.create.mockResolvedValue({
-      choices: [{ message: { content: '{"intro":"Here we go","winner":"{winner} did that."}' } }],
+      choices: [{ message: { content: '{"winner":"{winner} did that."}' } }],
     });
     const t = convexTest(schema);
     const { roomId, roomCode, roundId, playerIds, imageIds } = await seedGame(t, "results");
@@ -423,7 +479,7 @@ describe("studio voice", () => {
         model: "gpt-4o-mini-tts",
         voice: "ash",
         response_format: "mp3",
-        input: "Here we go ... TestPlayer2 did that.",
+        input: "not yet ... TestPlayer2 did that.",
       },
       { signal: expect.any(AbortSignal) },
     ]);
@@ -489,12 +545,10 @@ describe("studio voice", () => {
     warn.mockRestore();
   });
 
-  it("caps the speech input and never voices unsafe model output", async () => {
+  it("never voices unsafe model output", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     llm.create.mockResolvedValue({
-      choices: [
-        { message: { content: JSON.stringify({ intro: "a ".repeat(400), winner: "Go kill yourself!" }) } },
-      ],
+      choices: [{ message: { content: JSON.stringify({ winner: "Go kill yourself!" }) } }],
     });
     const t = convexTest(schema);
     const { roundId, playerIds, imageIds } = await seedGame(t, "results");
@@ -502,10 +556,21 @@ describe("studio voice", () => {
 
     await roastAndRead(t, roundId);
 
-    const { input } = llm.speak.mock.calls[0][0];
-    expect(input.length).toBeLessThanOrEqual(460);
-    expect(input).toContain(SAFE_ROAST_LINE);
-    expect(input).not.toContain("kill");
+    expect(llm.speak.mock.calls[0][0].input).toBe(`not yet ... ${SAFE_ROAST_LINE}`);
+  });
+
+  it("caps the speech input", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    const t = convexTest(schema);
+    const { roundId, playerIds, imageIds } = await seedGame(t, "results");
+    await vote(t, roundId, playerIds[0], imageIds[1]);
+    await t.run((ctx) =>
+      ctx.db.patch(roundId, { roastLines: [{ kind: "intro", line: "a ".repeat(400) }] })
+    );
+
+    await roastAndRead(t, roundId);
+
+    expect(llm.speak.mock.calls[0][0].input).toHaveLength(460);
   });
 
   it.each([
@@ -685,7 +750,7 @@ describe("private custom prompts", () => {
   it("reach the TV, the roast and members but never outsiders or the public recap", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
     llm.create.mockResolvedValue({
-      choices: [{ message: { content: JSON.stringify({ intro: secret, winner: "{winner} won." }) } }],
+      choices: [{ message: { content: JSON.stringify({ winner: "{winner} won." }) } }],
     });
     const t = convexTest(schema);
     const { roomId, roomCode, roundId, playerIds, userIds, imageIds } = await seedGame(t, "results");
