@@ -11,12 +11,20 @@ const VIEWPORTS = [
 const THEMES = ["light", "dark"] as const;
 
 const INK = "rgb(17, 18, 26)";
+const PAPER = "rgb(249, 245, 237)";
+const TRANSPARENT = "rgba(0, 0, 0, 0)";
+
+const HERO_PAGES = [
+  { path: "/", headerColor: INK },
+  { path: "/events", headerColor: INK },
+  { path: "/teams", headerColor: PAPER },
+] as const;
 
 const PUBLIC_PAGES = [
   { path: "/", minImages: 8 },
   { path: "/login", minImages: 0 },
   { path: "/join", minImages: 0 },
-  { path: "/events", minImages: 1 },
+  { path: "/events", minImages: 3 },
   { path: "/teams", minImages: 1 },
   { path: "/terms", minImages: 0 },
 ] as const;
@@ -116,7 +124,7 @@ for (const theme of THEMES) {
           await openPage(page, path);
           await expect(page.locator("html")).toHaveClass(new RegExp(`\\b${theme}\\b`));
 
-          const details = page.getByRole("button", { name: "Add event details" });
+          const details = page.getByRole("button", { name: "Add date & group size" });
           if (await details.count()) {
             await details.click();
             await expect(page.locator("textarea")).toBeVisible();
@@ -128,23 +136,35 @@ for (const theme of THEMES) {
         });
       }
 
-      test("header stays legible over the hero and after scrolling", async ({ page }) => {
-        await openPage(page, "/");
-        const header = page.getByRole("banner");
-        const wordmark = header.getByRole("link", { name: "Prompty home" });
+      for (const { path, headerColor } of HERO_PAGES) {
+        test(`${path} header stays legible over the hero and after scrolling`, async ({ page }) => {
+          await openPage(page, path);
+          const header = page.getByRole("banner");
+          const wordmark = header.getByRole("link", { name: "Prompty home" });
+          const controls = header.locator("nav a:visible, nav button:visible");
 
-        await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-        await expect(wordmark).toHaveCSS("color", INK);
-        expect((await page.getByTestId("hero").boundingBox())?.y).toBe(0);
+          await expect(header).toHaveCSS("background-color", TRANSPARENT);
+          await expect(wordmark).toHaveCSS("color", headerColor);
+          for (const control of await controls.all()) {
+            await expect(control).toHaveCSS("color", headerColor);
+          }
+          expect((await page.getByTestId("hero").boundingBox())?.y).toBe(0);
 
-        const wordmarkBox = await wordmark.boundingBox();
-        const headlineBox = await page.locator("h1").boundingBox();
-        expect(wordmarkBox?.x).toBe(headlineBox?.x);
+          const wordmarkBox = await wordmark.boundingBox();
+          const headlineBox = await page.locator("h1").boundingBox();
+          expect(wordmarkBox?.x).toBe(headlineBox?.x);
 
-        await page.mouse.wheel(0, 600);
-        await expect(header).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-        await expect(wordmark).not.toHaveCSS("color", INK);
-      });
+          await page.mouse.wheel(0, 600);
+          await expect(header).not.toHaveCSS("background-color", TRANSPARENT);
+          await expect(wordmark).not.toHaveCSS("color", headerColor);
+          const foreground = await page
+            .locator("body")
+            .evaluate((body) => getComputedStyle(body).color);
+          for (const control of await controls.all()) {
+            await expect(control).toHaveCSS("color", foreground);
+          }
+        });
+      }
 
       test("dealing a print swaps the ending and ground without moving the page", async ({
         page,
@@ -207,9 +227,11 @@ for (const theme of THEMES) {
       });
 
       test("footer links work and the theme switcher applies", async ({ page }) => {
-        await openPage(page, "/");
-        await expect(page.locator("main footer")).toHaveCount(0);
-        await expect(page.locator('a[href="#"], a:not([href])')).toHaveCount(0);
+        for (const { path } of [...HERO_PAGES].reverse()) {
+          await openPage(page, path);
+          await expect(page.locator("main footer")).toHaveCount(0);
+          await expect(page.locator('a[href="#"], a:not([href])')).toHaveCount(0);
+        }
 
         const footer = page.getByRole("contentinfo");
         const opposite = theme === "light" ? "dark" : "light";
@@ -276,30 +298,66 @@ for (const theme of THEMES) {
           ["Venue & Agency Partner", "Request Partner Demo"],
           ["Event Pass", "Request Event Pass Setup"],
         ]) {
-          await plans.getByRole("radio", { name: new RegExp(`^${plan}`) }).click();
+          const radio = plans.getByRole("radio", { name: new RegExp(`^${plan}`) });
+          await radio.click();
+          await expect(radio).toBeChecked();
           await expect(submit).toHaveText(label);
         }
 
-        await page.getByRole("button", { name: "Start Team Monthly — $99/mo" }).click();
+        await plans.getByRole("radio", { name: /^Event Pass/ }).press("ArrowDown");
+        await expect(plans.getByRole("radio", { name: /^Team Monthly/ })).toBeChecked();
         await expect(submit).toHaveText("Request Team Plan Setup");
+
+        await page.getByRole("link", { name: "Continue with Team Monthly" }).click();
+        await expect(page.getByRole("heading", { name: "Book the session." })).toBeInViewport();
+
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await page.getByRole("link", { name: "Book a team event — $149" }).click();
+        await expect(submit).toHaveText("Request Event Pass Setup");
+        await expect(page.getByRole("heading", { name: "Book the session." })).toBeInViewport();
+      });
+
+      test("/events hero occasions and prints stay in step", async ({ page }) => {
+        await openPage(page, "/events");
+        const ending = page.getByTestId("hero-ending");
+        const hero = page.getByTestId("hero");
+        const occasions = page.getByRole("group", { name: "Sample prints by occasion" });
+        const heroHeight = (await hero.boundingBox())?.height;
+        await expect(ending).toHaveText("the 2am taco detour.");
+
+        await occasions.getByRole("button", { name: "30th birthday" }).click();
+        await expect(ending).toHaveText("building her own gift.");
+        await page.getByTestId("photo-print-stack").click();
+        await expect(ending).toHaveText("the dog gave the toast.");
+        await expect(occasions.getByRole("button", { name: "Wedding weekend" })).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
+        expect((await hero.boundingBox())?.height).toBe(heroHeight);
+        await expectNoHorizontalOverflow(page);
       });
 
       test("/events deck preview carries into the $49 request form", async ({ page }) => {
         await openPage(page, "/events");
-        const deckTitle = page.getByText(/^Sample Prompt Cards ·/);
-        const initialTitle = await deckTitle.innerText();
+        const cards = page.getByTestId("event-preview-card");
+        await expect(cards).toHaveCount(3);
 
-        await page.getByRole("button", { name: "Wedding / Shower" }).click();
-        await expect(deckTitle).not.toHaveText(initialTitle, { useInnerText: true });
+        await page
+          .getByRole("group", { name: "Deck occasion" })
+          .getByRole("button", { name: "Wedding" })
+          .click();
+        await page.getByLabel("Guest of honor").fill("Priya");
+        await page.getByLabel("Inside joke 1").fill("the karaoke incident");
+        await expect(cards.first()).toContainText("Priya");
+        await expect(cards.first()).toContainText("the karaoke incident");
 
-        await page.getByRole("button", { name: "Use These Jokes" }).click();
-        await expect(page.getByLabel("Occasion & Honoree")).toHaveValue("Maya's Wedding / Shower");
+        await page.getByRole("button", { name: "Use these in my request" }).click();
+        await expect(page.getByLabel("Occasion", { exact: true })).toHaveValue("Priya's wedding");
+        await expect(page.getByLabel("Inside jokes or notes")).toHaveValue(/the karaoke incident/);
         await expect(page.getByTestId("submit-event-inquiry-btn")).toHaveText(
           "Request Event Kit Setup"
         );
-        await expect(
-          page.getByRole("heading", { name: "Get Your $49 Guest of Honor Kit" })
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Book the party." })).toBeInViewport();
       });
     });
   }
