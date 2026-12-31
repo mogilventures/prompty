@@ -10,12 +10,12 @@ const LandingPage = () => {
   useTrackOnce("landing_viewed");
 
   useEffect(() => {
-    document.title = "Prompty — Multiplayer AI image game";
+    document.title = "Prompty — Multiplayer AI image party game";
     const meta = document.querySelector('meta[name="description"]');
     if (meta) {
       meta.setAttribute(
         "content",
-        "Prompty: Generate hilarious AI images to match crazy prompts with friends or play solo against AI Gremlins instantly."
+        "Turn your group's worst ideas into instant AI art. Play a free solo round or host a party room with friends in seconds."
       );
     }
   }, []);
@@ -26,13 +26,13 @@ const LandingPage = () => {
     name: "Prompty",
     url: typeof window !== "undefined" ? window.location.origin : "",
     description:
-      "Generate hilarious AI images to match crazy prompts with friends or play solo against AI Gremlins.",
+      "Turn your group's worst ideas into instant AI art. Play solo or host a party room with friends in seconds.",
   };
 
   return (
     <>
       <Header />
-      <main className="pt-16">
+      <main>
         <HeroSection />
         <LiveSampleVotingDemo />
         <HowItWorksSection />

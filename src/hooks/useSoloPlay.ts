@@ -14,6 +14,8 @@ export interface StartSoloOptions {
   readonly autoStart?: boolean;
 }
 
+const GUEST_SOLO_LIMIT_PHRASE = "already played your free guest solo game";
+
 function getSoloErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ConvexError && typeof error.data === "string") {
     return error.data;
@@ -57,12 +59,23 @@ export function useSoloPlay() {
         const destination = result.autoStarted
           ? `/play/${result.roomId}`
           : `/room/${result.roomId}`;
-        toast.success("Solo arena ready! AI Gremlins have joined the match.");
+        toast.success("Solo match ready! Jump in and write your prompt.");
         navigate(destination);
       } catch (error: unknown) {
-        toast.error(
-          getSoloErrorMessage(error, "Could not start solo game right now.")
+        const message = getSoloErrorMessage(
+          error,
+          "Could not start solo game right now."
         );
+        if (message.toLowerCase().includes(GUEST_SOLO_LIMIT_PHRASE)) {
+          navigate("/login", {
+            state: {
+              soloLimitReached: true,
+              guestHostPrompt: true,
+            },
+          });
+          return;
+        }
+        toast.error(message);
       } finally {
         setIsStartingSolo(false);
         executingPendingRef.current = false;

@@ -56,6 +56,8 @@ export function RoomSettingsDialog({
   const isWorkSafePackSelected = settings.categories.includes("work_safe");
   const effectiveWorkSafeStrict =
     settings.workSafeStrict || isWorkSafePackSelected;
+  const clampedMaxPlayers = Math.min(settings.maxPlayers, maxPlayersLimit);
+  const clampedRounds = Math.min(settings.roundsPerGame, maxRoundsLimit);
 
   const handleSave = async () => {
     setSaving(true);
@@ -83,11 +85,18 @@ export function RoomSettingsDialog({
         </DialogHeader>
 
         <div className="space-y-6">
-          <div className="space-y-3">
-            <Label htmlFor="maxPlayers">Max Players (2-{maxPlayersLimit})</Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="maxPlayers">Max Players (2–{maxPlayersLimit})</Label>
+              <span className="text-sm font-medium text-foreground tabular-nums">
+                {clampedMaxPlayers} players
+              </span>
+            </div>
             <Slider
               id="maxPlayers"
-              value={[Math.min(settings.maxPlayers, maxPlayersLimit)]}
+              thumbLabel="Max Players"
+              valueText={`${clampedMaxPlayers} players maximum`}
+              value={[clampedMaxPlayers]}
               min={2}
               max={maxPlayersLimit}
               step={1}
@@ -98,16 +107,20 @@ export function RoomSettingsDialog({
                 })
               }
             />
-            <div className="text-sm text-muted-foreground tabular-nums">
-              {Math.min(settings.maxPlayers, maxPlayersLimit)} players maximum
-            </div>
           </div>
 
-          <div className="space-y-3">
-            <Label htmlFor="rounds">Total Rounds (1-{maxRoundsLimit})</Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="rounds">Total Rounds (1–{maxRoundsLimit})</Label>
+              <span className="text-sm font-medium text-foreground tabular-nums">
+                {clampedRounds} {clampedRounds === 1 ? "round" : "rounds"}
+              </span>
+            </div>
             <Slider
               id="rounds"
-              value={[Math.min(settings.roundsPerGame, maxRoundsLimit)]}
+              thumbLabel="Total Rounds"
+              valueText={`${clampedRounds} ${clampedRounds === 1 ? "round" : "rounds"} total`}
+              value={[clampedRounds]}
               min={1}
               max={maxRoundsLimit}
               step={1}
@@ -118,15 +131,19 @@ export function RoomSettingsDialog({
                 })
               }
             />
-            <div className="text-sm text-muted-foreground tabular-nums">
-              {settings.roundsPerGame} rounds total
-            </div>
           </div>
 
-          <div className="space-y-3">
-            <Label htmlFor="timePerRound">Time per Round (30-300 seconds)</Label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label htmlFor="timePerRound">Time per Round (30–300s)</Label>
+              <span className="text-sm font-medium text-foreground tabular-nums">
+                {settings.timePerRound}s
+              </span>
+            </div>
             <Slider
               id="timePerRound"
+              thumbLabel="Time per Round"
+              valueText={`${settings.timePerRound} seconds per round`}
               value={[settings.timePerRound]}
               min={30}
               max={300}
@@ -138,9 +155,6 @@ export function RoomSettingsDialog({
                 })
               }
             />
-            <div className="text-sm text-muted-foreground tabular-nums">
-              {settings.timePerRound} seconds per round
-            </div>
           </div>
 
           <PromptPackPicker
@@ -154,15 +168,22 @@ export function RoomSettingsDialog({
             disabled={saving}
           />
 
-          <div className="flex items-center justify-between">
-            <Label htmlFor="enableVoiceHost">AI Roast-Master commentary</Label>
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <Label htmlFor="enableVoiceHost">Voice Host</Label>
+              <p className="text-xs text-muted-foreground">
+                Spoken commentary and round intros between phases.
+              </p>
+            </div>
             <Switch
               id="enableVoiceHost"
               checked={settings.enableVoiceHost}
-              onCheckedChange={(checked) => setSettings({
-                ...settings,
-                enableVoiceHost: checked
-              })}
+              onCheckedChange={(checked) =>
+                setSettings({
+                  ...settings,
+                  enableVoiceHost: checked,
+                })
+              }
             />
           </div>
 

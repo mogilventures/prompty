@@ -6,9 +6,9 @@ import { motion, useReducedMotion } from "framer-motion";
 import {
   Bot,
   Check,
+  ChevronDown,
   Clock,
   Crown,
-  Download,
   Home,
   ImageIcon,
   Link2,
@@ -30,8 +30,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
 import { useInstantHostRoom } from "@/hooks/useHostIntent";
+import { cn } from "@/lib/utils";
 import {
   canNativeShareFiles,
   downloadGameOverCard,
@@ -103,6 +110,8 @@ const RecapPage: React.FC = () => {
 
   const canShareFiles = canNativeShareFiles();
   const publicRecapId = recap?.recapId ?? recapId;
+  const currentHost =
+    typeof window !== "undefined" ? window.location.host : "prompty.games";
   const canonicalUrl =
     typeof window !== "undefined" && publicRecapId
       ? `${window.location.origin}/recap/${encodeURIComponent(publicRecapId)}`
@@ -115,9 +124,9 @@ const RecapPage: React.FC = () => {
     reduceMotion
       ? {}
       : {
-          initial: { opacity: 0, y: 12, scale: 0.98 },
+          initial: { opacity: 0, y: 10, scale: 0.98 },
           animate: { opacity: 1, y: 0, scale: 1 },
-          transition: { duration: 0.25, delay, ease: EASE_OUT },
+          transition: { duration: 0.22, delay, ease: EASE_OUT },
         };
 
   const handleCopyRecapLink = async () => {
@@ -201,15 +210,11 @@ const RecapPage: React.FC = () => {
     }
   };
 
-  const handleHostGame = () => {
-    void startHostRoom();
-  };
-
   if (recap === undefined) {
     return (
       <>
         <Header />
-        <main className="container mx-auto min-h-screen px-4 pt-24 pb-16 max-w-5xl space-y-6">
+        <main className="container mx-auto min-h-screen px-4 pt-8 pb-16 max-w-5xl space-y-6">
           <Card className="p-8 space-y-4">
             <Skeleton className="h-8 w-52 mx-auto" />
             <Skeleton className="h-12 w-72 mx-auto" />
@@ -242,7 +247,7 @@ const RecapPage: React.FC = () => {
           />
         </Helmet>
         <Header />
-        <main className="container mx-auto min-h-screen px-4 pt-24 pb-16 flex items-start justify-center">
+        <main className="container mx-auto min-h-screen px-4 pt-12 pb-16 flex items-start justify-center">
           <Card className="max-w-lg w-full p-8 text-center space-y-5">
             <Sparkles
               className="h-10 w-10 text-primary mx-auto"
@@ -251,7 +256,7 @@ const RecapPage: React.FC = () => {
             <div className="space-y-2">
               <h1 className="font-display text-2xl">Recap Not Found</h1>
               <p className="text-sm text-muted-foreground">
-                This match recap either doesn’t exist or the game hasn’t finished yet.
+                This match recap either doesn&apos;t exist or the game hasn&apos;t finished yet.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
@@ -264,12 +269,9 @@ const RecapPage: React.FC = () => {
                 ) : (
                   <Zap className="h-4 w-4" aria-hidden="true" />
                 )}
-                Try Solo vs AI Gremlins
+                Play Solo — Free
               </Button>
-              <Button
-                variant="outline"
-                asChild
-              >
+              <Button variant="outline" asChild>
                 <Link to="/">
                   <Home className="h-4 w-4" aria-hidden="true" />
                   Back to Home
@@ -282,30 +284,36 @@ const RecapPage: React.FC = () => {
     );
   }
 
+  const hasArtwork = recap.totalImagesGenerated > 0 && allWinningImages.length > 0;
+  const featuredWinner = allWinningImages[0] ?? null;
   const topWinners = recap.podium.filter((p) => p.rank === 1 && p.score > 0);
   const podiumPlayers = recap.podium.slice(0, 3);
   const matchDuration = formatMatchDuration(recap.startedAt, recap.finishedAt);
 
   const headline =
-    topWinners.length === 1
-      ? `${formatPlayerWithBot(topWinners[0].displayName, topWinners[0].isBot)} Wins!`
-      : topWinners.length > 1
-        ? `Tie: ${topWinners.map((w) => formatPlayerWithBot(w.displayName, w.isBot)).join(" & ")}`
-        : "Match Complete!";
+    recap.totalImagesGenerated === 0
+      ? "Match Ended Early"
+      : topWinners.length === 1
+        ? `${formatPlayerWithBot(topWinners[0].displayName, topWinners[0].isBot)} Wins!`
+        : topWinners.length > 1
+          ? `Tie: ${topWinners.map((w) => formatPlayerWithBot(w.displayName, w.isBot)).join(" & ")}`
+          : "Match Complete";
 
   const subheadline =
-    topWinners.length === 1
-      ? `Finished on top with ${topWinners[0].score} pts`
-      : topWinners.length > 1
-        ? `Tied for 1st place with ${topWinners[0].score} pts each`
-        : "Check out the highlights from this Prompty match.";
+    recap.totalImagesGenerated === 0
+      ? "No AI artwork was generated in this room before the match wrapped up."
+      : topWinners.length === 1
+        ? `Champion with ${topWinners[0].score} pts across ${recap.roundsPlayed} ${recap.roundsPlayed === 1 ? "round" : "rounds"}`
+        : topWinners.length > 1
+          ? `Tied for 1st place with ${topWinners[0].score} pts each`
+          : "Check out the highlights from this Prompty match.";
 
   const podiumSlots = [
     podiumPlayers[1]
       ? {
           player: podiumPlayers[1],
           orderClass: "order-2 sm:order-1",
-          heightClass: "sm:min-h-[116px]",
+          heightClass: "sm:min-h-[220px]",
           accentClass: "border-border bg-secondary/70",
           icon: Medal,
         }
@@ -314,7 +322,7 @@ const RecapPage: React.FC = () => {
       ? {
           player: podiumPlayers[0],
           orderClass: "order-1 sm:order-2",
-          heightClass: "sm:min-h-[144px]",
+          heightClass: "sm:min-h-[250px]",
           accentClass: "border-highlight bg-highlight/15",
           icon: Trophy,
         }
@@ -323,7 +331,7 @@ const RecapPage: React.FC = () => {
       ? {
           player: podiumPlayers[2],
           orderClass: "order-3",
-          heightClass: "sm:min-h-[96px]",
+          heightClass: "sm:min-h-[196px]",
           accentClass: "border-border bg-muted/50",
           icon: Medal,
         }
@@ -362,102 +370,191 @@ const RecapPage: React.FC = () => {
 
       <Header />
       <main
-        className="container mx-auto min-h-screen px-4 pt-24 pb-16 max-w-5xl space-y-6"
+        className="container mx-auto min-h-screen px-4 pt-8 pb-16 max-w-5xl space-y-6"
         data-testid="public-recap-page"
       >
         <motion.div {...enterProps(0)}>
-          <Card className="p-6 md:p-8 text-center">
-            <div className="rounded-full inline-flex max-w-full items-center gap-2 px-3 py-1 mb-4 bg-primary/10 text-xs font-semibold text-primary">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Public Match Recap · {recap.roomName}
-            </div>
-
-            <h1 className="text-3xl md:text-5xl font-display flex items-center justify-center gap-3 flex-wrap">
-              {topWinners.length > 0 && (
-                <Crown
-                  className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0"
-                  aria-hidden="true"
-                />
+          <Card className="p-5 sm:p-7">
+            <div
+              className={
+                hasArtwork
+                  ? "grid grid-cols-1 md:grid-cols-12 gap-6 items-center"
+                  : "text-center max-w-2xl mx-auto space-y-4"
+              }
+            >
+              {hasArtwork && featuredWinner && (
+                <div className="md:col-span-5">
+                  <div className="rounded-2xl border border-border bg-background p-2 shadow-sm">
+                    <div className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                      <img
+                        src={featuredWinner.imageUrl}
+                        alt={`Winning artwork: ${featuredWinner.promptText}`}
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
+                      />
+                      <div className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-highlight px-2.5 py-0.5 text-xs font-bold text-highlight-foreground">
+                        <Crown className="h-3 w-3" aria-hidden="true" />
+                        Winning Art
+                      </div>
+                      <div className="absolute top-2 right-2 rounded-full bg-primary px-2.5 py-0.5 text-xs font-bold text-primary-foreground tabular-nums">
+                        {featuredWinner.voteCount}{" "}
+                        {featuredWinner.voteCount === 1 ? "vote" : "votes"}
+                      </div>
+                    </div>
+                    <div className="px-2 pt-2.5 pb-1 space-y-0.5">
+                      <p className="text-xs text-muted-foreground line-clamp-1">
+                        {featuredWinner.question}
+                      </p>
+                      <p className="text-sm font-medium leading-snug text-foreground">
+                        “{featuredWinner.promptText}”
+                      </p>
+                    </div>
+                  </div>
+                </div>
               )}
-              <span>{headline}</span>
-            </h1>
 
-            <p className="mt-2 text-base md:text-lg text-muted-foreground">
-              {subheadline}
-            </p>
+              <div className={hasArtwork ? "md:col-span-7 space-y-4 text-left" : "space-y-4"}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="rounded-full inline-flex max-w-full items-center gap-2 px-3 py-1 bg-primary/10 text-xs font-semibold text-primary">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">Match Recap · {recap.roomName}</span>
+                  </div>
 
-            {recap.sampleQuestion && (
-              <p className="mt-4 max-w-2xl mx-auto text-sm px-4 py-2 rounded-lg bg-muted/60">
-                Sample Prompt: “{recap.sampleQuestion}”
-              </p>
-            )}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={exportingAspect !== null}
+                        data-testid="recap-share-menu"
+                      >
+                        {exportingAspect !== null ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Share2 className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        Share
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-52">
+                      <DropdownMenuItem
+                        onClick={() => void handleCopyRecapLink()}
+                      >
+                        {copiedLink ? (
+                          <Check className="mr-2 h-4 w-4 text-success" aria-hidden="true" />
+                        ) : (
+                          <Link2 className="mr-2 h-4 w-4" aria-hidden="true" />
+                        )}
+                        {copiedLink ? "Recap Link Copied" : "Copy Recap Link"}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => void handleExportCard("square")}
+                        data-testid="recap-export-square"
+                      >
+                        <Square className="mr-2 h-4 w-4" aria-hidden="true" />
+                        {canShareFiles ? "Share 1:1 Card" : "Download 1:1 Card"}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onClick={() => void handleExportCard("story")}
+                        data-testid="recap-export-story"
+                      >
+                        <Smartphone className="mr-2 h-4 w-4" aria-hidden="true" />
+                        {canShareFiles
+                          ? "Share 9:16 Reels/Story"
+                          : "Download 9:16 Reels/Story"}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-              {recap.promptPackCategories.length > 0 ? (
-                recap.promptPackCategories.map((category) => (
-                  <Badge
-                    key={category}
-                    variant="secondary"
+                <div>
+                  <h1
+                    className={cn(
+                      "text-3xl sm:text-4xl font-display flex items-center gap-2.5 flex-wrap",
+                      !hasArtwork && "justify-center"
+                    )}
                   >
-                    {getPromptPackLabel(category)}
-                  </Badge>
-                ))
-              ) : (
-                <Badge
-                  variant="outline"
+                    {recap.totalImagesGenerated > 0 && topWinners.length > 0 && (
+                      <Crown
+                        className="h-8 w-8 text-highlight shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{headline}</span>
+                  </h1>
+                  <p className="mt-1.5 text-base text-muted-foreground">
+                    {subheadline}
+                  </p>
+                </div>
+
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-2",
+                    !hasArtwork && "justify-center"
+                  )}
                 >
-                  All Mix Prompt Pack
-                </Badge>
-              )}
-            </div>
+                  {recap.promptPackCategories.length > 0 ? (
+                    recap.promptPackCategories.map((category) => (
+                      <Badge key={category} variant="secondary">
+                        {getPromptPackLabel(category)}
+                      </Badge>
+                    ))
+                  ) : (
+                    <Badge variant="outline">All Mix Prompt Pack</Badge>
+                  )}
+                </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-              <Button
-                variant="outline"
-                onClick={() => void handleExportCard("square")}
-                disabled={exportingAspect !== null}
-                data-testid="recap-export-square"
-              >
-                {exportingAspect === "square" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Square className="h-4 w-4" aria-hidden="true" />
-                )}
-                {canShareFiles ? "Share 1:1 Card" : "Download 1:1 Card"}
-              </Button>
+                <div
+                  className={
+                    hasArtwork
+                      ? "flex flex-col sm:flex-row gap-2.5 pt-2"
+                      : "flex flex-col sm:flex-row justify-center gap-2.5 pt-2"
+                  }
+                >
+                  <Button
+                    size="lg"
+                    onClick={() =>
+                      void startSoloGame({
+                        categories:
+                          recap.promptPackCategories.length > 0
+                            ? recap.promptPackCategories
+                            : undefined,
+                      })
+                    }
+                    disabled={isStartingSolo}
+                    data-testid="recap-play-pack-solo-cta"
+                  >
+                    {isStartingSolo ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Zap className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {isStartingSolo ? "Starting Match..." : "Play this pack"}
+                  </Button>
 
-              <Button
-                variant="outline"
-                onClick={() => void handleExportCard("story")}
-                disabled={exportingAspect !== null}
-                data-testid="recap-export-story"
-              >
-                {exportingAspect === "story" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Smartphone className="h-4 w-4" aria-hidden="true" />
-                )}
-                {canShareFiles ? "Share 9:16 Reels/Story" : "Download 9:16 Reels/Story"}
-              </Button>
-
-              <Button
-                variant="outline"
-                onClick={() => void handleCopyRecapLink()}
-              >
-                {copiedLink ? (
-                  <Check className="h-4 w-4 text-success" aria-hidden="true" />
-                ) : (
-                  <Link2 className="h-4 w-4" aria-hidden="true" />
-                )}
-                {copiedLink ? "Link Copied" : "Copy Recap Link"}
-              </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => void startHostRoom()}
+                    disabled={isCreatingRoom}
+                    data-testid="recap-host-game-cta"
+                  >
+                    {isCreatingRoom ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Users className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {isCreatingRoom ? "Creating Room..." : "Host a game"}
+                  </Button>
+                </div>
+              </div>
             </div>
           </Card>
         </motion.div>
 
-        {recap.podium.length > 0 && (
+        {recap.totalImagesGenerated > 0 && recap.podium.length > 0 && (
           <motion.div
-            {...enterProps(0.06)}
+            {...enterProps(0.05)}
             className="grid grid-cols-1 lg:grid-cols-12 gap-6"
           >
             <Card className="p-6 lg:col-span-7 flex flex-col justify-between">
@@ -495,15 +592,17 @@ const RecapPage: React.FC = () => {
                         >
                           {player.displayName}
                         </p>
-                        {player.isBot && (
-                          <Badge
-                            variant="outline"
-                            className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                          >
-                            <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                            BOT
-                          </Badge>
-                        )}
+                        <div className="min-h-6 flex items-center justify-center">
+                          {player.isBot && (
+                            <Badge
+                              variant="outline"
+                              className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
+                            >
+                              <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                              BOT
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-xl font-display text-primary tabular-nums">
                           {player.score} pts
                         </p>
@@ -565,7 +664,7 @@ const RecapPage: React.FC = () => {
           </motion.div>
         )}
 
-        <motion.div {...enterProps(0.12)}>
+        <motion.div {...enterProps(0.1)}>
           <Card className="p-6">
             <div className="flex items-center justify-between gap-2 mb-5">
               <h2 className="text-xl font-display flex items-center gap-2">
@@ -580,10 +679,24 @@ const RecapPage: React.FC = () => {
               )}
             </div>
 
-            {allWinningImages.length === 0 ? (
-              <div className="rounded-xl py-10 text-center border border-dashed border-border">
-                <p className="text-sm text-muted-foreground">
-                  No winning highlights were recorded for this match.
+            {recap.totalImagesGenerated === 0 || allWinningImages.length === 0 ? (
+              <div
+                className="rounded-xl py-10 px-4 text-center border border-dashed border-border space-y-2"
+                data-testid="recap-empty-gallery"
+              >
+                <ImageIcon
+                  className="h-8 w-8 mx-auto text-muted-foreground/60"
+                  aria-hidden="true"
+                />
+                <p className="font-medium text-foreground">
+                  {recap.totalImagesGenerated === 0
+                    ? "No artwork was generated in this match"
+                    : "No winning highlights were recorded for this match."}
+                </p>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                  {recap.totalImagesGenerated === 0
+                    ? "Start a fresh solo round or host a room with friends to create a shareable gallery of winning AI art."
+                    : "Images were generated, but no winning votes were recorded before the match wrapped up."}
                 </p>
               </div>
             ) : (
@@ -591,14 +704,14 @@ const RecapPage: React.FC = () => {
                 {allWinningImages.map((winner) => (
                   <article
                     key={`${winner.roundNumber}-${winner.imageId}`}
-                    className="flex flex-col rounded-xl border border-border/60 bg-card overflow-hidden"
+                    className="flex flex-col rounded-2xl border border-border/60 bg-card p-2 overflow-hidden"
                   >
-                    <div className="relative aspect-square bg-muted overflow-hidden">
+                    <div className="relative aspect-square rounded-lg bg-muted overflow-hidden">
                       <img
                         src={winner.imageUrl}
                         alt={`Round ${winner.roundNumber} winning artwork: ${winner.promptText}`}
                         loading="lazy"
-                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0_/_0.1)] dark:outline-[oklch(1_0_0_/_0.1)]"
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
                       />
                       <div className="rounded-md absolute top-2 left-2 px-2 py-0.5 bg-background/90 text-xs font-semibold tabular-nums">
                         Round {winner.roundNumber}
@@ -609,7 +722,7 @@ const RecapPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="p-4 flex flex-col flex-1 justify-between gap-3">
+                    <div className="px-2 pt-3 pb-1 flex flex-col flex-1 justify-between gap-3">
                       <div className="space-y-1.5">
                         <p className="text-xs text-muted-foreground line-clamp-2">
                           {winner.question}
@@ -641,63 +754,9 @@ const RecapPage: React.FC = () => {
           </Card>
         </motion.div>
 
-        <motion.div {...enterProps(0.18)}>
-          <Card className="p-6 md:p-8 text-center border-primary bg-primary/5 space-y-4">
-            <h2 className="font-display text-2xl md:text-3xl">
-              Think you can beat these prompts?
-            </h2>
-            <p className="text-sm md:text-base text-muted-foreground max-w-xl mx-auto">
-              Jump straight into this prompt pack against AI Gremlins with zero signup, or host a full room with friends.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <Button
-                size="lg"
-                onClick={() =>
-                  void startSoloGame({
-                    categories:
-                      recap.promptPackCategories.length > 0
-                        ? recap.promptPackCategories
-                        : undefined,
-                  })
-                }
-                disabled={isStartingSolo}
-                data-testid="recap-play-pack-solo-cta"
-              >
-                {isStartingSolo ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Zap className="h-4 w-4" aria-hidden="true" />
-                )}
-                {isStartingSolo
-                  ? "Summoning Gremlins..."
-                  : "Play this prompt pack (Solo)"}
-              </Button>
-
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={handleHostGame}
-                disabled={isCreatingRoom}
-                data-testid="recap-host-game-cta"
-              >
-                {isCreatingRoom ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Users className="h-4 w-4" aria-hidden="true" />
-                )}
-                {isCreatingRoom ? "Creating Room..." : "Host a game with friends"}
-              </Button>
-            </div>
-            <div className="pt-2 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              {canShareFiles ? (
-                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>app.prompty.games</span>
-            </div>
-          </Card>
-        </motion.div>
+        <p className="text-center text-xs text-muted-foreground pt-2">
+          Shared from {currentHost}
+        </p>
       </main>
     </>
   );

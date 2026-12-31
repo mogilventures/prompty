@@ -16,6 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +30,9 @@ import { cn } from "@/lib/utils";
 import { getConvexErrorMessage } from "@/lib/errors";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   Check,
+  ChevronDown,
   Library,
   Pencil,
   Plus,
@@ -43,6 +51,65 @@ interface CustomDeckDialogProps {
 }
 
 type DialogTab = "builder" | "editor" | "saved";
+
+interface EditableSavedDeck {
+  readonly _id: Id<"customDecks">;
+  readonly title: string;
+  readonly occasion: CustomDeckOccasion;
+  readonly honoreeName?: string;
+  readonly prompts: string[];
+}
+
+type PendingDiscardAction =
+  | { readonly kind: "close" }
+  | { readonly kind: "new_deck" }
+  | { readonly kind: "edit_saved"; readonly deck: EditableSavedDeck }
+  | { readonly kind: "attach_existing"; readonly deckId: Id<"customDecks"> | null }
+  | { readonly kind: "delete_deck"; readonly deckId: Id<"customDecks"> }
+  | { readonly kind: "regenerate" };
+
+function getPendingActionCopy(action: PendingDiscardAction): {
+  message: string;
+  confirmLabel: string;
+} {
+  switch (action.kind) {
+    case "close":
+      return {
+        message: "You have unsaved deck changes. Discard them and close?",
+        confirmLabel: "Discard & Close",
+      };
+    case "new_deck":
+      return {
+        message: "You have unsaved deck changes. Discard them and start a new deck?",
+        confirmLabel: "Discard & Start New",
+      };
+    case "edit_saved":
+      return {
+        message: `You have unsaved deck changes. Discard them and open “${action.deck.title}”?`,
+        confirmLabel: "Discard & Switch",
+      };
+    case "attach_existing":
+      return action.deckId
+        ? {
+            message: "You have unsaved deck changes. Discard them and attach that deck instead?",
+            confirmLabel: "Discard & Attach",
+          }
+        : {
+            message: "You have unsaved deck changes. Discard them and detach the current deck?",
+            confirmLabel: "Discard & Detach",
+          };
+    case "delete_deck":
+      return {
+        message: "You have unsaved deck changes. Discard them and delete this deck?",
+        confirmLabel: "Discard & Delete",
+      };
+    case "regenerate":
+      return {
+        message: "Regenerating from answers will replace your current cards. Replace them?",
+        confirmLabel: "Replace Cards",
+      };
+  }
+}
 
 export function CustomDeckDialog({
   roomId,
@@ -72,6 +139,7 @@ export function CustomDeckDialog({
   const [honoreeName, setHonoreeName] = useState("");
   const [insideJoke1, setInsideJoke1] = useState("");
   const [insideJoke2, setInsideJoke2] = useState("");
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [quirk1, setQuirk1] = useState("");
   const [quirk2, setQuirk2] = useState("");
   const [favoritePlace, setFavoritePlace] = useState("");
@@ -83,6 +151,13 @@ export function CustomDeckDialog({
   const [cards, setCards] = useState<string[]>([]);
   const [newCardText, setNewCardText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [hasHandEditedCards, setHasHandEditedCards] = useState(false);
+  const [pendingAction, setPendingAction] =
+    useState<PendingDiscardAction | null>(null);
+  const discardAlertRef = useRef<HTMLDivElement | null>(null);
+
+  const hasUnsavedChanges = isDirty || newCardText.trim().length > 0;
 
   useEffect(() => {
     if (
@@ -97,8 +172,18 @@ export function CustomDeckDialog({
       setOccasion(attachedDeck.occasion);
       setHonoreeName(attachedDeck.honoreeName ?? "");
       setCards(attachedDeck.prompts ?? []);
+      setNewCardText("");
+      setIsDirty(false);
+      setHasHandEditedCards(false);
+      setPendingAction(null);
     }
   }, [attachedDeckId, attachedDeck]);
+
+  useEffect(() => {
+    if (pendingAction) {
+      discardAlertRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [pendingAction]);
 
   const activeOccasionMeta = useMemo(
     () =>
@@ -109,30 +194,63 @@ export function CustomDeckDialog({
 
   const effectiveWorkSafe = workSafeStrict || occasion === "corporate";
 
-  const handleStartFreshDeck = () => {
+  const markDirty = () => {
+    setIsDirty(true);
+    setPendingAction(null);
+  };
+
+  const requestClose = () => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "close" });
+      return;
+    }
+    onClose();
+  };
+
+  const executeStartFreshDeck = () => {
     setEditingDeckId(null);
     setDeckTitle("");
     setCards([]);
     setNewCardText("");
+    setIsDirty(false);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("builder");
   };
 
-  const handleEditSavedDeck = (deck: {
-    _id: Id<"customDecks">;
-    title: string;
-    occasion: CustomDeckOccasion;
-    honoreeName?: string;
-    prompts: string[];
-  }) => {
+  const requestStartFreshDeck = () => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "new_deck" });
+      return;
+    }
+    executeStartFreshDeck();
+  };
+
+  const executeEditSavedDeck = (deck: EditableSavedDeck) => {
     setEditingDeckId(deck._id);
     setDeckTitle(deck.title);
     setOccasion(deck.occasion);
     setHonoreeName(deck.honoreeName ?? "");
     setCards(deck.prompts);
+    setNewCardText("");
+    setIsDirty(false);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("editor");
   };
 
-  const handleGenerateCards = () => {
+  const requestEditSavedDeck = (deck: EditableSavedDeck) => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "edit_saved", deck });
+      return;
+    }
+    executeEditSavedDeck(deck);
+  };
+
+  const executeGenerateCards = () => {
     const built = buildInsideJokeDeck({
       occasion,
       honoreeName,
@@ -146,6 +264,10 @@ export function CustomDeckDialog({
     });
     setDeckTitle(built.title);
     setCards(built.prompts);
+    setNewCardText("");
+    setIsDirty(true);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("editor");
     if (built.filteredCount > 0) {
       toast.info(
@@ -156,12 +278,30 @@ export function CustomDeckDialog({
     }
   };
 
+  const requestGenerateCards = () => {
+    if (saving) return;
+    if (
+      cards.length > 0 &&
+      (hasHandEditedCards ||
+        newCardText.trim().length > 0 ||
+        editingDeckId !== null)
+    ) {
+      setPendingAction({ kind: "regenerate" });
+      return;
+    }
+    executeGenerateCards();
+  };
+
   const handleCardEdit = (index: number, value: string) => {
     setCards((prev) => prev.map((card, i) => (i === index ? value : card)));
+    setHasHandEditedCards(true);
+    markDirty();
   };
 
   const handleRemoveCard = (index: number) => {
     setCards((prev) => prev.filter((_, i) => i !== index));
+    setHasHandEditedCards(true);
+    markDirty();
   };
 
   const handleAddCard = () => {
@@ -185,6 +325,8 @@ export function CustomDeckDialog({
     }
     setCards((prev) => [...prev, trimmed]);
     setNewCardText("");
+    setHasHandEditedCards(true);
+    markDirty();
   };
 
   const handleSaveAndAttach = async () => {
@@ -225,17 +367,19 @@ export function CustomDeckDialog({
         });
         toast.success("Private inside-joke deck attached to this room!");
       }
+      setIsDirty(false);
+      setHasHandEditedCards(false);
+      setNewCardText("");
+      setPendingAction(null);
       onClose();
     } catch (error) {
-      toast.error(
-        getConvexErrorMessage(error, "Could not save custom deck.")
-      );
+      toast.error(getConvexErrorMessage(error, "Could not save custom deck."));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleAttachExisting = async (deckId: Id<"customDecks"> | null) => {
+  const executeAttachExisting = async (deckId: Id<"customDecks"> | null) => {
     setSaving(true);
     try {
       await attachCustomDeck({
@@ -247,17 +391,28 @@ export function CustomDeckDialog({
           ? "Custom deck attached to room!"
           : "Switched back to standard prompt packs."
       );
+      setIsDirty(false);
+      setHasHandEditedCards(false);
+      setNewCardText("");
+      setPendingAction(null);
       onClose();
     } catch (error) {
-      toast.error(
-        getConvexErrorMessage(error, "Could not update room deck.")
-      );
+      toast.error(getConvexErrorMessage(error, "Could not update room deck."));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDeleteDeck = async (deckId: Id<"customDecks">) => {
+  const requestAttachExisting = (deckId: Id<"customDecks"> | null) => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "attach_existing", deckId });
+      return;
+    }
+    void executeAttachExisting(deckId);
+  };
+
+  const executeDeleteDeck = async (deckId: Id<"customDecks">) => {
     setSaving(true);
     try {
       await deleteCustomDeck({ deckId });
@@ -265,94 +420,146 @@ export function CustomDeckDialog({
         setEditingDeckId(null);
         setDeckTitle("");
         setCards([]);
+        setNewCardText("");
+        setIsDirty(false);
+        setHasHandEditedCards(false);
       }
+      setPendingAction(null);
       toast.success("Custom deck deleted.");
       if (attachedDeckId === deckId) {
         onClose();
       }
     } catch (error) {
-      toast.error(
-        getConvexErrorMessage(error, "Could not delete custom deck.")
-      );
+      toast.error(getConvexErrorMessage(error, "Could not delete custom deck."));
     } finally {
       setSaving(false);
     }
   };
 
+  const requestDeleteDeck = (deckId: Id<"customDecks">) => {
+    if (saving) return;
+    if (
+      hasUnsavedChanges &&
+      (attachedDeckId === deckId || editingDeckId === deckId)
+    ) {
+      setPendingAction({ kind: "delete_deck", deckId });
+      return;
+    }
+    void executeDeleteDeck(deckId);
+  };
+
+  const handleConfirmPendingAction = () => {
+    if (!pendingAction || saving) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    switch (action.kind) {
+      case "close":
+        onClose();
+        return;
+      case "new_deck":
+        executeStartFreshDeck();
+        return;
+      case "edit_saved":
+        executeEditSavedDeck(action.deck);
+        return;
+      case "attach_existing":
+        void executeAttachExisting(action.deckId);
+        return;
+      case "delete_deck":
+        void executeDeleteDeck(action.deckId);
+        return;
+      case "regenerate":
+        executeGenerateCards();
+        return;
+    }
+  };
+
+  const pendingActionCopy = pendingAction
+    ? getPendingActionCopy(pendingAction)
+    : null;
+
   return (
-    <Dialog open onOpenChange={onClose}>
+    <Dialog
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          requestClose();
+        }
+      }}
+    >
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="font-display text-xl flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-            Private Inside-Joke Deck
-          </DialogTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle className="font-display text-xl flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              Custom Deck
+            </DialogTitle>
+            {hasUnsavedChanges && (
+              <Badge variant="outline" className="border-warning/60 bg-warning/15 text-foreground text-xs">
+                Unsaved changes
+              </Badge>
+            )}
+          </div>
           <DialogDescription>
-            Build or edit tailored prompt cards for your Guest of Honor or team. Only players in this room see them.
+            Create tailored prompt cards for your Guest of Honor or team. Only players in this room see them.
           </DialogDescription>
         </DialogHeader>
 
-        <div
-          className="grid grid-cols-3 gap-2 border-b border-border pb-3"
-          role="tablist"
-          aria-label="Custom deck sections"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "builder"}
-            onClick={() => setTab("builder")}
-            className={cn(
-              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              tab === "builder"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-foreground border-border hover:border-foreground/70"
-            )}
+        {pendingActionCopy && (
+          <div
+            ref={discardAlertRef}
+            role="alert"
+            className="rounded-xl border border-warning bg-warning/15 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
-            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>1. Builder</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "editor"}
-            onClick={() => setTab("editor")}
-            className={cn(
-              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              tab === "editor"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-foreground border-border hover:border-foreground/70"
-            )}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="tabular-nums">2. Cards ({cards.length})</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "saved"}
-            onClick={() => setTab("saved")}
-            className={cn(
-              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              tab === "saved"
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-foreground border-border hover:border-foreground/70"
-            )}
-          >
-            <Library className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="tabular-nums">Saved ({myDecks?.length ?? 0})</span>
-          </button>
-        </div>
+            <div className="flex items-start gap-2 text-sm">
+              <AlertTriangle className="h-4 w-4 text-warning-foreground shrink-0 mt-0.5" aria-hidden="true" />
+              <span>{pendingActionCopy.message}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setPendingAction(null)}
+              >
+                Keep Editing
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                onClick={handleConfirmPendingAction}
+              >
+                {pendingActionCopy.confirmLabel}
+              </Button>
+            </div>
+          </div>
+        )}
 
-        {tab === "builder" && (
-          <div className="space-y-4">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as DialogTab)}>
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="builder">
+              <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>1. Builder</span>
+            </TabsTrigger>
+            <TabsTrigger value="editor">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tabular-nums">2. Cards ({cards.length})</span>
+            </TabsTrigger>
+            <TabsTrigger value="saved">
+              <Library className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="tabular-nums">Saved ({myDecks?.length ?? 0})</span>
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="builder" className="space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-sm">1. Occasion</Label>
+                <Label className="text-sm">Occasion</Label>
                 {editingDeckId && (
                   <button
                     type="button"
-                    onClick={handleStartFreshDeck}
+                    onClick={requestStartFreshDeck}
                     className="text-xs text-primary hover:underline"
                   >
                     Create a new deck instead
@@ -367,7 +574,10 @@ export function CustomDeckDialog({
                       key={item.id}
                       type="button"
                       aria-pressed={selected}
-                      onClick={() => setOccasion(item.id)}
+                      onClick={() => {
+                        setOccasion(item.id);
+                        markDirty();
+                      }}
                       className={cn(
                         "rounded-xl min-h-11 p-2.5 text-left border transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                         selected
@@ -378,7 +588,11 @@ export function CustomDeckDialog({
                       <div className="flex items-center justify-between gap-1 text-sm font-semibold">
                         <span>{item.shortLabel}</span>
                         {selected && (
-                          <Check className="h-3.5 w-3.5 text-primary shrink-0" strokeWidth={2.5} aria-hidden="true" />
+                          <Check
+                            className="h-3.5 w-3.5 text-primary shrink-0"
+                            strokeWidth={2.5}
+                            aria-hidden="true"
+                          />
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
@@ -400,110 +614,160 @@ export function CustomDeckDialog({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="deck-honoree">
-                  2. {activeOccasionMeta.honoreeLabel}
+                  {activeOccasionMeta.honoreeLabel}
                 </Label>
                 <Input
                   id="deck-honoree"
                   value={honoreeName}
-                  onChange={(e) => setHonoreeName(e.target.value)}
+                  onChange={(e) => {
+                    setHonoreeName(e.target.value);
+                    markDirty();
+                  }}
                   placeholder={activeOccasionMeta.honoreePlaceholder}
                   maxLength={48}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="deck-joke-1">3. Inside Joke #1</Label>
+                <Label htmlFor="deck-joke-1">Inside Joke #1</Label>
                 <Input
                   id="deck-joke-1"
                   value={insideJoke1}
-                  onChange={(e) => setInsideJoke1(e.target.value)}
+                  onChange={(e) => {
+                    setInsideJoke1(e.target.value);
+                    markDirty();
+                  }}
                   placeholder="e.g. the 2am Taco Bell detour"
                   maxLength={64}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="deck-joke-2">4. Inside Joke #2</Label>
+                <Label htmlFor="deck-joke-2">Inside Joke #2</Label>
                 <Input
                   id="deck-joke-2"
                   value={insideJoke2}
-                  onChange={(e) => setInsideJoke2(e.target.value)}
+                  onChange={(e) => {
+                    setInsideJoke2(e.target.value);
+                    markDirty();
+                  }}
                   placeholder="e.g. always '5 minutes away'"
                   maxLength={64}
                 />
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-quirk-1">5. Signature Quirk #1</Label>
-                <Input
-                  id="deck-quirk-1"
-                  value={quirk1}
-                  onChange={(e) => setQuirk1(e.target.value)}
-                  placeholder="e.g. iced coffee in snowstorms"
-                  maxLength={64}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-quirk-2">6. Signature Quirk #2</Label>
-                <Input
-                  id="deck-quirk-2"
-                  value={quirk2}
-                  onChange={(e) => setQuirk2(e.target.value)}
-                  placeholder="e.g. color-coded brunch spreadsheets"
-                  maxLength={64}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-place">7. Favorite Place / Venue</Label>
-                <Input
-                  id="deck-place"
-                  value={favoritePlace}
-                  onChange={(e) => setFavoritePlace(e.target.value)}
-                  placeholder="e.g. Cabo, karaoke bar, #random"
-                  maxLength={64}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-catchphrase">8. Iconic Catchphrase</Label>
-                <Input
-                  id="deck-catchphrase"
-                  value={catchphrase}
-                  onChange={(e) => setCatchphrase(e.target.value)}
-                  placeholder="e.g. 'Let's circle back after snacks'"
-                  maxLength={64}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-guilty">9. Guilty Pleasure</Label>
-                <Input
-                  id="deck-guilty"
-                  value={guiltyPleasure}
-                  onChange={(e) => setGuiltyPleasure(e.target.value)}
-                  placeholder="e.g. reality TV & truffle fries"
-                  maxLength={64}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="deck-moment">10. Unforgettable Moment</Label>
-                <Input
-                  id="deck-moment"
-                  value={unforgettableMoment}
-                  onChange={(e) => setUnforgettableMoment(e.target.value)}
-                  placeholder="e.g. getting lost on the golf cart"
-                  maxLength={72}
-                />
-              </div>
             </div>
+
+            <Collapsible open={showMoreDetails} onOpenChange={setShowMoreDetails}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="px-2 text-muted-foreground hover:text-foreground"
+                >
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 transition-transform duration-150",
+                      showMoreDetails && "rotate-180"
+                    )}
+                    aria-hidden="true"
+                  />
+                  Add more details (optional)
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-secondary/30 p-3.5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-quirk-1">Signature Quirk #1</Label>
+                    <Input
+                      id="deck-quirk-1"
+                      value={quirk1}
+                      onChange={(e) => {
+                        setQuirk1(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. iced coffee in snowstorms"
+                      maxLength={64}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-quirk-2">Signature Quirk #2</Label>
+                    <Input
+                      id="deck-quirk-2"
+                      value={quirk2}
+                      onChange={(e) => {
+                        setQuirk2(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. color-coded brunch spreadsheets"
+                      maxLength={64}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-place">Favorite Place / Venue</Label>
+                    <Input
+                      id="deck-place"
+                      value={favoritePlace}
+                      onChange={(e) => {
+                        setFavoritePlace(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. Cabo, karaoke bar, #random"
+                      maxLength={64}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-catchphrase">Iconic Catchphrase</Label>
+                    <Input
+                      id="deck-catchphrase"
+                      value={catchphrase}
+                      onChange={(e) => {
+                        setCatchphrase(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. 'Let's circle back after snacks'"
+                      maxLength={64}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-guilty">Guilty Pleasure</Label>
+                    <Input
+                      id="deck-guilty"
+                      value={guiltyPleasure}
+                      onChange={(e) => {
+                        setGuiltyPleasure(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. reality TV & truffle fries"
+                      maxLength={64}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="deck-moment">Unforgettable Moment</Label>
+                    <Input
+                      id="deck-moment"
+                      value={unforgettableMoment}
+                      onChange={(e) => {
+                        setUnforgettableMoment(e.target.value);
+                        markDirty();
+                      }}
+                      placeholder="e.g. getting lost on the golf cart"
+                      maxLength={72}
+                    />
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
 
             <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
-                onClick={handleGenerateCards}
+                onClick={requestGenerateCards}
                 className="flex-1 py-2 whitespace-normal"
                 data-testid="generate-custom-deck-btn"
               >
@@ -514,7 +778,7 @@ export function CustomDeckDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => handleAttachExisting(null)}
+                  onClick={() => requestAttachExisting(null)}
                   disabled={saving}
                 >
                   <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -522,18 +786,16 @@ export function CustomDeckDialog({
                 </Button>
               )}
             </div>
-          </div>
-        )}
+          </TabsContent>
 
-        {tab === "editor" && (
-          <div className="space-y-4">
+          <TabsContent value="editor" className="space-y-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="custom-deck-title">Deck Title</Label>
                 {editingDeckId && (
                   <button
                     type="button"
-                    onClick={handleStartFreshDeck}
+                    onClick={requestStartFreshDeck}
                     className="text-xs text-primary hover:underline"
                   >
                     + New deck
@@ -543,7 +805,10 @@ export function CustomDeckDialog({
               <Input
                 id="custom-deck-title"
                 value={deckTitle}
-                onChange={(e) => setDeckTitle(e.target.value)}
+                onChange={(e) => {
+                  setDeckTitle(e.target.value);
+                  markDirty();
+                }}
                 placeholder="e.g. Maya's Austin Bachelorette"
                 maxLength={CUSTOM_DECK_LIMITS.MAX_TITLE_LENGTH}
               />
@@ -563,7 +828,7 @@ export function CustomDeckDialog({
                 </Label>
                 <button
                   type="button"
-                  onClick={handleGenerateCards}
+                  onClick={requestGenerateCards}
                   className="text-xs text-primary hover:underline"
                 >
                   Regenerate from answers
@@ -596,42 +861,49 @@ export function CustomDeckDialog({
                         aria-label={`Remove card ${index + 1}`}
                         className="shrink-0"
                       >
-                        <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                        <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" aria-hidden="true" />
                       </Button>
                     </div>
                   ))}
                 </div>
               )}
 
-              <div className="flex gap-2 pt-1">
-                <Input
-                  value={newCardText}
-                  onChange={(e) => setNewCardText(e.target.value)}
-                  placeholder="Add your own custom prompt card..."
-                  maxLength={CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddCard();
-                    }
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleAddCard}
-                  disabled={cards.length >= CUSTOM_DECK_LIMITS.MAX_PROMPTS}
-                >
-                  <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-                  Add
-                </Button>
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="new-custom-card">Add a custom prompt card</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="new-custom-card"
+                    value={newCardText}
+                    onChange={(e) => {
+                      setNewCardText(e.target.value);
+                      setPendingAction(null);
+                    }}
+                    placeholder="Write your own prompt card..."
+                    maxLength={CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCard();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleAddCard}
+                    disabled={cards.length >= CUSTOM_DECK_LIMITS.MAX_PROMPTS}
+                  >
+                    <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
+                    Add
+                  </Button>
+                </div>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
-                onClick={handleSaveAndAttach}
+                onClick={() => void handleSaveAndAttach()}
                 disabled={saving || cards.length === 0}
                 className="flex-1 py-2 whitespace-normal"
                 data-testid="save-attach-deck-btn"
@@ -646,7 +918,7 @@ export function CustomDeckDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => handleAttachExisting(null)}
+                  onClick={() => requestAttachExisting(null)}
                   disabled={saving}
                 >
                   <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -656,17 +928,15 @@ export function CustomDeckDialog({
               <Button
                 type="button"
                 variant="outline"
-                onClick={onClose}
+                onClick={requestClose}
                 disabled={saving}
               >
                 Cancel
               </Button>
             </div>
-          </div>
-        )}
+          </TabsContent>
 
-        {tab === "saved" && (
-          <div className="space-y-3">
+          <TabsContent value="saved" className="space-y-3">
             {!myDecks || myDecks.length === 0 ? (
               <div className="rounded-xl border-2 border-dashed border-border p-6 text-center space-y-2">
                 <p className="text-sm text-muted-foreground">
@@ -676,7 +946,7 @@ export function CustomDeckDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleStartFreshDeck}
+                  onClick={requestStartFreshDeck}
                 >
                   Build Your First Deck
                 </Button>
@@ -700,10 +970,7 @@ export function CustomDeckDialog({
                           <p className="font-semibold text-sm truncate">
                             {deck.title}
                           </p>
-                          <Badge
-                            variant="secondary"
-                            className="text-[10px]"
-                          >
+                          <Badge variant="secondary" className="text-[10px]">
                             {deck.occasion}
                           </Badge>
                           <span className="text-xs text-muted-foreground tabular-nums">
@@ -719,18 +986,18 @@ export function CustomDeckDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleEditSavedDeck(deck)}
+                          onClick={() => requestEditSavedDeck(deck)}
                           disabled={saving}
                           aria-label={`Edit ${deck.title}`}
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
                         </Button>
                         {isAttached ? (
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => handleAttachExisting(null)}
+                            onClick={() => requestAttachExisting(null)}
                             disabled={saving}
                           >
                             Detach
@@ -740,7 +1007,7 @@ export function CustomDeckDialog({
                             type="button"
                             variant="secondary"
                             size="sm"
-                            onClick={() => handleAttachExisting(deck._id)}
+                            onClick={() => requestAttachExisting(deck._id)}
                             disabled={saving}
                           >
                             Attach
@@ -750,11 +1017,11 @@ export function CustomDeckDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleDeleteDeck(deck._id)}
+                          onClick={() => requestDeleteDeck(deck._id)}
                           disabled={saving}
                           aria-label={`Delete ${deck.title}`}
                         >
-                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                          <Trash2 className="h-4 w-4 text-muted-foreground hover:text-destructive" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
@@ -762,8 +1029,8 @@ export function CustomDeckDialog({
                 })}
               </div>
             )}
-          </div>
-        )}
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );
