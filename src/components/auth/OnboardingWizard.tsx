@@ -6,7 +6,6 @@ import { UsernameStep } from "./steps/UsernameStep";
 import { DisplayNameStep } from "./steps/DisplayNameStep";
 import { AvatarStep } from "./steps/AvatarStep";
 import { CompletionStep } from "./steps/CompletionStep";
-import { useAuth } from "@/hooks/useAuth";
 import { AlertTriangle } from "lucide-react";
 
 interface AvatarData {
@@ -55,40 +54,40 @@ export interface OnboardingStepProps {
 }
 
 const steps: OnboardingStep[] = [
-  { 
-    id: 'welcome', 
-    title: 'Welcome', 
-    description: 'Get started with Prompty', 
-    component: WelcomeStep, 
-    required: true 
+  {
+    id: "welcome",
+    title: "Welcome",
+    description: "Get started with Prompty",
+    component: WelcomeStep,
+    required: true,
   },
-  { 
-    id: 'username', 
-    title: 'Username', 
-    description: 'Choose your identity', 
-    component: UsernameStep, 
-    required: true 
+  {
+    id: "username",
+    title: "Username",
+    description: "Choose your identity",
+    component: UsernameStep,
+    required: true,
   },
-  { 
-    id: 'display', 
-    title: 'Display Name', 
-    description: 'How others see you', 
-    component: DisplayNameStep, 
-    required: true 
+  {
+    id: "display",
+    title: "Display Name",
+    description: "How others see you",
+    component: DisplayNameStep,
+    required: true,
   },
-  { 
-    id: 'avatar', 
-    title: 'Avatar', 
-    description: 'Pick your look', 
-    component: AvatarStep, 
-    required: false 
+  {
+    id: "avatar",
+    title: "Avatar",
+    description: "Pick your look",
+    component: AvatarStep,
+    required: false,
   },
-  { 
-    id: 'complete', 
-    title: 'Ready!', 
-    description: 'All set to play', 
-    component: CompletionStep, 
-    required: true 
+  {
+    id: "complete",
+    title: "Ready!",
+    description: "All set to play",
+    component: CompletionStep,
+    required: true,
   },
 ];
 
@@ -98,11 +97,14 @@ interface OnboardingWizardProps {
   onClose?: () => void;
 }
 
-export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizardProps) {
+export function OnboardingWizard({
+  open,
+  onComplete,
+  onClose,
+}: OnboardingWizardProps) {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [onboardingData, setOnboardingData] = useState<OnboardingData>({});
   const [error, setError] = useState<string | null>(null);
-  const { user } = useAuth();
 
   const currentStep = steps[currentStepIndex];
   const progress = ((currentStepIndex + 1) / steps.length) * 100;
@@ -117,16 +119,16 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
 
   const handleNext = (data?: StepData) => {
     setError(null);
-    
+
     if (data) {
-      setOnboardingData(prev => ({
+      setOnboardingData((prev) => ({
         ...prev,
         [currentStep.id]: data,
       }));
     }
 
     if (currentStepIndex < steps.length - 1) {
-      setCurrentStepIndex(prev => prev + 1);
+      setCurrentStepIndex((prev) => prev + 1);
     } else {
       onComplete?.();
     }
@@ -135,12 +137,12 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
   const handleBack = () => {
     setError(null);
     if (currentStepIndex > 0) {
-      setCurrentStepIndex(prev => prev - 1);
+      setCurrentStepIndex((prev) => prev - 1);
     }
   };
 
-  const handleError = (error: string) => {
-    setError(error);
+  const handleError = (nextError: string) => {
+    setError(nextError);
   };
 
   const handleSkip = () => {
@@ -149,8 +151,8 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
     }
   };
 
-  const handleOpenChange = (open: boolean) => {
-    if (!open && onClose) {
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && onClose) {
       onClose();
     }
   };
@@ -160,28 +162,27 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="w-[95vw] max-w-sm sm:max-w-md md:max-w-lg max-h-[90vh] p-0 flex flex-col">
-        {/* Fixed Header Section */}
-        <div className="flex-shrink-0 p-4 sm:p-6 pb-4 space-y-2 border-b">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold">{currentStep.title}</h2>
-            <span className="text-sm text-muted-foreground">
+        <div className="flex-shrink-0 p-4 sm:p-6 pr-12 sm:pr-14 pb-4 space-y-2 border-b">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-xl">{currentStep.title}</h2>
+            <span className="text-sm text-muted-foreground tabular-nums shrink-0">
               {currentStepIndex + 1} of {steps.length}
             </span>
           </div>
           <p className="text-sm text-muted-foreground">{currentStep.description}</p>
 
-          {/* Progress bar */}
           <Progress value={progress} className="h-2" />
         </div>
 
-        {/* Scrollable Content Section */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {/* Error display */}
           {error && (
-            <div className="border-2 border-destructive/30 bg-destructive/10 rounded-lg p-4 mb-4">
+            <div
+              role="alert"
+              className="border-2 border-destructive/30 bg-destructive/10 rounded-lg p-4 mb-4"
+            >
               <div className="flex">
                 <div className="flex-shrink-0">
-                  <AlertTriangle className="h-5 w-5 text-destructive" />
+                  <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden="true" />
                 </div>
                 <div className="ml-3">
                   <p className="text-sm text-destructive">{error}</p>
@@ -190,7 +191,6 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
             </div>
           )}
 
-          {/* Current step content */}
           <div className="min-h-[200px]">
             <CurrentStepComponent
               onNext={handleNext}
@@ -203,19 +203,21 @@ export function OnboardingWizard({ open, onComplete, onClose }: OnboardingWizard
           </div>
         </div>
 
-        {/* Fixed Footer Section - Only for optional steps */}
-        {!currentStep.required && currentStepIndex > 0 && currentStepIndex < steps.length - 1 && (
-          <div className="flex-shrink-0 p-4 sm:p-6 pt-0 border-t">
-            <div className="flex justify-center">
-              <button
-                onClick={handleSkip}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Skip this step
-              </button>
+        {!currentStep.required &&
+          currentStepIndex > 0 &&
+          currentStepIndex < steps.length - 1 && (
+            <div className="flex-shrink-0 p-4 sm:p-6 pt-3 border-t">
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  className="min-h-11 px-4 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Skip this step
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
       </DialogContent>
     </Dialog>
   );

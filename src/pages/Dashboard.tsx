@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "@/components/layout/Header";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,21 +57,18 @@ const formatPlacement = (n: number) => {
 
 const quickActions = [
   {
-    number: "01",
     icon: Plus,
     title: "Create New Room",
     description: "Start a new game",
     action: "create",
   },
   {
-    number: "02",
     icon: DoorOpen,
     title: "Join Room",
     description: "Enter a room code",
     action: "join",
   },
   {
-    number: "03",
     icon: Grid3X3,
     title: "Public Rooms",
     description: "Find an open lobby",
@@ -178,7 +181,8 @@ const Dashboard = () => {
   const totalScore = user?.totalScore ?? 0;
   const winRate = gamesPlayed > 0 ? Math.round((gamesWon / gamesPlayed) * 100) : 0;
 
-  const isRecentLoading = isLoading || (Boolean(user) && recentGames === undefined);
+  const isRecentLoading =
+    isLoading || (Boolean(user) && recentGames === undefined);
 
   const containerVariants = {
     hidden: { opacity: 0 },
@@ -191,10 +195,10 @@ const Dashboard = () => {
   };
 
   const itemVariants = {
-    hidden: reduceMotion ? {} : { opacity: 0, y: 12 },
+    hidden: reduceMotion ? {} : { opacity: 0, y: 10 },
     visible: reduceMotion
       ? {}
-      : { opacity: 1, y: 0, transition: { duration: 0.25, ease: EASE_OUT } },
+      : { opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } },
   };
 
   return (
@@ -209,7 +213,7 @@ const Dashboard = () => {
       </Helmet>
 
       <Header />
-      <main className="container mx-auto pt-16 pb-10">
+      <main className="container mx-auto pt-8 pb-12">
         <h1 className="sr-only">User Dashboard</h1>
 
         <motion.div
@@ -218,7 +222,7 @@ const Dashboard = () => {
           variants={containerVariants}
         >
           <motion.section
-            className="mb-6 flex items-center justify-between gap-4"
+            className="mb-8 flex items-center justify-between gap-4"
             variants={itemVariants}
           >
             <div>
@@ -243,13 +247,17 @@ const Dashboard = () => {
                 onClick={handleSignOut}
                 aria-label="Sign out"
               >
-                <LogOut />
+                <LogOut aria-hidden="true" />
                 Sign Out
               </Button>
             </div>
           </motion.section>
 
-          <motion.section aria-labelledby="quick-actions" className="mb-8" variants={itemVariants}>
+          <motion.section
+            aria-labelledby="quick-actions"
+            className="mb-8"
+            variants={itemVariants}
+          >
             <h2 id="quick-actions" className="mb-3 font-display text-2xl">
               Quick Actions
             </h2>
@@ -265,12 +273,11 @@ const Dashboard = () => {
                 {quickActions.map((action, index) => (
                   <QuickActionCard
                     key={action.action}
-                    number={action.number}
                     icon={action.icon}
                     title={action.title}
                     description={action.description}
                     onClick={() => handleQuickAction(action.action)}
-                    delay={reduceMotion ? 0 : index * 0.05}
+                    delay={reduceMotion ? 0 : index * 0.04}
                     testId={
                       action.action === "create"
                         ? "create-room-button"
@@ -284,17 +291,11 @@ const Dashboard = () => {
             )}
           </motion.section>
 
-          {isReadyToHost && !hasPendingRoom && !isOpeningRoom && (
-            <motion.div className="mb-8" variants={itemVariants}>
-              <HostBillingPanel
-                surface="dashboard"
-                returnPath="/app/dashboard"
-                defaultOpen
-              />
-            </motion.div>
-          )}
-
-          <motion.section aria-labelledby="stats" className="mb-8" variants={itemVariants}>
+          <motion.section
+            aria-labelledby="stats"
+            className="mb-8"
+            variants={itemVariants}
+          >
             <h2 id="stats" className="mb-3 font-display text-2xl">
               Your Stats
             </h2>
@@ -307,22 +308,48 @@ const Dashboard = () => {
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-3 lg:grid-cols-4">
-                <StatCard icon={Gamepad2} label="Games Played" value={gamesPlayed} delay={reduceMotion ? 0 : 0.08} />
-                <StatCard icon={Trophy} label="Games Won" value={gamesWon} delay={reduceMotion ? 0 : 0.13} />
-                <StatCard icon={Sparkles} label="Total Score" value={totalScore} delay={reduceMotion ? 0 : 0.18} />
-                <StatCard icon={Percent} label="Win Rate" value={winRate} suffix="%" delay={reduceMotion ? 0 : 0.23} />
+                <StatCard
+                  icon={Gamepad2}
+                  label="Games Played"
+                  value={gamesPlayed}
+                  delay={reduceMotion ? 0 : 0.05}
+                />
+                <StatCard
+                  icon={Trophy}
+                  label="Games Won"
+                  value={gamesWon}
+                  delay={reduceMotion ? 0 : 0.09}
+                />
+                <StatCard
+                  icon={Sparkles}
+                  label="Total Score"
+                  value={totalScore}
+                  delay={reduceMotion ? 0 : 0.13}
+                />
+                <StatCard
+                  icon={Percent}
+                  label="Win Rate"
+                  value={winRate}
+                  suffix="%"
+                  delay={reduceMotion ? 0 : 0.17}
+                />
               </div>
             )}
           </motion.section>
 
-          <motion.section aria-labelledby="recent" className="mb-8" variants={itemVariants}>
+          <motion.section
+            aria-labelledby="recent"
+            className="mb-8"
+            variants={itemVariants}
+          >
             <div className="mb-3 flex items-center justify-between">
               <h2 id="recent" className="font-display text-2xl">
                 Recent Games
               </h2>
               {!isRecentLoading && recentGames && recentGames.length > 0 && (
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  Last {recentGames.length} {recentGames.length === 1 ? "match" : "matches"}
+                  Last {recentGames.length}{" "}
+                  {recentGames.length === 1 ? "match" : "matches"}
                 </span>
               )}
             </div>
@@ -348,14 +375,17 @@ const Dashboard = () => {
                     onClick={handleCreateRoomClick}
                     className="shrink-0"
                   >
-                    <Plus className="h-4 w-4" />
+                    <Plus className="h-4 w-4" aria-hidden="true" />
                     Create Room
                   </Button>
                 </CardContent>
               </Card>
             ) : (
               <Card>
-                <div className="divide-y divide-border" data-testid="recent-games-list">
+                <div
+                  className="divide-y divide-border"
+                  data-testid="recent-games-list"
+                >
                   {recentGames.map((game) => (
                     <article key={game.roomId} className="p-4">
                       <div className="flex items-center justify-between gap-4">
@@ -365,20 +395,26 @@ const Dashboard = () => {
                               {game.roomName}
                             </h3>
                             <Badge
-                              variant={game.placement === 1 ? "highlight" : "secondary"}
+                              variant={
+                                game.placement === 1 ? "highlight" : "secondary"
+                              }
                               className="tabular-nums"
                             >
                               {formatPlacement(game.placement)} place
                             </Badge>
                           </div>
                           <p className="text-sm text-muted-foreground tabular-nums">
-                            {new Date(game.finishedAt).toLocaleDateString(undefined, {
-                              year: "numeric",
-                              month: "short",
-                              day: "2-digit",
-                            })}{" "}
+                            {new Date(game.finishedAt).toLocaleDateString(
+                              undefined,
+                              {
+                                year: "numeric",
+                                month: "short",
+                                day: "2-digit",
+                              }
+                            )}{" "}
                             • {game.playerCount}{" "}
-                            {game.playerCount === 1 ? "player" : "players"} • {game.score} pts
+                            {game.playerCount === 1 ? "player" : "players"} •{" "}
+                            {game.score} pts
                           </p>
                         </div>
                         <Button
@@ -397,6 +433,16 @@ const Dashboard = () => {
               </Card>
             )}
           </motion.section>
+
+          {isReadyToHost && !hasPendingRoom && !isOpeningRoom && (
+            <motion.div className="mb-4" variants={itemVariants}>
+              <HostBillingPanel
+                surface="dashboard"
+                returnPath="/app/dashboard"
+                defaultOpen={false}
+              />
+            </motion.div>
+          )}
         </motion.div>
       </main>
 
@@ -414,7 +460,10 @@ const Dashboard = () => {
               maxLength={6}
               onChange={(e) =>
                 setRoomCode(
-                  e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
+                  e.target.value
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9]/g, "")
+                    .slice(0, 6)
                 )
               }
               className="min-h-12 text-center font-mono tracking-[0.15em] uppercase"
@@ -450,9 +499,14 @@ const Dashboard = () => {
               </div>
             ) : publicRooms.length === 0 ? (
               <div className="rounded-xl py-8 px-4 text-center border border-dashed border-border space-y-3">
-                <Users className="h-8 w-8 mx-auto text-muted-foreground/60" aria-hidden="true" />
+                <Users
+                  className="h-8 w-8 mx-auto text-muted-foreground/60"
+                  aria-hidden="true"
+                />
                 <div className="space-y-1">
-                  <p className="font-medium text-sm">No open public rooms right now</p>
+                  <p className="font-medium text-sm">
+                    No open public rooms right now
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     Spin up a public lobby and let others jump in.
                   </p>
@@ -465,7 +519,7 @@ const Dashboard = () => {
                     void handleCreateRoomClick();
                   }}
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" aria-hidden="true" />
                   Create Public Room
                 </Button>
               </div>
@@ -486,7 +540,8 @@ const Dashboard = () => {
                         </code>
                       </div>
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        Host: {room.hostName} • {room.playerCount}/{room.maxPlayers} players
+                        Host: {room.hostName} • {room.playerCount}/
+                        {room.maxPlayers} players
                       </p>
                     </div>
                     <Button
@@ -497,7 +552,10 @@ const Dashboard = () => {
                       className="shrink-0"
                     >
                       {isJoining ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <Loader2
+                          className="h-3.5 w-3.5 animate-spin"
+                          aria-hidden="true"
+                        />
                       ) : isFull ? (
                         "Full"
                       ) : (
@@ -529,15 +587,21 @@ interface StatCardProps {
   delay?: number;
 }
 
-function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCardProps) {
+function StatCard({
+  icon: Icon,
+  label,
+  value,
+  suffix = "",
+  delay = 0,
+}: StatCardProps) {
   const reduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.96 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: 0.25,
+        duration: 0.22,
         delay,
         ease: EASE_OUT,
       }}
@@ -546,12 +610,12 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2 mb-1">
             <div className="w-8 h-8 bg-primary/10 flex items-center justify-center rounded-lg">
-              <Icon className="h-4 w-4 text-primary transition-transform duration-200 ease-out group-hover:scale-110" />
+              <Icon className="h-4 w-4 text-primary transition-transform duration-200 ease-out group-hover:scale-110" aria-hidden="true" />
             </div>
           </div>
           <CardDescription>{label}</CardDescription>
           <CardTitle className="text-3xl tabular-nums">
-            <CountUp key={value} end={value} delay={delay + 0.1} />
+            <CountUp key={value} end={value} delay={delay + 0.08} />
             {suffix}
           </CardTitle>
         </CardHeader>
@@ -561,7 +625,6 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
 }
 
 interface QuickActionCardProps {
-  number: string;
   icon: LucideIcon;
   title: string;
   description: string;
@@ -571,7 +634,6 @@ interface QuickActionCardProps {
 }
 
 function QuickActionCard({
-  number,
   icon: Icon,
   title,
   description,
@@ -583,30 +645,24 @@ function QuickActionCard({
 
   return (
     <motion.div
-      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: 0.25,
+        duration: 0.22,
         delay,
         ease: EASE_OUT,
       }}
     >
       <Card className="relative transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
-        <div
-          className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-base tabular-nums flex items-center justify-center rounded-xl border-2 border-background shadow-md z-20"
-          aria-hidden="true"
-        >
-          {number}
-        </div>
-
         <button
+          type="button"
           onClick={onClick}
-          className="flex h-full w-full flex-col items-start rounded-2xl p-6 pt-8 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
+          className="flex h-full w-full flex-col items-start rounded-2xl p-6 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
           aria-label={title}
           data-testid={testId}
         >
           <div className="mb-3 w-12 h-12 border border-primary/30 bg-primary/5 rounded-xl flex items-center justify-center">
-            <Icon className="h-6 w-6 text-primary" />
+            <Icon className="h-6 w-6 text-primary" aria-hidden="true" />
           </div>
           <CardTitle>{title}</CardTitle>
           <CardDescription>{description}</CardDescription>

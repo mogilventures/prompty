@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   ArrowRight,
   Check,
+  ChevronDown,
   ExternalLink,
   Images,
   Monitor,
@@ -14,7 +15,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Wand2,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import {
@@ -25,6 +25,11 @@ import Header from "@/components/layout/Header";
 import SimpleFooter from "@/components/landing/SimpleFooter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -32,6 +37,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { getSafeStripeUrl } from "@/lib/externalUrls";
 import { getConvexErrorMessage } from "@/lib/errors";
+import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT } from "@/lib/sampleArtwork";
 
 const EVENT_OCCASIONS: ReadonlyArray<{
   readonly id: CustomDeckOccasion;
@@ -98,6 +104,9 @@ const COMPARISON_ROWS = [
   },
 ] as const;
 
+const HERO_SAMPLES = [SAMPLE_ARTWORK[0], SAMPLE_ARTWORK[3], SAMPLE_ARTWORK[1]] as const;
+const PRIMARY_CTA_LABEL = "Start my event — $49";
+
 const EventsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
@@ -141,6 +150,7 @@ const EventsPage = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [companyOrOccasion, setCompanyOrOccasion] = useState("");
+  const [showEventDetails, setShowEventDetails] = useState(false);
   const [eventDate, setEventDate] = useState("");
   const [groupSize, setGroupSize] = useState("8");
   const [notes, setNotes] = useState("");
@@ -148,7 +158,9 @@ const EventsPage = () => {
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   const scrollToBooking = () => {
-    bookingRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+    bookingRef.current?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
   };
 
   const handleCarryPreviewToForm = () => {
@@ -159,6 +171,7 @@ const EventsPage = () => {
     const jokes = [previewJoke1.trim(), previewJoke2.trim()].filter(Boolean);
     if (jokes.length > 0) {
       setNotes(`Inside jokes to include: ${jokes.join("; ")}`);
+      setShowEventDetails(true);
     }
     scrollToBooking();
   };
@@ -208,88 +221,129 @@ const EventsPage = () => {
       <Header />
 
       <main className="min-h-screen bg-background">
-        <section className="relative overflow-hidden border-b border-border">
-          <div className="relative container mx-auto px-4 py-16 md:py-24 max-w-5xl">
-            <motion.div
-              initial={reduceMotion ? undefined : { opacity: 0, y: 18 }}
-              animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
-              className="text-center space-y-6"
-            >
-              <Badge
-                variant="secondary"
-                className="border-transparent bg-highlight px-3 py-1 text-xs text-highlight-foreground"
+        <section className="relative overflow-x-clip border-b border-border">
+          <div className="container mx-auto px-4 py-12 md:py-20 max-w-6xl">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                className="lg:col-span-7 text-center lg:text-left space-y-5"
               >
-                Guest of Honor Event Kit · $49 One-Time
-              </Badge>
+                <Badge
+                  variant="secondary"
+                  className="border-transparent bg-highlight px-3 py-1 text-xs font-semibold text-highlight-foreground"
+                >
+                  Guest of Honor Event Kit · $49 One-Time
+                </Badge>
 
-              <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.05] text-balance max-w-4xl mx-auto">
-                The $49 party centerpiece that out-laughs a $1,500 photo booth
-              </h1>
+                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.15] text-balance">
+                  The $49 party centerpiece that out-laughs a $1,500 photo booth
+                </h1>
 
-              <p className="mx-auto max-w-2xl text-lg md:text-xl text-muted-foreground">
-                Built for bachelorette weekends, rehearsal dinners, and milestone birthdays. Turn your group&apos;s inside jokes into a custom AI art party game on the big screen — everyone joins by QR code, zero downloads required.
-              </p>
+                <p className="max-w-2xl mx-auto lg:mx-0 text-lg md:text-xl text-muted-foreground leading-relaxed">
+                  Built for bachelorette weekends, rehearsal dinners, and milestone birthdays. Turn your group&apos;s inside jokes into a custom AI art party game on the big screen — everyone joins by QR code, zero downloads required.
+                </p>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
-                {stripeCheckoutUrl ? (
-                  <Button
-                    asChild
-                    size="xl"
-                    className="w-full sm:w-auto py-3 whitespace-normal"
-                  >
-                    <a
-                      href={stripeCheckoutUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
+                  {stripeCheckoutUrl ? (
+                    <Button
+                      asChild
+                      size="xl"
+                      className="w-full sm:w-auto py-3 whitespace-normal"
                     >
-                      Buy Event Kit — $49
-                      <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
-                    </a>
-                  </Button>
-                ) : (
+                      <a
+                        href={stripeCheckoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {PRIMARY_CTA_LABEL}
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="xl"
+                      onClick={scrollToBooking}
+                      className="w-full sm:w-auto py-3 whitespace-normal"
+                    >
+                      {PRIMARY_CTA_LABEL}
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </Button>
+                  )}
+
                   <Button
                     type="button"
                     size="xl"
+                    variant="outline"
                     onClick={scrollToBooking}
                     className="w-full sm:w-auto py-3 whitespace-normal"
                   >
-                    Reserve Event Kit — $49
-                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                    Prefer to talk? Tell us about it ↓
                   </Button>
-                )}
+                </div>
 
-                <Button
-                  type="button"
-                  size="xl"
-                  variant="outline"
-                  onClick={() => {
-                    document
-                      .getElementById("deck-preview")
-                      ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
-                  }}
-                  className="w-full sm:w-auto py-3 whitespace-normal"
-                >
-                  <Wand2 className="h-4 w-4 mr-1 shrink-0" aria-hidden="true" />
-                  Preview Deck
-                </Button>
-              </div>
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 pt-1 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    One-time $49 · No subscription
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Up to 12 players per room
+                  </span>
+                  <Link
+                    to="/#live-demo"
+                    className="font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    Play a free round first →
+                  </Link>
+                </div>
+              </motion.div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
-                  One-time $49 · No subscription
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Up to 12 players per room
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Built-in prompt safety guardrails
-                </span>
-              </div>
-            </motion.div>
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26, delay: 0.08, ease: [0.23, 1, 0.32, 1] }}
+                className="lg:col-span-5"
+              >
+                <div className="rounded-2xl border border-border bg-card p-3 shadow-md space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground px-1">
+                    Real party artwork · Prompt: “{SAMPLE_ROUND_PROMPT}”
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="col-span-2 relative aspect-[16/10] overflow-hidden rounded-lg bg-muted">
+                      <img
+                        src={HERO_SAMPLES[0].src}
+                        alt={HERO_SAMPLES[0].alt}
+                        width={512}
+                        height={512}
+                        loading="eager"
+                        decoding="async"
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
+                      />
+                    </div>
+                    {HERO_SAMPLES.slice(1).map((sample) => (
+                      <div
+                        key={sample.id}
+                        className="relative aspect-square overflow-hidden rounded-lg bg-muted"
+                      >
+                        <img
+                          src={sample.src}
+                          alt={sample.alt}
+                          width={512}
+                          height={512}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            </div>
           </div>
         </section>
 
@@ -338,8 +392,7 @@ const EventsPage = () => {
               </p>
             </div>
 
-            <Card className="relative border-primary/60 bg-card">
-
+            <Card className="relative border-primary/50 bg-card">
               <CardContent className="p-6 space-y-6">
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Choose event occasion">
                   {EVENT_OCCASIONS.map((item) => {
@@ -463,7 +516,7 @@ const EventsPage = () => {
                     className="w-full sm:w-auto shrink-0 py-2 whitespace-normal"
                   >
                     Use These Jokes
-                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>
@@ -516,10 +569,10 @@ const EventsPage = () => {
                 Concierge Booking &amp; Setup
               </p>
               <h2 className="font-display text-2xl sm:text-4xl">
-                Reserve Your $49 Guest of Honor Kit
+                Get Your $49 Guest of Honor Kit
               </h2>
               <p className="text-muted-foreground">
-                Tell us about your event and we&apos;ll follow up by email with your private room setup details, custom deck checklist, and invoice.
+                Share the basics below and we&apos;ll email your private room setup, custom deck checklist, and invoice.
               </p>
             </div>
 
@@ -548,8 +601,8 @@ const EventsPage = () => {
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Pay $49 Now
-                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                            {PRIMARY_CTA_LABEL}
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}
@@ -586,65 +639,87 @@ const EventsPage = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="event-occasion">Occasion &amp; Honoree</Label>
-                        <Input
-                          id="event-occasion"
-                          required
-                          value={companyOrOccasion}
-                          onChange={(e) => setCompanyOrOccasion(e.target.value)}
-                          placeholder="Maya's Austin Bachelorette"
-                          maxLength={120}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="event-group-size">Group Size</Label>
-                        <Input
-                          id="event-group-size"
-                          type="number"
-                          min={2}
-                          max={500}
-                          required
-                          value={groupSize}
-                          onChange={(e) => setGroupSize(e.target.value)}
-                          className="tabular-nums"
-                        />
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground -mt-2">
-                      Up to 12 players per room. For 13–500 guests, we coordinate multi-room setup.
-                    </p>
-
                     <div className="space-y-1.5">
-                      <Label htmlFor="event-date">Event Date (Optional)</Label>
+                      <Label htmlFor="event-occasion">Occasion &amp; Honoree</Label>
                       <Input
-                        id="event-date"
-                        type="date"
-                        value={eventDate}
-                        onChange={(e) => setEventDate(e.target.value)}
+                        id="event-occasion"
+                        required
+                        value={companyOrOccasion}
+                        onChange={(e) => setCompanyOrOccasion(e.target.value)}
+                        placeholder="Maya's Austin Bachelorette"
+                        maxLength={120}
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label htmlFor="event-notes">
-                        Inside Jokes or Concierge Notes (Optional)
-                      </Label>
-                      <Textarea
-                        id="event-notes"
-                        rows={3}
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Share a couple inside jokes, favorite spots, or anything you want pre-loaded in your private deck."
-                        maxLength={1000}
-                      />
-                    </div>
+                    <Collapsible
+                      open={showEventDetails}
+                      onOpenChange={setShowEventDetails}
+                    >
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="px-2 text-muted-foreground hover:text-foreground"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 transition-transform duration-150",
+                              showEventDetails && "rotate-180"
+                            )}
+                            aria-hidden="true"
+                          />
+                          Add event details
+                        </Button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="pt-3 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="event-group-size">Group Size</Label>
+                            <Input
+                              id="event-group-size"
+                              type="number"
+                              min={2}
+                              max={500}
+                              value={groupSize}
+                              onChange={(e) => setGroupSize(e.target.value)}
+                              className="tabular-nums"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              Up to 12 per room; multi-room coordinated for 13+.
+                            </p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="event-date">Event Date (Optional)</Label>
+                            <Input
+                              id="event-date"
+                              type="date"
+                              value={eventDate}
+                              onChange={(e) => setEventDate(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor="event-notes">
+                            Inside Jokes or Notes (Optional)
+                          </Label>
+                          <Textarea
+                            id="event-notes"
+                            rows={3}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            placeholder="Share a couple inside jokes, favorite spots, or anything you want pre-loaded in your private deck."
+                            maxLength={1000}
+                          />
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
 
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                       <span>
-                        100% text-prompt &amp; inside-joke creative party game — browser join, zero downloads required.
+                        Browser join, zero downloads, and built-in safety guardrails for every guest.
                       </span>
                     </div>
 
@@ -656,7 +731,7 @@ const EventsPage = () => {
                         className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-event-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : "Request Event Kit"}
+                        {submitting ? "Sending Request..." : PRIMARY_CTA_LABEL}
                       </Button>
                       {stripeCheckoutUrl && (
                         <Button
@@ -671,7 +746,7 @@ const EventsPage = () => {
                             rel="noopener noreferrer"
                           >
                             Pay $49 Directly
-                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}

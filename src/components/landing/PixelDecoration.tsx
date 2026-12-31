@@ -73,15 +73,15 @@ export const PixelDecoration = ({
 
   return (
     <motion.div
-      initial={reduceMotion ? undefined : { scale: 0.92, opacity: 0 }}
+      initial={reduceMotion ? undefined : { scale: 0.95, opacity: 0 }}
       animate={reduceMotion ? undefined : { scale: 1, opacity: 1 }}
       transition={{
-        type: "spring",
-        stiffness: 400,
-        damping: 15,
-        delay,
+        duration: 0.2,
+        ease: [0.23, 1, 0.32, 1],
+        delay: Math.min(delay, 0.15),
       }}
       className={cn(
+        "pointer-events-none select-none",
         colorMap[color],
         !reduceMotion && floatSpeedMap[floatSpeed],
         "motion-reduce:transform-none",

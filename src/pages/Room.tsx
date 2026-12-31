@@ -7,7 +7,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Bot, Check, Crown, Loader2, Pencil, Users, Play, Settings, UserX, LogOut, Clock, Sparkles, ShieldCheck, Wand2, X } from "lucide-react";
+import {
+  Bot,
+  Check,
+  Crown,
+  Loader2,
+  LogOut,
+  Pencil,
+  Play,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Users,
+  UserX,
+  Volume2,
+  VolumeX,
+  Wand2,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import LobbyShareCard from "@/components/room/LobbyShareCard";
 import RoomSettingsDialog from "@/components/room/RoomSettingsDialog";
@@ -29,6 +46,7 @@ import { isRoomWorkSafe } from "../../convex/lib/moderation";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { HostBillingPanel, type QuotaBlock } from "@/components/billing/HostBillingPanel";
 import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
+import { cn } from "@/lib/utils";
 
 const Room = () => {
   const { roomId } = useParams<{ roomId: string }>();
@@ -37,7 +55,7 @@ const Room = () => {
   const { user, isLoading: userLoading, isAuthenticated } = useAuth();
   const updateUsername = useMutation(api.users.updateUsername);
   const setupGuestProfile = useMutation(api.users.setupGuestProfile);
-  
+
   const {
     roomState,
     isHost,
@@ -56,6 +74,7 @@ const Room = () => {
   const [isEditingGuestName, setIsEditingGuestName] = useState(false);
   const [guestNameDraft, setGuestNameDraft] = useState("");
   const [isSavingGuestName, setIsSavingGuestName] = useState(false);
+  const [isTogglingVoice, setIsTogglingVoice] = useState(false);
   const reduceMotion = useReducedMotion();
   const [isStartStalled, setIsStartStalled] = useState(false);
   const startingSince =
@@ -71,12 +90,12 @@ const Room = () => {
     );
     return () => clearTimeout(timer);
   }, [startingSince]);
-  
+
   const showUsernameDialog =
     !userLoading && isAuthenticated && user && !user.isAnonymous && !user.username;
 
   useEffect(() => {
-    const code = roomState?.room?.code || 'Unknown';
+    const code = roomState?.room?.code || "Unknown";
     document.title = `Room ${code} — Prompty`;
     const meta = document.querySelector('meta[name="description"]');
     if (meta) {
@@ -89,10 +108,10 @@ const Room = () => {
 
   const handleGameStart = async () => {
     if (!canStartGame || !roomId) {
-      toast.error("Cannot start game yet");
+      toast.error("Need 2+ players to start");
       return;
     }
-    
+
     try {
       const result = await handleStartGame();
       if (result && result.ok === false) {
@@ -111,10 +130,24 @@ const Room = () => {
     }
   };
 
+  const handleToggleVoiceHost = async () => {
+    if (!roomState || !isHost || isTogglingVoice) return;
+    const current = roomState.room.settings.enableVoiceHost ?? true;
+    setIsTogglingVoice(true);
+    try {
+      await handleUpdateSettings({ enableVoiceHost: !current });
+      toast.success(!current ? "Voice Host turned on" : "Voice Host muted");
+    } catch (error) {
+      toast.error(getConvexErrorMessage(error, "Could not update Voice Host."));
+    } finally {
+      setIsTogglingVoice(false);
+    }
+  };
+
   const handleUsernameSaved = async (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    
+
     try {
       await updateUsername({ username: trimmed });
     } catch (error) {
@@ -154,27 +187,29 @@ const Room = () => {
 
   if (userLoading || roomLoading) {
     return (
-      <main className="container mx-auto min-h-screen px-4 py-16">
+      <>
         <Header />
-        <div className="pt-16 flex justify-center">
+        <main className="container mx-auto min-h-screen px-4 py-16 flex justify-center">
           <Loader2 className="h-8 w-8 animate-spin" />
-        </div>
-      </main>
+        </main>
+      </>
     );
   }
 
   if (!roomState) {
     return (
-      <main className="container mx-auto min-h-screen px-4 py-16">
+      <>
         <Helmet>
           <title>Room not found — Prompty</title>
           <meta name="description" content="The room you requested was not found." />
         </Helmet>
         <Header />
-        <div className="pt-16">
+        <main className="container mx-auto min-h-screen px-4 py-16">
           <Card className="max-w-md mx-auto p-6">
             <h1 className="font-display text-2xl mb-4">Room not found</h1>
-            <p className="text-muted-foreground mb-6">This room doesn't exist or has been deleted.</p>
+            <p className="text-muted-foreground mb-6">
+              This room doesn&apos;t exist or has been deleted.
+            </p>
             <Button
               onClick={() => navigate(user?.isAnonymous ? "/" : "/app/dashboard")}
               variant="outline"
@@ -183,18 +218,29 @@ const Room = () => {
               {user?.isAnonymous ? "← Back to Home" : "← Back to Dashboard"}
             </Button>
           </Card>
-        </div>
-      </main>
+        </main>
+      </>
     );
   }
 
   const { room, players } = roomState;
-  const connectedPlayers = players.filter(p => p.status === "connected");
+  const connectedPlayers = players.filter((p) => p.status === "connected");
   const canHostStart = isHost && (room.status === "waiting" || isStartStalled);
   const canManageDeck = isHost && room.status === "waiting" && !user?.isAnonymous;
+  const canCastBigScreen = isHost && !user?.isAnonymous;
   const isGuestHost = Boolean(isHost && user?.isAnonymous && !room.isSolo);
+  const voiceHostEnabled = room.settings.enableVoiceHost ?? true;
   const startLabel = isStartStalled ? "Retry Start" : "Start Game";
+  const startButtonText = canStartGame
+    ? startLabel
+    : "Need 2+ players to start";
   const isFull = connectedPlayers.length >= room.settings.maxPlayers;
+
+  const packSummary = room.customDeck
+    ? `Deck: ${room.customDeck.title}`
+    : room.settings.categories && room.settings.categories.length > 0
+      ? room.settings.categories.map(getPromptPackLabel).join(", ")
+      : "All Mix";
 
   return (
     <>
@@ -207,84 +253,246 @@ const Room = () => {
         <link rel="canonical" href={`${window.location.origin}/room/${room._id}`} />
       </Helmet>
       <Header />
-      <main className="container mx-auto min-h-screen px-4 pt-16 pb-28">
-        <h1 className="sr-only">Room Lobby {room.code}</h1>
+      <main className="container mx-auto max-w-5xl min-h-screen px-4 pt-6 pb-28 md:pb-12 space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-display [overflow-wrap:anywhere]">
+              {room.name}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-muted-foreground tabular-nums">
+              <span>{room.settings.roundsPerGame} rounds</span>
+              <span aria-hidden="true">·</span>
+              <span>{room.settings.timePerRound}s/round</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate max-w-[220px]">{packSummary}</span>
+              {isRoomWorkSafe(room.settings) && (
+                <Badge variant="secondary" className="gap-1">
+                  <ShieldCheck className="h-3 w-3 text-primary" aria-hidden="true" />
+                  Work-Safe
+                </Badge>
+              )}
+            </div>
+          </div>
 
-        <motion.div
-          initial={reduceMotion ? undefined : { opacity: 0, y: 20 }}
-          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
-        >
-          <Card className="mb-6 relative">
-            <CardHeader>
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0">
-                  <CardTitle className="text-2xl font-display [overflow-wrap:anywhere]">{room.name}</CardTitle>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Room Lobby · {connectedPlayers.length}/{room.settings.maxPlayers} players ready
-                  </p>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {isHost && room.status === "waiting" && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleToggleVoiceHost()}
+                disabled={isTogglingVoice}
+                aria-pressed={voiceHostEnabled}
+                data-testid="toggle-voice-host-btn"
+                className={cn(
+                  "min-h-10",
+                  voiceHostEnabled && "border-primary/50 bg-primary/10 text-foreground"
+                )}
+              >
+                {voiceHostEnabled ? (
+                  <Volume2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                )}
+                Voice Host: {voiceHostEnabled ? "On" : "Off"}
+              </Button>
+            )}
+
+            {canManageDeck && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowCustomDeck(true)}
+                data-testid="open-custom-deck-btn"
+                className="min-h-10"
+              >
+                <Wand2 className="h-4 w-4" aria-hidden="true" />
+                Custom Deck
+              </Button>
+            )}
+
+            {isHost && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowSettings(true)}
+                className="min-h-10"
+              >
+                <Settings className="h-4 w-4" aria-hidden="true" />
+                Settings
+              </Button>
+            )}
+
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLeaveRoom}
+              aria-label="Leave Room"
+              className="min-h-10 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              Leave
+            </Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5">
+            <LobbyShareCard
+              roomId={room._id}
+              roomCode={room.code}
+              roomName={room.name}
+              hostRoomId={canCastBigScreen ? room._id : undefined}
+            />
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Users className="h-5 w-5 text-primary" aria-hidden="true" />
+                    Players
+                  </CardTitle>
+                  <Badge
+                    variant="secondary"
+                    className="tabular-nums font-semibold"
+                    data-testid="player-count"
+                  >
+                    {connectedPlayers.length}/{room.settings.maxPlayers}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {isFull && (
+                  <div
+                    className="rounded-xl border border-warning bg-warning/15 p-3 text-sm"
+                    role="status"
+                  >
+                    Room is full
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <AnimatePresence initial={false}>
+                    {players.map((player) => (
+                      <motion.div
+                        key={player._id}
+                        initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
+                        transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-secondary/70 border border-border/60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="relative shrink-0">
+                            <Avatar className="h-9 w-9">
+                              <AvatarFallback className="bg-primary/10 text-foreground font-display text-sm">
+                                {player.displayName.charAt(0).toUpperCase()}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background ${
+                                player.status === "connected"
+                                  ? "bg-success"
+                                  : "bg-muted-foreground"
+                              }`}
+                              aria-label={
+                                player.status === "connected"
+                                  ? "connected"
+                                  : "disconnected"
+                              }
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="truncate text-sm font-medium">
+                                {player.displayName}
+                              </p>
+                              {player.isHost && (
+                                <Badge variant="secondary" className="gap-1 px-1.5 py-0 text-[11px]">
+                                  <Crown className="h-3 w-3" aria-hidden="true" />
+                                  Host
+                                </Badge>
+                              )}
+                              {player.isBot && (
+                                <Badge
+                                  variant="outline"
+                                  className="gap-1 px-1.5 py-0 text-[11px] border-warning/60 bg-warning/20 text-foreground"
+                                  data-testid="bot-badge"
+                                >
+                                  <Bot className="h-3 w-3" aria-hidden="true" />
+                                  BOT
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground truncate">
+                              {player.isBot
+                                ? "Swaps out if a friend joins"
+                                : player.status === "connected"
+                                  ? "Ready"
+                                  : player.status === "disconnected"
+                                    ? "Reconnecting..."
+                                    : "Removed"}
+                            </p>
+                          </div>
+                        </div>
+
+                        {isHost &&
+                          !player.isHost &&
+                          player.status === "connected" && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleKickPlayer(player._id)}
+                              aria-label={`Kick ${player.displayName}`}
+                              className="h-9 w-9 shrink-0"
+                            >
+                              <UserX className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          )}
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
 
-              <div className="flex flex-wrap gap-2">
-                {canManageDeck && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setShowCustomDeck(true)}
-                    data-testid="open-custom-deck-btn"
-                  >
-                    <Wand2 className="h-4 w-4" aria-hidden="true" />
-                    {room.customDeck ? "Edit Deck" : "Inside-Joke Deck"}
-                  </Button>
+                {connectedPlayers.length < 2 && (
+                  <p className="text-sm text-muted-foreground text-center pt-1">
+                    Share the QR code or room code to bring friends in.
+                  </p>
                 )}
-                {isHost && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setShowSettings(true)}
-                  >
-                    <Settings className="h-4 w-4" />
-                    Settings
-                  </Button>
-                )}
+              </CardContent>
+            </Card>
+
+            <div className="hidden md:block">
+              {canHostStart ? (
                 <Button
-                  variant="destructive"
-                  onClick={handleLeaveRoom}
+                  size="xl"
+                  onClick={() => void handleGameStart()}
+                  disabled={!canStartGame}
+                  aria-label={startButtonText}
+                  className="w-full"
                 >
-                  <LogOut className="h-4 w-4" />
-                  Leave
+                  <Play className="h-5 w-5" aria-hidden="true" />
+                  {startButtonText}
                 </Button>
-              </div>
+              ) : !isHost && room.status === "waiting" ? (
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card py-4 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Waiting for host to start the game</span>
+                </div>
+              ) : (
+                <div className="text-center text-muted-foreground py-3">
+                  Game is {room.status}
+                </div>
+              )}
             </div>
-          </CardHeader>
-        </Card>
-        </motion.div>
-
-        <motion.div
-          initial={reduceMotion ? undefined : { opacity: 0, y: 16 }}
-          animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.05, ease: [0.23, 1, 0.32, 1] }}
-        >
-          <LobbyShareCard
-            roomId={room._id}
-            roomCode={room.code}
-            roomName={room.name}
-            hostRoomId={isHost ? room._id : undefined}
-            className="mb-6"
-          />
-        </motion.div>
-
-        {isHost && !user?.isAnonymous && room.status === "waiting" && (
-          <HostBillingPanel
-            surface="room"
-            returnPath={`/room/${room._id}`}
-            roomId={room._id}
-            quotaBlock={quotaBlock}
-            className="mb-6"
-          />
-        )}
+          </div>
+        </div>
 
         {isGuestHost && (
           <div
-            className="rounded-2xl mb-6 p-4 border border-primary/50 bg-primary/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm"
+            className="rounded-2xl p-4 border border-primary/40 bg-primary/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm"
             role="status"
             data-testid="guest-host-trial-banner"
           >
@@ -295,7 +503,11 @@ const Room = () => {
                   Free guest trial room ({GUEST_HOST_MAX_ROUNDS} rounds) — sign in at Game Over to host unlimited games
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Hosting as <span className="font-medium text-foreground">{user?.displayName || GUEST_HOST_DEFAULT_NAME}</span> · Up to {GUEST_HOST_MAX_PLAYERS} players
+                  Hosting as{" "}
+                  <span className="font-medium text-foreground">
+                    {user?.displayName || GUEST_HOST_DEFAULT_NAME}
+                  </span>{" "}
+                  · Up to {GUEST_HOST_MAX_PLAYERS} players
                 </p>
               </div>
             </div>
@@ -362,269 +574,50 @@ const Room = () => {
 
         {room.isSolo && (
           <div
-            className="rounded-2xl mb-6 p-4 border border-primary/50 bg-primary/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+            className="rounded-2xl p-4 border border-primary/40 bg-primary/10 flex items-center gap-2.5 text-sm"
             role="status"
             data-testid="solo-hotswap-banner"
           >
-            <div className="flex items-center gap-2.5">
-              <Bot className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
-              <span>
-                <strong>Solo Mode with AI Gremlins:</strong> Visibly-labeled bots are ready to play now. Share the room code or QR anytime — friends who join automatically hot-swap into a bot seat!
-              </span>
-            </div>
+            <Bot className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
+            <span>
+              <strong>Solo Match:</strong> AI opponents are ready right away. Share the room code anytime — friends who join automatically take a seat.
+            </span>
           </div>
         )}
 
-        {isFull && (
-          <motion.div 
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-4 rounded-xl border border-warning bg-warning/15 p-3 text-sm"
-            role="status"
-          >
-            Room is full
-          </motion.div>
+        {isHost && !user?.isAnonymous && room.status === "waiting" && (
+          <HostBillingPanel
+            surface="room"
+            returnPath={`/room/${room._id}`}
+            roomId={room._id}
+            quotaBlock={quotaBlock}
+          />
         )}
-
-        <div className="grid grid-cols-3 gap-4 mb-6">
-          <Card className="p-4 text-center">
-            <p className="text-sm text-muted-foreground">Status</p>
-            <Badge className="mt-1" variant={room.status === 'waiting' ? 'default' : 'secondary'}>
-              {room.status}
-            </Badge>
-          </Card>
-          <Card className="p-4 text-center">
-            <p className="text-sm text-muted-foreground">Players</p>
-            <p className="font-display text-2xl tabular-nums mt-1" data-testid="player-count">
-              {connectedPlayers.length}/{room.settings.maxPlayers}
-            </p>
-          </Card>
-          <Card className="p-4 text-center">
-            <p className="text-sm text-muted-foreground">Rounds</p>
-            <p className="font-display text-2xl tabular-nums mt-1">
-              {room.settings.roundsPerGame}
-            </p>
-          </Card>
-        </div>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Players ({connectedPlayers.length}/{room.settings.maxPlayers})
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-              <AnimatePresence>
-                {players.map((player) => (
-                  <motion.div
-                    key={player._id}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    className="flex items-center justify-between p-3 rounded-lg bg-secondary"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="relative">
-                        <Avatar className="h-10 w-10">
-                          <AvatarFallback className="bg-primary/10 text-foreground">
-                            {player.displayName.charAt(0).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span
-                          className={`absolute -bottom-1 -right-1 h-3 w-3 rounded-full border-2 border-background ${
-                            player.status === "connected" ? "bg-success" : "bg-muted-foreground"
-                          }`}
-                          aria-label={player.status === "connected" ? "connected" : "disconnected"}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="truncate font-medium">{player.displayName}</p>
-                          {player.isHost && (
-                            <Badge variant="secondary" className="inline-flex items-center gap-1">
-                              <Crown className="h-3 w-3" /> Host
-                            </Badge>
-                          )}
-                          {player.isBot && (
-                            <Badge
-                              variant="outline"
-                              className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                              data-testid="bot-badge"
-                            >
-                              <Bot className="h-3 w-3" aria-hidden="true" />
-                              BOT · GREMLIN
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {player.isBot
-                            ? "AI Opponent (hot-swaps if a friend joins)"
-                            : player.status === "connected"
-                              ? "Online"
-                              : player.status === "disconnected"
-                                ? "Reconnecting..."
-                                : "Kicked"}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    {isHost && !player.isHost && player.status === "connected" && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleKickPlayer(player._id)}
-                        aria-label={`Kick ${player.displayName}`}
-                      >
-                        <UserX className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            </div>
-            {connectedPlayers.length < 2 && (
-              <p className="mt-3 text-sm text-muted-foreground text-center">
-                Waiting for more players to join...
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>Game Settings</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                <span>Time per round: {room.settings.timePerRound}s</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-muted-foreground" />
-                <span>Max players: {room.settings.maxPlayers}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span>Rounds: {room.settings.roundsPerGame}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span>Private: {room.settings.isPrivate ? "Yes" : "No"}</span>
-              </div>
-            </div>
-            <div className="mt-4 pt-4 border-t border-border space-y-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
-                <span className="text-muted-foreground">Prompt Source:</span>
-                {room.customDeck ? (
-                  <>
-                    <Badge variant="default">
-                      Private Deck: {room.customDeck.title} ({room.customDeck.promptCount} cards)
-                    </Badge>
-                    {canManageDeck && (
-                      <button
-                        type="button"
-                        onClick={() => setShowCustomDeck(true)}
-                        className="text-xs text-primary hover:underline"
-                      >
-                        Manage
-                      </button>
-                    )}
-                  </>
-                ) : room.settings.categories && room.settings.categories.length > 0 ? (
-                  room.settings.categories.map((category) => (
-                    <Badge key={category} variant="secondary">
-                      {getPromptPackLabel(category)}
-                    </Badge>
-                  ))
-                ) : (
-                  <Badge variant="outline">
-                    All Mix (216 prompts)
-                  </Badge>
-                )}
-                {isRoomWorkSafe(room.settings) && (
-                  <Badge variant="secondary" className="gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    Work-Safe Strict
-                  </Badge>
-                )}
-              </div>
-              {canManageDeck && !room.customDeck && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/40 px-3 py-2.5">
-                  <p className="text-xs text-muted-foreground">
-                    Hosting a birthday, bachelorette, or team offsite? Build a private 12-card inside-joke deck in 60 seconds.
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setShowCustomDeck(true)}
-                    className="shrink-0"
-                  >
-                    <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Build Custom Deck
-                  </Button>
-                </div>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <section className="mt-8 hidden md:block">
-          {canHostStart ? (
-            <div className="space-y-4">
-              <Button
-                size="xl"
-                onClick={handleGameStart}
-                disabled={!canStartGame}
-                aria-label={startLabel}
-                className="w-full"
-              >
-                <Play className="h-5 w-5" />
-                {canStartGame ? startLabel : "Need at least 2 players to start"}
-              </Button>
-            </div>
-          ) : !isHost && room.status === "waiting" ? (
-            <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground py-4">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Waiting for host to start the game</span>
-            </div>
-          ) : (
-            <div className="text-center text-muted-foreground">
-              Game is {room.status}
-            </div>
-          )}
-        </section>
       </main>
 
-      <div className="mobile-bottom-bar fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/90 backdrop-blur md:hidden">
-        <div className="container mx-auto flex items-center gap-3 px-4 py-3">
+      <div className="mobile-bottom-bar fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background/95 backdrop-blur md:hidden">
+        <div className="container mx-auto px-4 py-3">
           {canHostStart ? (
             <Button
-              className="min-w-0 flex-1 whitespace-normal"
+              className="w-full whitespace-normal"
               size="lg"
-              onClick={handleGameStart}
+              onClick={() => void handleGameStart()}
               disabled={!canStartGame}
-              aria-label={startLabel}
+              aria-label={startButtonText}
             >
-              <Play className="h-4 w-4" />
-              {startLabel}
+              <Play className="h-4 w-4" aria-hidden="true" />
+              {startButtonText}
             </Button>
           ) : !isHost && room.status === "waiting" ? (
-            <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Waiting for host...</span>
+            <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>Waiting for host to start...</span>
             </div>
           ) : (
-            <div className="flex-1 text-center text-muted-foreground">
+            <div className="py-2 text-center text-sm text-muted-foreground">
               Game is {room.status}
             </div>
           )}
-          <Button variant="outline" size="lg" onClick={handleLeaveRoom} aria-label="Leave Room">
-            <LogOut className="h-4 w-4" />
-            Leave
-          </Button>
         </div>
       </div>
 
@@ -639,7 +632,7 @@ const Room = () => {
             timePerRound: room.settings.timePerRound,
             isPrivate: room.settings.isPrivate,
             categories: room.settings.categories ?? [],
-            enableVoiceHost: room.settings.enableVoiceHost ?? true,
+            enableVoiceHost: voiceHostEnabled,
             workSafeStrict: room.settings.workSafeStrict ?? false,
           }}
           onClose={() => setShowSettings(false)}
@@ -656,9 +649,9 @@ const Room = () => {
         />
       )}
 
-      <UsernameDialog 
-        open={!!showUsernameDialog} 
-        onSubmit={handleUsernameSaved} 
+      <UsernameDialog
+        open={!!showUsernameDialog}
+        onSubmit={handleUsernameSaved}
         onClose={handleUsernameDialogClose}
       />
     </>

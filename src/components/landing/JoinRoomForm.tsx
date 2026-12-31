@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { LogIn, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getAttribution } from "@/lib/analytics";
@@ -9,6 +9,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { toast } from "sonner";
 import UsernameDialog from "@/components/auth/UsernameDialog";
+import { cn } from "@/lib/utils";
 
 const ROOM_CODE_LENGTH = 6;
 const ROOM_CODE_REGEX = /^[A-Z0-9]{6}$/;
@@ -24,16 +25,19 @@ export const JoinRoomForm = () => {
   const updateUsername = useMutation(api.users.updateUsername);
   const joinRoom = useMutation(api.rooms.join.joinRoom);
 
-  const navigateToRoom = useCallback((roomId: string) => {
-    navigate(`/room/${roomId}`);
-    toast.success("Joined room successfully!", {
-      description: "Welcome to the game room.",
-    });
-  }, [navigate]);
+  const navigateToRoom = useCallback(
+    (roomId: string) => {
+      navigate(`/room/${roomId}`);
+      toast.success("Joined room successfully!", {
+        description: "Welcome to the game room.",
+      });
+    },
+    [navigate]
+  );
 
   const getErrorMessage = useCallback((backendError: string): string => {
     if (backendError.includes("Room not found")) {
-      return "Room not found. Please check the code and try again.";
+      return "Room not found. Check the 6-character code and try again.";
     }
     if (backendError.includes("Room is full")) {
       return "This room is full. Try joining a different room.";
@@ -50,7 +54,10 @@ export const JoinRoomForm = () => {
     if (backendError.includes("Not authenticated")) {
       return "Authentication required. Please try again.";
     }
-    if (backendError.includes("complete onboarding") || backendError.includes("set a nickname")) {
+    if (
+      backendError.includes("complete onboarding") ||
+      backendError.includes("set a nickname")
+    ) {
       return "Please complete your profile setup first.";
     }
     return DEFAULT_ERROR_MESSAGE;
@@ -62,11 +69,14 @@ export const JoinRoomForm = () => {
     const normalizedCode = code.toUpperCase();
 
     if (!ROOM_CODE_REGEX.test(normalizedCode)) {
-      setError(`Please enter a valid ${ROOM_CODE_LENGTH}-character room code`);
+      setError(`Enter a ${ROOM_CODE_LENGTH}-character room code.`);
       return;
     }
 
-    if (!isAuthenticated || (user?.isAnonymous && (!user.onboardingCompleted || !user.displayName))) {
+    if (
+      !isAuthenticated ||
+      (user?.isAnonymous && (!user.onboardingCompleted || !user.displayName))
+    ) {
       navigate(`/join/${normalizedCode}`);
       return;
     }
@@ -79,7 +89,10 @@ export const JoinRoomForm = () => {
     setIsJoining(true);
 
     try {
-      const result = await joinRoom({ code: normalizedCode, attribution: getAttribution() });
+      const result = await joinRoom({
+        code: normalizedCode,
+        attribution: getAttribution(),
+      });
       if (result.success && result.roomId) {
         navigateToRoom(result.roomId);
       }
@@ -90,7 +103,15 @@ export const JoinRoomForm = () => {
     } finally {
       setIsJoining(false);
     }
-  }, [code, isAuthenticated, user, navigate, navigateToRoom, joinRoom, getErrorMessage]);
+  }, [
+    code,
+    isAuthenticated,
+    user,
+    navigate,
+    navigateToRoom,
+    joinRoom,
+    getErrorMessage,
+  ]);
 
   const handleNameSubmit = useCallback(
     async (name: string) => {
@@ -99,13 +120,18 @@ export const JoinRoomForm = () => {
         setShowNameModal(false);
 
         try {
-          const result = await joinRoom({ code: code.toUpperCase(), attribution: getAttribution() });
+          const result = await joinRoom({
+            code: code.toUpperCase(),
+            attribution: getAttribution(),
+          });
           if (result.success && result.roomId) {
             navigateToRoom(result.roomId);
           }
         } catch (joinError: unknown) {
           const errorMessage =
-            joinError instanceof Error ? joinError.message : DEFAULT_ERROR_MESSAGE;
+            joinError instanceof Error
+              ? joinError.message
+              : DEFAULT_ERROR_MESSAGE;
           setError(getErrorMessage(errorMessage));
         }
       } catch (err) {
@@ -120,7 +146,7 @@ export const JoinRoomForm = () => {
   }, []);
 
   const isFormDisabled = isLoading || isJoining;
-  const shouldShowError = error && code.length === ROOM_CODE_LENGTH;
+  const shouldShowError = Boolean(error && code.length === ROOM_CODE_LENGTH);
 
   return (
     <>
@@ -128,7 +154,7 @@ export const JoinRoomForm = () => {
         className="flex w-full flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          handleJoin();
+          void handleJoin();
         }}
       >
         <div className="flex w-full items-center gap-2">
@@ -136,35 +162,38 @@ export const JoinRoomForm = () => {
             aria-label="Room code"
             aria-describedby={shouldShowError ? "join-error" : undefined}
             aria-invalid={shouldShowError}
-            placeholder="ROOM CODE"
+            placeholder="Have a room code?"
             value={code}
             maxLength={ROOM_CODE_LENGTH}
             onChange={(e) => {
-              const next = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, ROOM_CODE_LENGTH);
+              const next = e.target.value
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, "")
+                .slice(0, ROOM_CODE_LENGTH);
               setCode(next);
               if (error) setError(null);
             }}
-            className={`flex-1 min-w-0 min-h-12 text-center font-mono tracking-[0.1em] uppercase ${
-              shouldShowError ? "border-destructive focus:border-destructive" : ""
-            }`}
+            className={cn(
+              "flex-1 min-w-0 min-h-11 placeholder:font-sans placeholder:tracking-normal placeholder:normal-case",
+              code.length > 0 && "font-mono tracking-[0.14em] uppercase",
+              shouldShowError && "border-destructive focus-visible:ring-destructive"
+            )}
             disabled={isFormDisabled}
           />
           <Button
             type="submit"
             variant="outline"
-            size="lg"
+            size="default"
             aria-label="Join room with code"
             disabled={isFormDisabled || code.length !== ROOM_CODE_LENGTH}
+            className="shrink-0"
           >
             {isJoining ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Joining...
-              </>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             ) : (
               <>
-                <LogIn />
-                {isLoading ? "Loading..." : "Join"}
+                Join
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </>
             )}
           </Button>
@@ -179,12 +208,12 @@ export const JoinRoomForm = () => {
             {error}
           </div>
         )}
-
-        <div className="text-sm text-muted-foreground text-center px-2">
-          Enter a {ROOM_CODE_LENGTH}-character room code to join an existing game
-        </div>
       </form>
-      <UsernameDialog open={showNameModal} onSubmit={handleNameSubmit} onClose={handleNameClose} />
+      <UsernameDialog
+        open={showNameModal}
+        onSubmit={handleNameSubmit}
+        onClose={handleNameClose}
+      />
     </>
   );
 };

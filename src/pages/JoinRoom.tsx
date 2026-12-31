@@ -5,18 +5,20 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowRight,
+  Dices,
   Gamepad2,
   Loader2,
   Pencil,
   Sparkles,
   Users,
-  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../convex/_generated/api";
 import { useAuth } from "@/hooks/useAuth";
 import { getAttribution } from "@/lib/analytics";
+import { generateFunnyName } from "@/lib/funnyNames";
 import Header from "@/components/layout/Header";
 import { PixelDecoration } from "@/components/landing/PixelDecoration";
 import { Button } from "@/components/ui/button";
@@ -106,14 +108,14 @@ const JoinRoom = () => {
     routeCode ? normalizeRoomCode(routeCode) : ""
   );
   const [editingCode, setEditingCode] = useState<boolean>(() => !routeCode);
-  const [nickname, setNickname] = useState<string>("");
+  const [nickname, setNickname] = useState<string>(() => generateFunnyName());
   const [editingNickname, setEditingNickname] = useState<boolean>(false);
   const [isJoining, setIsJoining] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingGuestJoin, setPendingGuestJoin] =
     useState<PendingGuestJoin | null>(null);
   const executingPendingRef = useRef<boolean>(false);
-  const initializedNicknameRef = useRef<boolean>(false);
+  const syncedUserNameRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (routeCode) {
@@ -125,8 +127,8 @@ const JoinRoom = () => {
   }, [routeCode]);
 
   useEffect(() => {
-    if (user?.displayName && !initializedNicknameRef.current) {
-      initializedNicknameRef.current = true;
+    if (user?.displayName && !syncedUserNameRef.current) {
+      syncedUserNameRef.current = true;
       setNickname(user.displayName);
     }
   }, [user?.displayName]);
@@ -147,13 +149,23 @@ const JoinRoom = () => {
   const isFull = roomExists && preview.isFull;
   const canJoinRoom = roomExists && !isEnded && !isLockedInProgress && !isFull;
 
+  const isSignedInHost = Boolean(
+    convexAuth.isAuthenticated && user && !user.isAnonymous
+  );
   const hasReadyProfile = Boolean(
     convexAuth.isAuthenticated &&
       user &&
       user.onboardingCompleted &&
       (user.displayName || user.username)
   );
-  const needsNicknameInput = !hasReadyProfile || editingNickname;
+  const activeDisplayName = isSignedInHost
+    ? user?.displayName || user?.username || nickname
+    : nickname;
+
+  const handleShuffleNickname = () => {
+    setNickname((prev) => generateFunnyName(prev));
+    if (error) setError(null);
+  };
 
   const completeJoin = useCallback(
     async (targetCode: string, guestNickname?: string) => {
@@ -213,7 +225,7 @@ const JoinRoom = () => {
     }
 
     const trimmedNickname = nickname.trim();
-    if (needsNicknameInput) {
+    if (!isSignedInHost) {
       if (
         trimmedNickname.length < MIN_NICKNAME_LENGTH ||
         trimmedNickname.length > MAX_NICKNAME_LENGTH
@@ -237,8 +249,13 @@ const JoinRoom = () => {
         return;
       }
 
-      if (user?.isAnonymous && needsNicknameInput) {
-        await completeJoin(normalizedCode, trimmedNickname);
+      if (user?.isAnonymous) {
+        const shouldSaveNickname =
+          !hasReadyProfile || trimmedNickname !== (user.displayName ?? "");
+        await completeJoin(
+          normalizedCode,
+          shouldSaveNickname ? trimmedNickname : undefined
+        );
         return;
       }
 
@@ -268,14 +285,14 @@ const JoinRoom = () => {
     !isJoining &&
     !authLoading &&
     canJoinRoom &&
-    (!needsNicknameInput || isNicknameValid);
+    (isSignedInHost || isNicknameValid);
 
   const cardMotion = reduceMotion
     ? {}
     : {
         initial: { opacity: 0, y: 12, scale: 0.96 },
         animate: { opacity: 1, y: 0, scale: 1 },
-        transition: { duration: 0.25, ease: [0.23, 1, 0.32, 1] as const },
+        transition: { duration: 0.22, ease: [0.23, 1, 0.32, 1] as const },
       };
 
   const pageTitle =
@@ -291,52 +308,51 @@ const JoinRoom = () => {
         <title>{pageTitle}</title>
         <meta
           name="description"
-          content="Jump straight into a Prompty room with just a nickname — no account required."
+          content="Jump straight into a Prompty room with 1 tap — no account required."
         />
       </Helmet>
 
       <Header />
 
-      <main className="relative min-h-[calc(100vh-3.5rem)] bg-background overflow-hidden flex items-center justify-center px-4 py-12">
+      <main className="relative min-h-dvh bg-background overflow-x-clip flex items-center justify-center px-4 py-10">
         <PixelDecoration
           shape="star"
           size="md"
           color="primary"
           floatSpeed="slow"
-          className="absolute top-16 left-[12%] opacity-60 pointer-events-none"
-          delay={0.15}
+          className="hidden lg:block absolute top-16 left-[12%] opacity-60"
+          delay={0.05}
         />
         <PixelDecoration
           shape="diamond"
           size="sm"
           color="highlight"
           floatSpeed="medium"
-          className="absolute top-32 right-[16%] opacity-50 pointer-events-none"
-          delay={0.35}
+          className="hidden lg:block absolute top-32 right-[16%] opacity-50"
+          delay={0.1}
         />
         <PixelDecoration
           shape="cross"
           size="sm"
           color="muted"
           floatSpeed="slow"
-          className="absolute bottom-24 left-[14%] opacity-40 pointer-events-none"
-          delay={0.5}
+          className="hidden lg:block absolute bottom-24 left-[14%] opacity-40"
+          delay={0.15}
         />
 
         <div className="w-full max-w-md">
           <motion.div className="flex flex-col gap-5" {...cardMotion}>
             <Card className="relative">
-
               <CardHeader className="text-center pb-4">
-                <div className="mx-auto mb-3 w-14 h-14 bg-gradient-to-br from-primary/20 to-primary/40 rounded-full flex items-center justify-center">
-                  <Gamepad2 className="w-7 h-7 text-primary" />
+                <div className="mx-auto mb-3 w-14 h-14 bg-primary/15 rounded-full flex items-center justify-center">
+                  <Gamepad2 className="w-7 h-7 text-primary" aria-hidden="true" />
                 </div>
                 <CardTitle className="text-2xl">
                   {roomExists ? preview.roomName : "Join a Party"}
                 </CardTitle>
-                <CardDescription className="text-xs">
+                <CardDescription className="text-sm">
                   {roomExists
-                    ? "No account needed — pick a nickname and jump in."
+                    ? "No account needed — tap Join Party to jump right in."
                     : "Enter your host's 6-character room code to join."}
                 </CardDescription>
               </CardHeader>
@@ -370,8 +386,8 @@ const JoinRoom = () => {
                     />
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5">
-                    <div className="flex items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 pl-3.5 pr-1.5 py-1.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
                         Room
                       </span>
@@ -382,18 +398,20 @@ const JoinRoom = () => {
                         {normalizedCode}
                       </span>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => {
                         setEditingCode(true);
                         setError(null);
                       }}
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors duration-150"
+                      className="min-h-11 px-3 text-xs text-muted-foreground hover:text-foreground shrink-0"
                       disabled={isJoining}
                     >
-                      <Pencil className="h-3.5 w-3.5" />
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Change
-                    </button>
+                    </Button>
                   </div>
                 )}
 
@@ -424,7 +442,7 @@ const JoinRoom = () => {
                       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                       className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive flex items-start gap-2.5"
                     >
-                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                      <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                       <div className="space-y-1">
                         <p className="font-medium">Room not found</p>
                         <p className="text-xs text-destructive/90">
@@ -456,7 +474,7 @@ const JoinRoom = () => {
                         );
                       })()}
                       <div className="flex items-center gap-1.5 text-sm font-medium text-foreground tabular-nums">
-                        <Users className="h-4 w-4 text-muted-foreground" />
+                        <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         <span>
                           {preview.playerCount}/{preview.maxPlayers} players
                         </span>
@@ -494,7 +512,7 @@ const JoinRoom = () => {
 
                 {canJoinRoom && (
                   <form onSubmit={handleSubmit} className="space-y-4">
-                    {needsNicknameInput ? (
+                    {!isSignedInHost && editingNickname ? (
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
                           <Label htmlFor="guest-nickname" className="text-xs">
@@ -504,27 +522,40 @@ const JoinRoom = () => {
                             {trimmedNickname.length}/{MAX_NICKNAME_LENGTH}
                           </span>
                         </div>
-                        <Input
-                          id="guest-nickname"
-                          type="text"
-                          placeholder="e.g. PixelWizard"
-                          value={nickname}
-                          onChange={(e) => {
-                            setNickname(
-                              e.target.value.slice(0, MAX_NICKNAME_LENGTH)
-                            );
-                            if (error) setError(null);
-                          }}
-                          maxLength={MAX_NICKNAME_LENGTH}
-                          autoComplete="nickname"
-                          autoFocus
-                          disabled={isJoining}
-                          aria-invalid={Boolean(error)}
-                          aria-describedby={
-                            error ? "join-party-error" : "join-party-hint"
-                          }
-                          className="h-11"
-                        />
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="guest-nickname"
+                            type="text"
+                            placeholder="e.g. Disco Raccoon"
+                            value={nickname}
+                            onChange={(e) => {
+                              setNickname(
+                                e.target.value.slice(0, MAX_NICKNAME_LENGTH)
+                              );
+                              if (error) setError(null);
+                            }}
+                            maxLength={MAX_NICKNAME_LENGTH}
+                            autoComplete="nickname"
+                            autoFocus
+                            disabled={isJoining}
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={
+                              error ? "join-party-error" : "join-party-hint"
+                            }
+                            className="h-11 flex-1"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            onClick={handleShuffleNickname}
+                            disabled={isJoining}
+                            aria-label="Generate another nickname"
+                            className="h-11 w-11 shrink-0"
+                          >
+                            <Dices className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </div>
                         <p
                           id="join-party-hint"
                           className="text-xs text-muted-foreground"
@@ -533,24 +564,43 @@ const JoinRoom = () => {
                         </p>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-between rounded-xl border border-border bg-background/60 px-3.5 py-2.5">
-                        <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 pl-3.5 pr-1.5 py-2">
+                        <div className="min-w-0 flex-1">
                           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
                             Joining as
                           </p>
-                          <p className="truncate font-medium text-foreground">
-                            {user?.displayName || user?.username}
+                          <p
+                            className="truncate font-display text-base text-foreground"
+                            data-testid="join-prefilled-nickname"
+                          >
+                            {activeDisplayName}
                           </p>
                         </div>
-                        {user?.isAnonymous && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingNickname(true)}
-                            className="text-xs text-muted-foreground hover:text-foreground transition-colors duration-150 underline underline-offset-4"
-                            disabled={isJoining}
-                          >
-                            Change
-                          </button>
+                        {!isSignedInHost && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={handleShuffleNickname}
+                              disabled={isJoining}
+                              aria-label="Shuffle nickname"
+                              className="h-11 w-11 text-muted-foreground hover:text-foreground"
+                            >
+                              <Dices className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setEditingNickname(true)}
+                              className="min-h-11 px-3 text-xs text-muted-foreground hover:text-foreground"
+                              disabled={isJoining}
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              Edit name
+                            </Button>
+                          </div>
                         )}
                       </div>
                     )}
@@ -567,23 +617,24 @@ const JoinRoom = () => {
 
                     <Button
                       type="submit"
-                      size="lg"
+                      size="xl"
                       disabled={!canSubmit}
                       className="w-full"
+                      data-testid="join-party-submit"
                     >
                       {isJoining ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                           Joining party...
                         </>
-                      ) : hasReadyProfile && !editingNickname ? (
+                      ) : isSignedInHost ? (
                         <>
                           Join Room
-                          <ArrowRight className="h-4 w-4" />
+                          <ArrowRight className="h-5 w-5" aria-hidden="true" />
                         </>
                       ) : (
                         <>
-                          <Sparkles className="h-4 w-4" />
+                          <Sparkles className="h-5 w-5" aria-hidden="true" />
                           Join Party
                         </>
                       )}
@@ -593,7 +644,7 @@ const JoinRoom = () => {
               </CardContent>
             </Card>
 
-            <p className="text-center text-xs text-muted-foreground">
+            <p className="text-center text-sm text-muted-foreground">
               Want to host a room?{" "}
               <Link
                 to="/login"

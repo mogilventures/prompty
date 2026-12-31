@@ -8,9 +8,9 @@ import {
   ArrowRight,
   Building2,
   Check,
+  ChevronDown,
   ExternalLink,
   FileText,
-  Images,
   QrCode,
   ShieldCheck,
   Sparkles,
@@ -21,6 +21,11 @@ import Header from "@/components/layout/Header";
 import SimpleFooter from "@/components/landing/SimpleFooter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -28,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { getSafeStripeUrl } from "@/lib/externalUrls";
 import { getConvexErrorMessage } from "@/lib/errors";
+import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT } from "@/lib/sampleArtwork";
 
 type TeamInquiryKind =
   | "corporate_event"
@@ -46,6 +52,8 @@ interface PricingTier {
   readonly stripeEnvKey?: "event" | "monthly";
 }
 
+const PRIMARY_CTA_LABEL = "Book Team Event — $149";
+
 const TEAM_TIERS: ReadonlyArray<PricingTier> = [
   {
     kind: "corporate_event",
@@ -63,7 +71,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Expensable receipt or invoice",
       "Shareable recap gallery for Slack",
     ],
-    ctaLabel: "Book Event Pass — $149",
+    ctaLabel: PRIMARY_CTA_LABEL,
     stripeEnvKey: "event",
   },
   {
@@ -80,7 +88,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Priority host support & invoice billing",
       "Cancel anytime — zero seat bloat",
     ],
-    ctaLabel: "Team Monthly — $99/mo",
+    ctaLabel: "Start Team Monthly — $99/mo",
     stripeEnvKey: "monthly",
   },
   {
@@ -96,7 +104,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Work-Safe strict moderation included",
       "Net-30 invoicing & partner revenue terms",
     ],
-    ctaLabel: "Partner Pricing",
+    ctaLabel: "Request Partner Pricing",
   },
 ];
 
@@ -127,6 +135,8 @@ const OPS_PILLARS = [
   },
 ] as const;
 
+const TEAM_HERO_SAMPLES = [SAMPLE_ARTWORK[1], SAMPLE_ARTWORK[2], SAMPLE_ARTWORK[3]] as const;
+
 const TeamsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
@@ -144,6 +154,7 @@ const TeamsPage = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [companyOrOccasion, setCompanyOrOccasion] = useState("");
+  const [showEventDetails, setShowEventDetails] = useState(false);
   const [eventDate, setEventDate] = useState("");
   const [groupSize, setGroupSize] = useState("8");
   const [notes, setNotes] = useState("");
@@ -210,87 +221,129 @@ const TeamsPage = () => {
       <Header />
 
       <main className="min-h-screen bg-background">
-        <section className="relative overflow-hidden border-b border-border">
-          <div className="relative container mx-auto px-4 py-16 md:py-24 max-w-5xl">
-            <motion.div
-              initial={reduceMotion ? undefined : { opacity: 0, y: 18 }}
-              animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-              transition={{ duration: 0.45, ease: [0.23, 1, 0.32, 1] }}
-              className="text-center space-y-6"
-            >
-              <Badge
-                variant="secondary"
-                className="border-transparent bg-highlight px-3 py-1 text-xs text-highlight-foreground"
+        <section className="relative overflow-x-clip border-b border-border">
+          <div className="container mx-auto px-4 py-12 md:py-20 max-w-6xl">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                className="lg:col-span-7 text-center lg:text-left space-y-5"
               >
-                Corporate Team Events · Work-Safe Included
-              </Badge>
+                <Badge
+                  variant="secondary"
+                  className="border-transparent bg-highlight px-3 py-1 text-xs font-semibold text-highlight-foreground"
+                >
+                  Corporate Team Events · Work-Safe Included
+                </Badge>
 
-              <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.05] text-balance max-w-4xl mx-auto">
-                Remote offsites and Friday rituals your team actually looks forward to
-              </h1>
+                <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.15] text-balance">
+                  Remote offsites and Friday rituals your team actually looks forward to
+                </h1>
 
-              <p className="mx-auto max-w-2xl text-lg md:text-xl text-muted-foreground">
-                Designed for People-Ops, team leads, and remote companies. Launch a Work-Safe AI art showdown in 60 seconds with your own company prompt deck — zero downloads, zero guest accounts, expensable invoice on request.
-              </p>
+                <p className="max-w-2xl mx-auto lg:mx-0 text-lg md:text-xl text-muted-foreground leading-relaxed">
+                  Designed for People-Ops, team leads, and remote companies. Launch a Work-Safe AI art showdown in 60 seconds with your own company prompt deck — zero downloads, zero guest accounts, expensable invoice on request.
+                </p>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
-                {stripeEventUrl ? (
-                  <Button
-                    asChild
-                    size="xl"
-                    className="w-full sm:w-auto py-3 whitespace-normal"
-                  >
-                    <a
-                      href={stripeEventUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
+                  {stripeEventUrl ? (
+                    <Button
+                      asChild
+                      size="xl"
+                      className="w-full sm:w-auto py-3 whitespace-normal"
                     >
-                      Book Event Pass — $149
-                      <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
-                    </a>
-                  </Button>
-                ) : (
+                      <a
+                        href={stripeEventUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {PRIMARY_CTA_LABEL}
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="xl"
+                      onClick={() => scrollToIntake("corporate_event")}
+                      className="w-full sm:w-auto py-3 whitespace-normal"
+                    >
+                      {PRIMARY_CTA_LABEL}
+                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    </Button>
+                  )}
+
                   <Button
                     type="button"
                     size="xl"
+                    variant="outline"
                     onClick={() => scrollToIntake("corporate_event")}
                     className="w-full sm:w-auto py-3 whitespace-normal"
                   >
-                    Book Team Event — $149
-                    <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                    Prefer to talk? Tell us about it ↓
                   </Button>
-                )}
+                </div>
 
-                <Button
-                  type="button"
-                  size="xl"
-                  variant="outline"
-                  onClick={() => {
-                    document
-                      .getElementById("team-pricing")
-                      ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
-                  }}
-                  className="w-full sm:w-auto py-3 whitespace-normal"
-                >
-                  Compare Plans
-                </Button>
-              </div>
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2 pt-1 text-sm text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Work-Safe strict moderation
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                    Up to 12 per room · Zero logins
+                  </span>
+                  <Link
+                    to="/#live-demo"
+                    className="font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    Play a free round first →
+                  </Link>
+                </div>
+              </motion.div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Work-Safe strict moderation included
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Users className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Up to 12 per room · Zero logins
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Images className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Slack-ready recap gallery
-                </span>
-              </div>
-            </motion.div>
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.26, delay: 0.08, ease: [0.23, 1, 0.32, 1] }}
+                className="lg:col-span-5"
+              >
+                <div className="rounded-2xl border border-border bg-card p-3 shadow-md space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground px-1">
+                    Work-Safe sample outputs · “{SAMPLE_ROUND_PROMPT}”
+                  </p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="col-span-2 relative aspect-[16/10] overflow-hidden rounded-lg bg-muted">
+                      <img
+                        src={TEAM_HERO_SAMPLES[0].src}
+                        alt={TEAM_HERO_SAMPLES[0].alt}
+                        width={512}
+                        height={512}
+                        loading="eager"
+                        decoding="async"
+                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
+                      />
+                    </div>
+                    {TEAM_HERO_SAMPLES.slice(1).map((sample) => (
+                      <div
+                        key={sample.id}
+                        className="relative aspect-square overflow-hidden rounded-lg bg-muted"
+                      >
+                        <img
+                          src={sample.src}
+                          alt={sample.alt}
+                          width={512}
+                          height={512}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0/0.1)] dark:outline-[oklch(1_0_0/0.1)]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </motion.div>
+            </div>
           </div>
         </section>
 
@@ -307,7 +360,7 @@ const TeamsPage = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 auto-rows-fr">
             {TEAM_TIERS.map((tier) => {
               const directUrl = getStripeUrlForTier(tier);
               const isHighlighted = tier.kind === "corporate_event";
@@ -315,55 +368,51 @@ const TeamsPage = () => {
                 <Card
                   key={tier.kind}
                   className={cn(
-                    "relative flex flex-col justify-between bg-card transition-[border-color] duration-150 ease-out",
+                    "relative flex h-full flex-col bg-card transition-[border-color] duration-150 ease-out",
                     isHighlighted
                       ? "border-primary shadow-lg"
                       : "border-border hover:border-foreground/70"
                   )}
                   data-testid={`team-tier-${tier.kind}`}
                 >
-                  <div>
-                    <CardHeader className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <CardTitle className="text-lg">
-                          {tier.name}
-                        </CardTitle>
-                        {tier.badge && (
-                          <Badge>
-                            {tier.badge}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="font-display text-3xl sm:text-4xl tabular-nums">
-                          {tier.price}
-                        </span>
-                        <span className="text-sm text-muted-foreground">
-                          {tier.cadence}
-                        </span>
-                      </div>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
-                        {tier.summary}
-                      </p>
-                    </CardHeader>
+                  <CardHeader className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 min-h-7">
+                      <CardTitle className="text-lg">
+                        {tier.name}
+                      </CardTitle>
+                      {tier.badge && (
+                        <Badge>{tier.badge}</Badge>
+                      )}
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-3xl sm:text-4xl tabular-nums">
+                        {tier.price}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        {tier.cadence}
+                      </span>
+                    </div>
+                    <p className="text-sm text-muted-foreground leading-relaxed min-h-[3.75rem]">
+                      {tier.summary}
+                    </p>
+                  </CardHeader>
 
-                    <CardContent className="space-y-3">
-                      <ul className="space-y-2.5 text-sm">
-                        {tier.features.map((feat) => (
-                          <li key={feat} className="flex items-start gap-2">
-                            <Check
-                              className="h-4 w-4 text-primary shrink-0 mt-0.5"
-                              strokeWidth={2.5}
-                              aria-hidden="true"
-                            />
-                            <span>{feat}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </CardContent>
-                  </div>
+                  <CardContent className="flex-1 space-y-3">
+                    <ul className="space-y-2.5 text-sm">
+                      {tier.features.map((feat) => (
+                        <li key={feat} className="flex items-start gap-2">
+                          <Check
+                            className="h-4 w-4 text-primary shrink-0 mt-0.5"
+                            strokeWidth={2.5}
+                            aria-hidden="true"
+                          />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
 
-                  <div className="p-6 pt-0 space-y-2">
+                  <div className="p-6 pt-2 space-y-2 mt-auto">
                     {directUrl ? (
                       <>
                         <Button
@@ -377,15 +426,15 @@ const TeamsPage = () => {
                             rel="noopener noreferrer"
                           >
                             {tier.ctaLabel}
-                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                         <button
                           type="button"
                           onClick={() => scrollToIntake(tier.kind)}
-                          className="w-full text-center text-xs text-muted-foreground hover:text-foreground hover:underline py-1"
+                          className="w-full min-h-9 text-center text-xs text-muted-foreground hover:text-foreground hover:underline py-1"
                         >
-                          Need an invoice or custom deck? Request setup →
+                          Need an invoice or custom deck? Tell us about it ↓
                         </button>
                       </>
                     ) : (
@@ -451,7 +500,7 @@ const TeamsPage = () => {
                 Set Up Your Next Team Session
               </h2>
               <p className="text-muted-foreground">
-                Pick your plan, tell us your team size and target date, and we&apos;ll follow up by email with your setup details and invoice.
+                Share the essentials below and we&apos;ll email your setup link, custom deck options, and expensable invoice.
               </p>
             </div>
 
@@ -480,8 +529,8 @@ const TeamsPage = () => {
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Pay $149 Now
-                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                            {PRIMARY_CTA_LABEL}
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}
@@ -509,7 +558,7 @@ const TeamsPage = () => {
                               aria-checked={active}
                               onClick={() => setSelectedKind(tier.kind)}
                               className={cn(
-                                "rounded-xl p-3 border text-left transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                                "rounded-xl min-h-14 p-3 border text-left transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                                 active
                                   ? "bg-primary/15 border-primary text-foreground"
                                   : "bg-background border-border text-muted-foreground hover:border-foreground/70 hover:text-foreground"
@@ -553,65 +602,87 @@ const TeamsPage = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="space-y-1.5 sm:col-span-2">
-                        <Label htmlFor="team-company">Company or Team Name</Label>
-                        <Input
-                          id="team-company"
-                          required
-                          value={companyOrOccasion}
-                          onChange={(e) => setCompanyOrOccasion(e.target.value)}
-                          placeholder="Acme Product & Engineering"
-                          maxLength={120}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="team-size">Team Size</Label>
-                        <Input
-                          id="team-size"
-                          type="number"
-                          min={2}
-                          max={500}
-                          required
-                          value={groupSize}
-                          onChange={(e) => setGroupSize(e.target.value)}
-                          className="tabular-nums"
-                        />
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground -mt-2">
-                      Up to 12 players per room. For 13–500 teammates, we coordinate multi-room setup.
-                    </p>
-
                     <div className="space-y-1.5">
-                      <Label htmlFor="team-date">Target Event Date (Optional)</Label>
+                      <Label htmlFor="team-company">Company or Team Name</Label>
                       <Input
-                        id="team-date"
-                        type="date"
-                        value={eventDate}
-                        onChange={(e) => setEventDate(e.target.value)}
+                        id="team-company"
+                        required
+                        value={companyOrOccasion}
+                        onChange={(e) => setCompanyOrOccasion(e.target.value)}
+                        placeholder="Acme Product & Engineering"
+                        maxLength={120}
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label htmlFor="team-notes">
-                        Company Themes, Billing Notes, or Questions (Optional)
-                      </Label>
-                      <Textarea
-                        id="team-notes"
-                        rows={3}
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="e.g. Q3 engineering offsite on Zoom, need PDF invoice for expensing + 12 custom team prompt cards."
-                        maxLength={1000}
-                      />
-                    </div>
+                    <Collapsible
+                      open={showEventDetails}
+                      onOpenChange={setShowEventDetails}
+                    >
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="px-2 text-muted-foreground hover:text-foreground"
+                        >
+                          <ChevronDown
+                            className={cn(
+                              "h-4 w-4 transition-transform duration-150",
+                              showEventDetails && "rotate-180"
+                            )}
+                            aria-hidden="true"
+                          />
+                          Add event details
+                        </Button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent className="pt-3 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="team-size">Team Size</Label>
+                            <Input
+                              id="team-size"
+                              type="number"
+                              min={2}
+                              max={500}
+                              value={groupSize}
+                              onChange={(e) => setGroupSize(e.target.value)}
+                              className="tabular-nums"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              Up to 12 per room; multi-room coordinated for 13+.
+                            </p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="team-date">Target Date (Optional)</Label>
+                            <Input
+                              id="team-date"
+                              type="date"
+                              value={eventDate}
+                              onChange={(e) => setEventDate(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor="team-notes">
+                            Company Themes, Billing Notes, or Questions (Optional)
+                          </Label>
+                          <Textarea
+                            id="team-notes"
+                            rows={3}
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            placeholder="e.g. Q3 engineering offsite on Zoom, need PDF invoice for expensing + 12 custom team prompt cards."
+                            maxLength={1000}
+                          />
+                        </div>
+                      </CollapsibleContent>
+                    </Collapsible>
 
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <Building2 className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                       <span>
-                        100% text-prompt Work-Safe experience — strict pre-generation moderation included.
+                        100% Work-Safe experience — strict pre-generation moderation included.
                       </span>
                     </div>
 
@@ -623,7 +694,7 @@ const TeamsPage = () => {
                         className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-team-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : "Request Team Setup"}
+                        {submitting ? "Sending Request..." : PRIMARY_CTA_LABEL}
                       </Button>
                       {stripeEventUrl && selectedKind === "corporate_event" && (
                         <Button
@@ -638,7 +709,7 @@ const TeamsPage = () => {
                             rel="noopener noreferrer"
                           >
                             Pay $149 Now
-                            <ExternalLink className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
+                            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
                           </a>
                         </Button>
                       )}
