@@ -105,7 +105,7 @@ function getPendingActionCopy(action: PendingDiscardAction): {
       };
     case "regenerate":
       return {
-        message: "Regenerating from answers will replace your current cards. Replace them?",
+        message: "Regenerating from answers will replace your current cards and any drafted card text. Replace them?",
         confirmLabel: "Replace Cards",
       };
   }
@@ -281,10 +281,8 @@ export function CustomDeckDialog({
   const requestGenerateCards = () => {
     if (saving) return;
     if (
-      cards.length > 0 &&
-      (hasHandEditedCards ||
-        newCardText.trim().length > 0 ||
-        editingDeckId !== null)
+      newCardText.trim().length > 0 ||
+      (cards.length > 0 && (hasHandEditedCards || editingDeckId !== null))
     ) {
       setPendingAction({ kind: "regenerate" });
       return;
@@ -304,25 +302,30 @@ export function CustomDeckDialog({
     markDirty();
   };
 
-  const handleAddCard = () => {
-    const trimmed = newCardText.trim();
+  const validateNewCard = (trimmed: string): boolean => {
     if (trimmed.length < CUSTOM_DECK_LIMITS.MIN_PROMPT_LENGTH) {
       toast.error(
         `Cards need at least ${CUSTOM_DECK_LIMITS.MIN_PROMPT_LENGTH} characters.`
       );
-      return;
+      return false;
     }
     if (cards.length >= CUSTOM_DECK_LIMITS.MAX_PROMPTS) {
       toast.error(`Maximum ${CUSTOM_DECK_LIMITS.MAX_PROMPTS} cards per deck.`);
-      return;
+      return false;
     }
     const mod = moderatePromptText(trimmed, {
       workSafeStrict: effectiveWorkSafe,
     });
     if (mod.allowed === false) {
       toast.error(mod.userMessage);
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleAddCard = () => {
+    const trimmed = newCardText.trim();
+    if (!validateNewCard(trimmed)) return;
     setCards((prev) => [...prev, trimmed]);
     setNewCardText("");
     setHasHandEditedCards(true);
@@ -330,7 +333,9 @@ export function CustomDeckDialog({
   };
 
   const handleSaveAndAttach = async () => {
-    const cleanedCards = cards.map((c) => c.trim()).filter(Boolean);
+    const draftCard = newCardText.trim();
+    if (draftCard && !validateNewCard(draftCard)) return;
+    const cleanedCards = [...cards, draftCard].map((c) => c.trim()).filter(Boolean);
     if (cleanedCards.length === 0) {
       toast.error("Generate or add at least 1 prompt card first.");
       return;
@@ -904,7 +909,7 @@ export function CustomDeckDialog({
               <Button
                 type="button"
                 onClick={() => void handleSaveAndAttach()}
-                disabled={saving || cards.length === 0}
+                disabled={saving || (cards.length === 0 && !newCardText.trim())}
                 className="flex-1 py-2 whitespace-normal"
                 data-testid="save-attach-deck-btn"
               >

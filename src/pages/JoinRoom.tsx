@@ -27,7 +27,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -347,9 +346,9 @@ const JoinRoom = () => {
                 <div className="mx-auto mb-3 w-14 h-14 bg-primary/15 rounded-full flex items-center justify-center">
                   <Gamepad2 className="w-7 h-7 text-primary" aria-hidden="true" />
                 </div>
-                <CardTitle className="text-2xl">
+                <h1 className="font-display text-2xl leading-tight">
                   {roomExists ? preview.roomName : "Join a Party"}
-                </CardTitle>
+                </h1>
                 <CardDescription className="text-sm">
                   {roomExists
                     ? "No account needed — tap Join Party to jump right in."

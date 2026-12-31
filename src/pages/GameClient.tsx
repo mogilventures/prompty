@@ -33,8 +33,14 @@ const PHASE_ANNOUNCEMENTS: Record<string, string> = {
   finished: "Game over. Final results",
 };
 
-function getAnnouncement(phase: string, round: number, secondsLeft: number): string {
+function getAnnouncement(
+  phase: string,
+  round: number,
+  secondsLeft: number,
+  isTimed: boolean
+): string {
   const canStillAct = phase === "prompt" || phase === "voting";
+  if (canStillAct && isTimed && secondsLeft === 0) return "Time's up";
   if (canStillAct && secondsLeft > 0 && secondsLeft <= 5) return "5 seconds left";
   if (canStillAct && secondsLeft > 0 && secondsLeft <= 10) return "10 seconds left";
   const message = PHASE_ANNOUNCEMENTS[phase] ?? "Waiting for the next round";
@@ -150,7 +156,7 @@ export default function GameClient() {
         onLeave={handleLeave}
       />
       <p className="sr-only" aria-live="polite" data-testid="phase-announcer">
-        {getAnnouncement(phase, currentRound, timeRemaining)}
+        {getAnnouncement(phase, currentRound, timeRemaining, Boolean(gameState.round?.phaseEndTime))}
       </p>
 
       <main className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 md:pt-6">

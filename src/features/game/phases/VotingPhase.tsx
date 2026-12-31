@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Maximize2, RotateCcw } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { GameImage } from "@/components/game/GameImage";
@@ -141,6 +141,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitVote }) 
   const [failedId, setFailedId] = useState<string | null>(null);
   const zoomedImage = images.find((image) => image._id === zoomedId);
   const selectedId = pendingId ?? failedId ?? myVote;
+  const latestVoteRef = useRef(0);
 
   useEffect(() => {
     if (reveal.isRevealing) return;
@@ -154,12 +155,13 @@ const VotingPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitVote }) 
     triggerWebHaptic(ImpactStyle.Medium);
     setFailedId(null);
     setPendingId(imageId);
+    const attempt = ++latestVoteRef.current;
     try {
       await handleSubmitVote?.(imageId);
     } catch {
-      setFailedId(imageId);
+      if (attempt === latestVoteRef.current) setFailedId(imageId);
     } finally {
-      setPendingId((current) => (current === imageId ? null : current));
+      if (attempt === latestVoteRef.current) setPendingId(null);
     }
   };
 

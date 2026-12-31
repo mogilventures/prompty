@@ -7,23 +7,28 @@ import { cn } from "@/lib/utils";
 const MOSAIC_SIZES = [8, 16, 32, 64];
 const MOSAIC_STEP_MS = 110;
 
-function drawMosaic(canvas: HTMLCanvasElement, image: HTMLImageElement, size: number): void {
+function drawMosaic(canvas: HTMLCanvasElement, image: HTMLImageElement, size: number): boolean {
   const context = canvas.getContext("2d");
-  if (!context) return;
   const crop = Math.min(image.naturalWidth, image.naturalHeight);
-  canvas.width = size;
-  canvas.height = size;
-  context.drawImage(
-    image,
-    (image.naturalWidth - crop) / 2,
-    (image.naturalHeight - crop) / 2,
-    crop,
-    crop,
-    0,
-    0,
-    size,
-    size
-  );
+  if (!context || crop === 0) return false;
+  try {
+    canvas.width = size;
+    canvas.height = size;
+    context.drawImage(
+      image,
+      (image.naturalWidth - crop) / 2,
+      (image.naturalHeight - crop) / 2,
+      crop,
+      crop,
+      0,
+      0,
+      size,
+      size
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 interface PixelDevelopImageProps {
@@ -42,7 +47,10 @@ export function PixelDevelopImage({ src, alt, error, className }: PixelDevelopIm
   useEffect(() => {
     if (!loadedImage || reduceMotion || !canvasRef.current) return;
     const canvas = canvasRef.current;
-    drawMosaic(canvas, loadedImage, MOSAIC_SIZES[0]);
+    if (!drawMosaic(canvas, loadedImage, MOSAIC_SIZES[0])) {
+      setIsDeveloped(true);
+      return;
+    }
     const timers = MOSAIC_SIZES.slice(1).map((size, index) =>
       setTimeout(() => drawMosaic(canvas, loadedImage, size), (index + 1) * MOSAIC_STEP_MS)
     );

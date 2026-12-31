@@ -21,7 +21,7 @@ export function VoiceToggle({
         type="button"
         onClick={voice.unlocked ? voice.toggleMute : voice.unlock}
         aria-pressed={voice.unlocked ? voice.muted : undefined}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-foreground transition-[transform,background-color] duration-150 ease-out hover:bg-muted active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-pressed:bg-muted aria-pressed:text-muted-foreground"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 py-2 text-foreground transition-[transform,background-color] duration-150 ease-out hover:bg-muted active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-pressed:bg-muted aria-pressed:text-muted-foreground"
       >
         <Icon className="h-[1.2em] w-[1.2em]" strokeWidth={2} aria-hidden="true" />
         {voice.unlocked ? "Mute voice host" : "Enable voice host"}
