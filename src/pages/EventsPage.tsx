@@ -38,7 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { getSafeStripeUrl } from "@/lib/externalUrls";
 import { getConvexErrorMessage } from "@/lib/errors";
-import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT } from "@/lib/sampleArtwork";
+import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT, TEAM_CAT_SAMPLE } from "@/lib/sampleArtwork";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
 
 const EVENT_OCCASIONS: ReadonlyArray<{
@@ -106,7 +106,7 @@ const COMPARISON_ROWS = [
   },
 ] as const;
 
-const HERO_SAMPLES = [SAMPLE_ARTWORK[0], SAMPLE_ARTWORK[3], SAMPLE_ARTWORK[1]] as const;
+const HERO_SAMPLES = [SAMPLE_ARTWORK[0], SAMPLE_ARTWORK[3], TEAM_CAT_SAMPLE] as const;
 const PRIMARY_CTA_LABEL = "Start my event — $49";
 
 const EventsPage = () => {
@@ -225,7 +225,7 @@ const EventsPage = () => {
 
       <main className="min-h-screen bg-background">
         <section className="relative overflow-x-clip border-b border-border">
-          <div className="container mx-auto px-4 py-12 md:py-20 max-w-6xl">
+          <div className="container mx-auto px-5 sm:px-8 py-12 md:py-20 max-w-6xl">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
               <motion.div
                 initial={reduceMotion ? false : { opacity: 0, y: 12 }}

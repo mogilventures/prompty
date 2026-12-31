@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { PromptyWordmark } from "@/components/brand/PromptyWordmark";
 import { Button } from "@/components/ui/button";
@@ -14,150 +15,144 @@ import {
 import { useTheme } from "next-themes";
 import { useAuth } from "@/hooks/useAuth";
 import { useAuthActions } from "@convex-dev/auth/react";
-import {
-  ChevronDown,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Monitor,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
-  { to: "/events", label: "Event Kits" },
-  { to: "/teams", label: "For Teams" },
+  { to: "/events", label: "Parties" },
+  { to: "/teams", label: "Work" },
 ] as const;
 
-const Header = () => {
-  const { theme = "system", resolvedTheme, setTheme } = useTheme();
-  const { user, isAuthenticated } = useAuth();
-  const { signOut } = useAuthActions();
-  const location = useLocation();
+const FLOOD_CONTROL_CLASS =
+  "text-ink hover:bg-ink/10 hover:text-ink focus-visible:outline-ink";
 
+function useIsAtPageTop() {
+  const [isAtTop, setIsAtTop] = useState(() => window.scrollY < 8);
+
+  useEffect(() => {
+    const update = () => setIsAtTop(window.scrollY < 8);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  return isAtTop;
+}
+
+const ThemeMenuItems = () => {
+  const { theme = "system", setTheme } = useTheme();
+
+  return (
+    <>
+      <DropdownMenuLabel>Theme</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+        <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
+    </>
+  );
+};
+
+const AccountMenuItems = ({ isSignedInHost }: { isSignedInHost: boolean }) => {
+  const { signOut } = useAuthActions();
+
+  return (
+    <>
+      <DropdownMenuItem asChild>
+        {isSignedInHost ? (
+          <Link to="/app/dashboard">Dashboard</Link>
+        ) : (
+          <Link to="/login" state={{ guestHostPrompt: true }}>
+            Sign in to Host
+          </Link>
+        )}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => void signOut()}>Sign Out</DropdownMenuItem>
+    </>
+  );
+};
+
+const Header = () => {
+  const { user, isAuthenticated } = useAuth();
+  const { pathname } = useLocation();
+  const isAtTop = useIsAtPageTop();
+
+  const isOverHero = pathname === "/" && isAtTop;
   const isSignedInHost = Boolean(isAuthenticated && user && !user.isAnonymous);
   const accountLabel = user?.displayName || user?.username || "Account";
 
   return (
-    <header className="safe-top sticky top-0 z-50 w-full overflow-x-clip border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="container mx-auto flex h-14 items-center justify-between gap-2 px-4">
+    <header
+      className={cn(
+        "safe-top sticky top-0 z-50 w-full overflow-x-clip border-b transition-[background-color,border-color] duration-150 ease-out",
+        isOverHero
+          ? "border-transparent text-ink"
+          : "border-border/80 bg-background/85 backdrop-blur-md"
+      )}
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <Link
           to="/"
-          className="inline-flex min-h-11 shrink-0 items-center rounded-lg text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className={cn(
+            "inline-flex min-h-11 shrink-0 items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
+            isOverHero
+              ? "text-ink focus-visible:outline-ink"
+              : "text-primary focus-visible:outline-ring"
+          )}
           aria-label="Prompty home"
         >
-          <PromptyWordmark className="h-3.5 sm:h-[1.05rem]" />
+          <PromptyWordmark className="h-[14px] sm:h-[21px]" />
         </Link>
 
-        <nav
-          className="flex items-center gap-1.5 sm:gap-2 shrink-0"
-          aria-label="Primary navigation"
-        >
-          {NAV_LINKS.map(({ to, label }) => {
-            const isCurrent = location.pathname === to;
-            return (
-              <Button
-                key={to}
-                asChild
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  "hidden sm:inline-flex font-sans font-medium",
-                  isCurrent
-                    ? "bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <Link to={to} aria-current={isCurrent ? "page" : undefined}>
-                  {label}
-                </Link>
-              </Button>
-            );
-          })}
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="hidden sm:inline-flex h-9 w-9 text-muted-foreground hover:text-foreground"
-                aria-label="Change theme"
-              >
-                {resolvedTheme === "dark" ? (
-                  <Moon className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Sun className="h-4 w-4" aria-hidden="true" />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[100] min-w-36">
-              <DropdownMenuLabel>Theme</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                <DropdownMenuRadioItem value="light">
-                  <Sun className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Light
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="dark">
-                  <Moon className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Dark
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="system">
-                  <Monitor className="mr-2 h-4 w-4" aria-hidden="true" />
-                  System
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+        <nav className="flex shrink-0 items-center gap-6" aria-label="Primary navigation">
+          {NAV_LINKS.map(({ to, label }) => (
+            <Link
+              key={to}
+              to={to}
+              aria-current={pathname === to ? "page" : undefined}
+              className={cn(
+                "hidden min-h-11 items-center rounded-sm text-[15px] font-medium underline-offset-[6px] hover:underline focus-visible:outline focus-visible:outline-2 aria-[current=page]:underline sm:inline-flex",
+                isOverHero ? "focus-visible:outline-ink" : "focus-visible:outline-ring"
+              )}
+            >
+              {label}
+            </Link>
+          ))}
 
           {isAuthenticated ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
-                  className="min-h-11 sm:min-h-9 max-w-[160px] pe-2.5"
+                  className={cn(
+                    "-mx-3 hidden max-w-[180px] font-sans text-[15px] font-medium sm:inline-flex",
+                    isOverHero && FLOOD_CONTROL_CLASS
+                  )}
                 >
                   <span className="truncate">{accountLabel}</span>
-                  <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <ChevronDown aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="z-[100] min-w-48">
-                <DropdownMenuLabel className="truncate">
-                  {accountLabel}
-                </DropdownMenuLabel>
+                <DropdownMenuLabel className="truncate">{accountLabel}</DropdownMenuLabel>
+                <AccountMenuItems isSignedInHost={isSignedInHost} />
                 <DropdownMenuSeparator />
-                {isSignedInHost ? (
-                  <DropdownMenuItem asChild>
-                    <Link to="/app/dashboard">
-                      <LayoutDashboard className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Dashboard
-                    </Link>
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem asChild>
-                    <Link to="/login" state={{ guestHostPrompt: true }}>
-                      Sign in to Host
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => void signOut()}>
-                  <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Sign Out
-                </DropdownMenuItem>
+                <ThemeMenuItems />
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
             <Button
               asChild
-              variant="outline"
+              variant="ghost"
               size="sm"
-              className="min-h-11 sm:min-h-9"
+              className={cn(
+                "-mx-3 hidden font-sans text-[15px] font-medium sm:inline-flex",
+                isOverHero && FLOOD_CONTROL_CLASS
+              )}
             >
-              <Link to="/login" aria-label="Log in to Prompty">
-                Log in
-              </Link>
+              <Link to="/login">Log in</Link>
             </Button>
           )}
 
@@ -166,48 +161,38 @@ const Header = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                className="sm:hidden h-11 w-11 text-foreground"
+                className={cn("-mr-3 sm:hidden", isOverHero && FLOOD_CONTROL_CLASS)}
                 aria-label="Open navigation menu"
                 data-testid="mobile-menu-trigger"
               >
-                <Menu className="h-5 w-5" aria-hidden="true" />
+                <Menu className="size-5" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="z-[100] min-w-52 sm:hidden">
-              <DropdownMenuLabel>Explore</DropdownMenuLabel>
-              {NAV_LINKS.map(({ to, label }) => {
-                const isCurrent = location.pathname === to;
-                return (
-                  <DropdownMenuItem key={to} asChild>
-                    <Link
-                      to={to}
-                      aria-current={isCurrent ? "page" : undefined}
-                      className={cn(
-                        "min-h-10",
-                        isCurrent && "font-semibold text-primary"
-                      )}
-                    >
-                      {label}
-                    </Link>
-                  </DropdownMenuItem>
-                );
-              })}
+              {NAV_LINKS.map(({ to, label }) => (
+                <DropdownMenuItem key={to} asChild>
+                  <Link
+                    to={to}
+                    aria-current={pathname === to ? "page" : undefined}
+                    className="aria-[current=page]:font-semibold aria-[current=page]:text-primary"
+                  >
+                    {label}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
               <DropdownMenuSeparator />
-              <DropdownMenuLabel>Theme</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                <DropdownMenuRadioItem value="light" className="min-h-10">
-                  <Sun className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Light
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="dark" className="min-h-10">
-                  <Moon className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Dark
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="system" className="min-h-10">
-                  <Monitor className="mr-2 h-4 w-4" aria-hidden="true" />
-                  System
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
+              {isAuthenticated ? (
+                <>
+                  <DropdownMenuLabel className="truncate">{accountLabel}</DropdownMenuLabel>
+                  <AccountMenuItems isSignedInHost={isSignedInHost} />
+                </>
+              ) : (
+                <DropdownMenuItem asChild>
+                  <Link to="/login">Log in</Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <ThemeMenuItems />
             </DropdownMenuContent>
           </DropdownMenu>
         </nav>
