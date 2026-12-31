@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { Check, CheckCircle, Eye, Timer } from "lucide-react";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -61,7 +61,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
 
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <h2 className="text-xl md:text-2xl font-display tracking-wide [overflow-wrap:anywhere]">
+          <h2 className="text-2xl md:text-3xl font-display [overflow-wrap:anywhere]">
             {round?.question || "Vote for your favorite"}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -80,7 +80,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
           <motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-primary/10 border border-primary/20 px-4 py-2 rounded-none"
+            className="bg-primary/10 border border-primary/20 px-4 py-2 rounded-lg"
           >
             <div className="flex items-center gap-2 text-sm">
               <Eye className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
@@ -130,7 +130,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
               key={image._id}
               data-testid={`image-card-${index}`}
               className="relative group min-w-0"
-              initial={{ opacity: 0, scale: 0.8 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: index * 0.1 }}
             >
@@ -143,14 +143,14 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
                       aria-label={getCardLabel(image, index + 1, canVote)}
                       aria-haspopup="dialog"
                       className={cn(
-                        "relative block w-full aspect-square overflow-hidden border-2 rounded-none focus-visible:outline focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-primary disabled:cursor-not-allowed",
+                        "relative block w-full aspect-square overflow-hidden border-2 rounded-xl focus-visible:outline focus-visible:outline-4 focus-visible:-outline-offset-4 focus-visible:outline-primary disabled:cursor-not-allowed",
                         isMyVote
                           ? "border-primary shadow-lg"
                           : image.isOwn
                             ? "border-muted opacity-50"
                             : isFailed
                               ? "border-muted"
-                              : "border-foreground hover:border-primary"
+                              : "border-border hover:border-primary"
                       )}
                       whileHover={isFailed ? undefined : { scale: canVote ? 1.02 : 1.01 }}
                       whileTap={isFailed ? undefined : { scale: 0.98 }}
@@ -166,14 +166,14 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
                         loading="lazy"
                       />
 
-                      <span className="absolute top-2 left-2 bg-background/90 border border-foreground px-2 py-1 text-xs font-medium max-w-[80%] truncate">
+                      <span className="rounded-md absolute top-2 left-2 bg-background/90 px-2 py-1 text-xs font-medium max-w-[80%] truncate">
                         {image.promptText}
                       </span>
 
                       {image.isOwn && (
                         <span
                           data-testid="own-image-indicator"
-                          className="absolute bottom-2 left-2 bg-muted text-foreground px-2 py-1 text-xs"
+                          className="absolute bottom-2 left-2 rounded-md bg-muted text-foreground px-2 py-1 text-xs"
                         >
                           Your Image
                         </span>
@@ -189,8 +189,8 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
                       {isMyVote && (
                         <span className="absolute inset-0 bg-primary/20 flex items-center justify-center">
                           <motion.span
-                            initial={{ scale: 0 }}
-                            animate={{ scale: [0, 1.2, 1] }}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
                             className="w-16 h-16 bg-primary rounded-full flex items-center justify-center"
                           >
                             <Check className="w-8 h-8 text-primary-foreground" aria-hidden="true" />
@@ -203,7 +203,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
               </RippleEffect>
 
               <div
-                className="absolute -bottom-1 -right-1 w-6 h-6 bg-foreground text-background rounded-full flex items-center justify-center text-xs font-mono"
+                className="absolute -bottom-1 -right-1 w-6 h-6 bg-foreground text-background rounded-full flex items-center justify-center text-xs"
                 aria-hidden="true"
               >
                 {index + 1}
@@ -223,7 +223,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
         {lightboxImage && (
           <DialogContent
             aria-describedby={undefined}
-            className="block w-[calc(100vw-2rem)] max-w-3xl border-2 border-foreground bg-card p-0 rounded-none sm:rounded-none [&>button:last-child]:bg-background [&>button:last-child]:p-1 [&>button:last-child]:opacity-100"
+            className="block w-[calc(100vw-2rem)] max-w-3xl overflow-hidden p-0 [&>button:last-child]:bg-background/90 [&>button:last-child]:text-foreground"
           >
             <GameImage
               src={lightboxImage.imageUrl}
@@ -231,7 +231,7 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
               alt={`Full size image for "${lightboxImage.promptText}"`}
               className="max-h-[85vh] w-full object-contain"
             />
-            <div className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] break-words bg-background/90 border border-foreground px-3 py-2">
+            <div className="rounded-lg absolute bottom-2 left-2 max-w-[calc(100%-1rem)] break-words bg-background/90 px-3 py-2">
               <DialogTitle className="text-sm font-medium leading-snug tracking-normal">
                 {lightboxImage.promptText}
               </DialogTitle>
@@ -243,12 +243,12 @@ const VotingPhase: React.FC<BasePhaseProps> = ({
 
       <Dialog open={!!pendingImage} onOpenChange={(open) => !open && setPendingVoteId(null)}>
         {pendingImage && (
-          <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto border-2 border-foreground bg-card text-center rounded-none sm:rounded-none">
-            <DialogTitle className="text-lg font-display leading-snug px-6">
+          <DialogContent className="w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto text-center">
+            <DialogTitle className="text-xl font-display leading-snug px-6">
               Confirm Your Vote
             </DialogTitle>
             <DialogDescription>Are you sure you want to vote for this image?</DialogDescription>
-            <div className="aspect-square w-full max-w-64 mx-auto border-2 border-foreground overflow-hidden">
+            <div className="rounded-xl aspect-square w-full max-w-64 mx-auto overflow-hidden">
               <GameImage
                 src={pendingImage.imageUrl}
                 error={pendingImage.error}

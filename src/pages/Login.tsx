@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { useLocation, Link } from "react-router-dom";
-import { Button } from "@/components/ui/8bit/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { Input } from "@/components/ui/8bit/input";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { useAuthActions } from "@convex-dev/auth/react";
 import { useAuth } from "@/hooks/useAuth";
 import { ArrowLeft, Mail, KeyRound, Gamepad2 } from "lucide-react";
@@ -64,7 +64,6 @@ const Login = () => {
     }
   };
 
-
   const handleBack = () => {
     setStep("email");
     setCode("");
@@ -86,7 +85,7 @@ const Login = () => {
         />
         <link rel="canonical" href={canonical} />
       </Helmet>
-      <main className="relative min-h-screen bg-gradient-to-b from-hero-start to-hero-end overflow-hidden">
+      <main className="relative min-h-screen bg-background overflow-hidden">
         <PixelDecoration
           shape="star"
           size="md"
@@ -98,7 +97,7 @@ const Login = () => {
         <PixelDecoration
           shape="diamond"
           size="sm"
-          color="accent"
+          color="highlight"
           floatSpeed="medium"
           className="absolute top-40 right-[20%] opacity-50"
           delay={0.4}
@@ -115,24 +114,19 @@ const Login = () => {
         <div className="container mx-auto max-w-md px-4 py-16">
           <section aria-labelledby="login-title">
             <motion.div
-              className="flex flex-col gap-6 font-display"
+              className="flex flex-col gap-6"
               initial="hidden"
               animate="visible"
               variants={cardVariants}
               transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
             >
               <Card className="relative">
-                <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
-                <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
-                <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
-                <div className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px translate-y-px" aria-hidden="true" />
-
                 <CardHeader className="text-center">
-                  <div className="mx-auto mb-4 w-16 h-16 bg-gradient-to-br from-primary/20 to-primary/40 rounded-full flex items-center justify-center">
+                  <div className="mx-auto mb-4 w-16 h-16 bg-primary/15 rounded-full flex items-center justify-center">
                     <Gamepad2 className="w-8 h-8 text-primary" />
                   </div>
-                  <CardTitle className="text-xl">Sign in or create account</CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardTitle className="text-2xl">Sign in or create account</CardTitle>
+                  <CardDescription>
                     {step === "email"
                       ? "Enter your email to sign in or create a new account"
                       : `We sent a 6-digit code to ${email}`}
@@ -142,7 +136,7 @@ const Login = () => {
                   {showGuestHostPrompt && step === "email" && (
                     <div
                       role="status"
-                      className="mb-4 rounded-none border-2 border-primary/40 bg-primary/10 px-3 py-2.5 text-xs text-foreground"
+                      className="mb-4 rounded-xl border border-primary/40 bg-primary/10 px-3 py-2.5 text-sm text-foreground"
                     >
                       {isCreatingRoom
                         ? "Hosting takes a free account. Sign in and your room opens right after."
@@ -152,7 +146,7 @@ const Login = () => {
                   {step === "email" ? (
                     <form onSubmit={handleSendCode} className="space-y-4">
                       <div className="relative">
-                        <div className="absolute left-3 top-3 w-6 h-6 bg-primary/10 rounded flex items-center justify-center">
+                        <div className="pointer-events-none absolute left-3 top-1/2 h-6 w-6 -translate-y-1/2 rounded-md bg-primary/10 flex items-center justify-center">
                           <Mail className="h-3.5 w-3.5 text-primary" />
                         </div>
                         <Input
@@ -178,7 +172,7 @@ const Login = () => {
                   ) : (
                     <form onSubmit={handleVerifyCode} className="space-y-4">
                       <div className="relative">
-                        <div className="absolute left-3 top-3 w-6 h-6 bg-primary/10 rounded flex items-center justify-center">
+                        <div className="pointer-events-none absolute left-3 top-1/2 h-6 w-6 -translate-y-1/2 rounded-md bg-primary/10 flex items-center justify-center">
                           <KeyRound className="h-3.5 w-3.5 text-primary" />
                         </div>
                         <Input
@@ -186,7 +180,7 @@ const Login = () => {
                           placeholder="6-digits"
                           value={code}
                           onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                          className="pl-12 text-center text-2xl tracking-widest placeholder:text-base placeholder:tracking-normal"
+                          className="pl-12 pr-12 text-center font-mono text-2xl tracking-widest md:text-2xl placeholder:font-sans placeholder:text-base placeholder:tracking-normal"
                           maxLength={6}
                           pattern="[0-9]{6}"
                           required
@@ -210,7 +204,7 @@ const Login = () => {
                         onClick={handleBack}
                         disabled={loading}
                       >
-                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        <ArrowLeft className="h-4 w-4" />
                         Use Different Email
                       </Button>
 

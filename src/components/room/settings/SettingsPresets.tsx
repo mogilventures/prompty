@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Button } from '@/components/ui/8bit/button';
-import { Label } from '@/components/ui/8bit/label';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Preset, presets } from './types';
 
@@ -20,7 +20,6 @@ export const SettingsPresets: React.FC<SettingsPresetsProps> = ({
 }) => {
   return (
     <>
-      {/* Quick Presets */}
       <div className="space-y-3">
         <Label className="text-xs">Quick Presets</Label>
         <div className="grid grid-cols-3 gap-2">
@@ -32,10 +31,10 @@ export const SettingsPresets: React.FC<SettingsPresetsProps> = ({
                   size="sm"
                   onClick={() => onApplyPreset(preset)}
                   disabled={disabled}
-                  className="h-auto p-2 flex flex-col gap-1"
+                  className="flex-col gap-0 px-2 py-2"
                 >
-                  <span className="text-xs font-medium">{preset.name}</span>
-                  <span className="text-[10px] text-muted-foreground opacity-70">
+                  <span className="font-medium">{preset.name}</span>
+                  <span className="text-xs text-muted-foreground">
                     {preset.settings.rounds}r • {preset.settings.timer}s
                   </span>
                 </Button>
@@ -51,7 +50,6 @@ export const SettingsPresets: React.FC<SettingsPresetsProps> = ({
         </div>
       </div>
 
-      {/* Saved Custom Presets */}
       <AnimatePresence>
         {savedPresets.length > 0 && (
           <motion.div
@@ -69,7 +67,7 @@ export const SettingsPresets: React.FC<SettingsPresetsProps> = ({
                   size="sm"
                   onClick={() => onApplyPreset(preset)}
                   disabled={disabled}
-                  className="h-auto p-2 text-xs"
+                  className="h-auto min-w-0 whitespace-normal px-2 py-2"
                 >
                   {preset.name}
                 </Button>

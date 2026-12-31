@@ -30,18 +30,12 @@ export const StatBadge = ({
         ease: [0.23, 1, 0.32, 1],
       }}
       className={cn(
-        "group relative border-2 border-border bg-card/80 backdrop-blur-sm rounded-lg p-4 text-center",
+        "group relative rounded-2xl border border-border/60 bg-card shadow-sm p-4 text-center",
         "transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:border-primary/50",
         "motion-reduce:transform-none",
         className
       )}
     >
-      {/* Corner pixel decorations */}
-      <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
-      <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
-      <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
-      <div className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px translate-y-px" aria-hidden="true" />
-
       <Icon
         className="mx-auto mb-2 text-primary transition-transform duration-200 ease-out group-hover:scale-110"
         size={24}

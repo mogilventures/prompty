@@ -22,14 +22,13 @@ export function ProgressTimer({
   const isComplete = completedCount >= expectedCount && expectedCount > 0;
 
   return (
-    <Card className={`p-4 ${isComplete ? "border-green-500" : ""}`}>
+    <Card className={`p-4 ${isComplete ? "border-success" : ""}`}>
       <div className="text-center space-y-2">
-        {/* Progress Status */}
         <div className="flex items-center justify-center gap-2">
           {isComplete ? (
             <>
-              <CheckCircle className="w-5 h-5 text-green-500" />
-              <span className="text-lg font-semibold text-green-500">
+              <CheckCircle className="w-5 h-5 text-success" />
+              <span className="text-lg font-semibold text-success">
                 Images Ready!
               </span>
             </>
@@ -43,14 +42,12 @@ export function ProgressTimer({
           )}
         </div>
 
-        {/* Progress Bar */}
         <Progress
           value={percentage}
-          className={`h-3 ${isComplete ? "bg-green-100" : ""}`}
+          className="h-3"
         />
 
-        {/* Fallback Timer (small, de-emphasized) */}
-        <div className="text-xs text-muted-foreground">
+        <div className="font-mono text-xs text-muted-foreground">
           {!isComplete && `Max time: ${Math.floor(timeRemaining / 60)}:${(timeRemaining % 60).toString().padStart(2, "0")}`}
           {isComplete && "Moving to voting phase..."}
         </div>

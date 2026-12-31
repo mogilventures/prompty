@@ -1,7 +1,7 @@
 import { useQuery } from "convex/react";
 import { Coins, Crown, Sparkles, Zap } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -29,17 +29,17 @@ export function QuotaBanner({
     return (
       <div
         className={cn(
-          "rounded-none border-2 border-border bg-card p-4",
+          "rounded-2xl border border-border/60 bg-card p-4",
           className,
         )}
         aria-busy="true"
         aria-label="Loading host image quota"
       >
         <div className="flex items-center justify-between gap-3">
-          <Skeleton className="h-4 w-48 rounded-none" />
-          <Skeleton className="h-5 w-24 rounded-none" />
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-5 w-24" />
         </div>
-        <Skeleton className="mt-3 h-2.5 w-full rounded-none" />
+        <Skeleton className="mt-3 h-2.5 w-full" />
       </div>
     );
   }
@@ -80,7 +80,7 @@ export function QuotaBanner({
         ? {
             label: "CREDITS",
             Icon: Coins,
-            badgeClass: "border-accent text-foreground bg-accent/10",
+            badgeClass: "border-transparent bg-highlight text-highlight-foreground",
           }
         : {
             label: "FREE HOST",
@@ -106,8 +106,8 @@ export function QuotaBanner({
     <section
       aria-label="Host daily image quota"
       className={cn(
-        "rounded-none border-2 bg-card p-4 text-card-foreground",
-        isDepleted ? "border-destructive" : "border-border",
+        "rounded-2xl border bg-card p-4 text-card-foreground shadow-sm",
+        isDepleted ? "border-destructive" : "border-border/60",
         className,
       )}
     >
@@ -115,7 +115,7 @@ export function QuotaBanner({
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-none border-2 px-2 py-0.5 font-display text-[10px] leading-tight tracking-wider",
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
               planMeta.badgeClass,
             )}
           >
@@ -127,7 +127,7 @@ export function QuotaBanner({
             {planMeta.label}
           </span>
 
-          <p className="font-mono text-base font-semibold leading-none tabular-nums text-foreground">
+          <p className="text-base font-semibold leading-none tabular-nums text-foreground">
             {freeImagesUsed} / {dailyImageLimit} free images today
           </p>
         </div>
@@ -135,11 +135,11 @@ export function QuotaBanner({
         <div className="flex flex-wrap items-center gap-2">
           {creditBalance > 0 && (
             <span
-              className="inline-flex items-center gap-1.5 rounded-none border-2 border-accent/70 bg-accent/10 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-foreground"
+              className="inline-flex items-center gap-1.5 rounded-full bg-highlight px-2.5 py-0.5 text-sm font-semibold tabular-nums text-highlight-foreground"
               aria-label={`${creditBalance} image credits available`}
             >
               <Coins
-                className="h-3.5 w-3.5 shrink-0 text-accent"
+                className="h-3.5 w-3.5 shrink-0"
                 strokeWidth={2}
                 aria-hidden="true"
               />
@@ -154,21 +154,15 @@ export function QuotaBanner({
           )}
 
           <Button
-              type="button"
-              size="sm"
-              variant="default"
-              disableAnimations
-              onClick={onUpgradeClick}
-              aria-expanded={isUpgradeOpen}
-              className="relative h-8 ps-2.5 after:absolute after:-inset-1.5 pe-3 text-[10px] transition-[transform,border-color,background-color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100"
-            >
-              <Zap
-                className="h-3 w-3 shrink-0"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              {isUpgradeOpen ? "Hide prices" : "Get more images"}
-            </Button>
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={onUpgradeClick}
+            aria-expanded={isUpgradeOpen}
+          >
+            <Zap strokeWidth={2} aria-hidden="true" />
+            {isUpgradeOpen ? "Hide prices" : "Get more images"}
+          </Button>
         </div>
       </div>
 
@@ -178,11 +172,11 @@ export function QuotaBanner({
         aria-valuemin={0}
         aria-valuemax={dailyImageLimit}
         aria-valuenow={freeImagesUsed}
-        className="mt-3 h-2.5 w-full overflow-hidden rounded-none border-2 border-border bg-muted"
+        className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted"
       >
         <div
           className={cn(
-            "h-full w-full origin-left transition-transform duration-200 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none",
+            "h-full w-full origin-left transition-transform duration-200 ease-out motion-reduce:transition-none",
             meterColorClass,
           )}
           style={{ transform: `scaleX(${usageRatio})` }}

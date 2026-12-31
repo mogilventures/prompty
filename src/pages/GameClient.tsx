@@ -1,8 +1,8 @@
 import React, { useMemo, Suspense, lazy } from "react";
 import { Helmet } from "react-helmet-async";
 import { useParams, useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/8bit/button";
-import { Card } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { LoadingSpinner } from "@/components/ui/loading";
 import { ArrowLeft } from "lucide-react";
 import { useMutation } from "convex/react";

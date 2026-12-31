@@ -2,11 +2,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import Header from "@/components/layout/Header";
-import { Button } from "@/components/ui/8bit/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/8bit/input";
+import { Input } from "@/components/ui/input";
 import { Bot, Check, Crown, Loader2, Pencil, Users, Play, Settings, UserX, LogOut, Clock, Sparkles, ShieldCheck, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import LobbyShareCard from "@/components/room/LobbyShareCard";
@@ -216,16 +216,11 @@ const Room = () => {
           transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
         >
           <Card className="mb-6 relative">
-            <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
-            <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
-            <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
-            <div className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px translate-y-px" aria-hidden="true" />
-
             <CardHeader>
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0">
                   <CardTitle className="text-2xl font-display [overflow-wrap:anywhere]">{room.name}</CardTitle>
-                  <p className="text-xs font-mono text-muted-foreground mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Room Lobby · {connectedPlayers.length}/{room.settings.maxPlayers} players ready
                   </p>
                 </div>
@@ -237,7 +232,7 @@ const Room = () => {
                     onClick={() => setShowCustomDeck(true)}
                     data-testid="open-custom-deck-btn"
                   >
-                    <Wand2 className="h-4 w-4 mr-2" aria-hidden="true" />
+                    <Wand2 className="h-4 w-4" aria-hidden="true" />
                     {room.customDeck ? "Edit Deck" : "Inside-Joke Deck"}
                   </Button>
                 )}
@@ -246,7 +241,7 @@ const Room = () => {
                     variant="outline"
                     onClick={() => setShowSettings(true)}
                   >
-                    <Settings className="h-4 w-4 mr-2" />
+                    <Settings className="h-4 w-4" />
                     Settings
                   </Button>
                 )}
@@ -254,7 +249,7 @@ const Room = () => {
                   variant="destructive"
                   onClick={handleLeaveRoom}
                 >
-                  <LogOut className="h-4 w-4 mr-2" />
+                  <LogOut className="h-4 w-4" />
                   Leave
                 </Button>
               </div>
@@ -289,7 +284,7 @@ const Room = () => {
 
         {isGuestHost && (
           <div
-            className="mb-6 p-4 border-2 border-primary/50 bg-primary/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm"
+            className="rounded-2xl mb-6 p-4 border border-primary/50 bg-primary/10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between text-sm"
             role="status"
             data-testid="guest-host-trial-banner"
           >
@@ -322,16 +317,14 @@ const Room = () => {
                   maxLength={24}
                   minLength={2}
                   aria-label="Guest host display name"
-                  className="h-9 w-40 text-sm"
+                  className="w-40"
                   disabled={isSavingGuestName}
                   autoFocus
                 />
                 <Button
                   type="submit"
                   size="sm"
-                  variant="neon"
                   disabled={isSavingGuestName}
-                  className="active:scale-[0.96] transition-transform duration-150"
                   aria-label="Save host name"
                 >
                   {isSavingGuestName ? (
@@ -346,7 +339,6 @@ const Room = () => {
                   variant="outline"
                   disabled={isSavingGuestName}
                   onClick={() => setIsEditingGuestName(false)}
-                  className="active:scale-[0.96] transition-transform duration-150"
                   aria-label="Cancel editing host name"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -358,10 +350,10 @@ const Room = () => {
                 size="sm"
                 variant="outline"
                 onClick={handleOpenGuestNameEditor}
-                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+                className="shrink-0"
                 data-testid="edit-guest-host-name-btn"
               >
-                <Pencil className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Edit Name
               </Button>
             )}
@@ -370,7 +362,7 @@ const Room = () => {
 
         {room.isSolo && (
           <div
-            className="mb-6 p-4 border-2 border-primary/50 bg-primary/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+            className="rounded-2xl mb-6 p-4 border border-primary/50 bg-primary/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
             role="status"
             data-testid="solo-hotswap-banner"
           >
@@ -387,7 +379,7 @@ const Room = () => {
           <motion.div 
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="mb-4 rounded-lg border-2 border-foreground bg-background p-3 text-sm" 
+            className="mb-4 rounded-xl border border-warning bg-warning/15 p-3 text-sm"
             role="status"
           >
             Room is full
@@ -403,13 +395,13 @@ const Room = () => {
           </Card>
           <Card className="p-4 text-center">
             <p className="text-sm text-muted-foreground">Players</p>
-            <p className="text-2xl font-bold mt-1" data-testid="player-count">
+            <p className="font-display text-2xl tabular-nums mt-1" data-testid="player-count">
               {connectedPlayers.length}/{room.settings.maxPlayers}
             </p>
           </Card>
           <Card className="p-4 text-center">
             <p className="text-sm text-muted-foreground">Rounds</p>
-            <p className="text-2xl font-bold mt-1">
+            <p className="font-display text-2xl tabular-nums mt-1">
               {room.settings.roundsPerGame}
             </p>
           </Card>
@@ -458,7 +450,7 @@ const Room = () => {
                           {player.isBot && (
                             <Badge
                               variant="outline"
-                              className="rounded-none font-mono text-[10px] uppercase inline-flex items-center gap-1 px-1.5 py-0 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                              className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                               data-testid="bot-badge"
                             >
                               <Bot className="h-3 w-3" aria-hidden="true" />
@@ -527,14 +519,14 @@ const Room = () => {
                 <span className="text-muted-foreground">Prompt Source:</span>
                 {room.customDeck ? (
                   <>
-                    <Badge variant="default" className="rounded-none font-mono text-xs">
+                    <Badge variant="default">
                       Private Deck: {room.customDeck.title} ({room.customDeck.promptCount} cards)
                     </Badge>
                     {canManageDeck && (
                       <button
                         type="button"
                         onClick={() => setShowCustomDeck(true)}
-                        className="text-xs font-mono text-primary hover:underline"
+                        className="text-xs text-primary hover:underline"
                       >
                         Manage
                       </button>
@@ -542,24 +534,24 @@ const Room = () => {
                   </>
                 ) : room.settings.categories && room.settings.categories.length > 0 ? (
                   room.settings.categories.map((category) => (
-                    <Badge key={category} variant="secondary" className="rounded-none font-mono text-xs">
+                    <Badge key={category} variant="secondary">
                       {getPromptPackLabel(category)}
                     </Badge>
                   ))
                 ) : (
-                  <Badge variant="outline" className="rounded-none font-mono text-xs">
+                  <Badge variant="outline">
                     All Mix (216 prompts)
                   </Badge>
                 )}
                 {isRoomWorkSafe(room.settings) && (
-                  <Badge variant="secondary" className="rounded-none font-mono text-xs inline-flex items-center gap-1">
+                  <Badge variant="secondary" className="gap-1">
                     <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                     Work-Safe Strict
                   </Badge>
                 )}
               </div>
               {canManageDeck && !room.customDeck && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border border-dashed border-border bg-secondary/40 px-3 py-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-secondary/40 px-3 py-2.5">
                   <p className="text-xs text-muted-foreground">
                     Hosting a birthday, bachelorette, or team offsite? Build a private 12-card inside-joke deck in 60 seconds.
                   </p>
@@ -570,7 +562,7 @@ const Room = () => {
                     onClick={() => setShowCustomDeck(true)}
                     className="shrink-0"
                   >
-                    <Wand2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Build Custom Deck
                   </Button>
                 </div>
@@ -586,11 +578,10 @@ const Room = () => {
                 size="xl"
                 onClick={handleGameStart}
                 disabled={!canStartGame}
-                variant="neon"
                 aria-label={startLabel}
                 className="w-full"
               >
-                <Play className="mr-2 h-5 w-5" />
+                <Play className="h-5 w-5" />
                 {canStartGame ? startLabel : "Need at least 2 players to start"}
               </Button>
             </div>
@@ -611,14 +602,13 @@ const Room = () => {
         <div className="container mx-auto flex items-center gap-3 px-4 py-3">
           {canHostStart ? (
             <Button
-              className="flex-1"
+              className="min-w-0 flex-1 whitespace-normal"
               size="lg"
               onClick={handleGameStart}
               disabled={!canStartGame}
-              variant="neon"
               aria-label={startLabel}
             >
-              <Play className="mr-2 h-4 w-4" />
+              <Play className="h-4 w-4" />
               {startLabel}
             </Button>
           ) : !isHost && room.status === "waiting" ? (
@@ -632,7 +622,7 @@ const Room = () => {
             </div>
           )}
           <Button variant="outline" size="lg" onClick={handleLeaveRoom} aria-label="Leave Room">
-            <LogOut className="h-4 w-4 mr-2" />
+            <LogOut className="h-4 w-4" />
             Leave
           </Button>
         </div>

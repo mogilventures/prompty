@@ -100,7 +100,7 @@ export async function composeRecapOgImage(
         top: 0,
       },
     ])
-    .flatten({ background: "#0b1116" })
+    .flatten({ background: "#0d0d16" })
     .raw()
     .toBuffer({ resolveWithObject: true });
 

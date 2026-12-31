@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useToast } from "@/hooks/useToast";
+import { toast } from "sonner";
 import { isAppError, getUserMessage } from "@/lib/errors";
 
 interface ErrorHandlerOptions {
@@ -9,8 +9,6 @@ interface ErrorHandlerOptions {
 }
 
 export function useErrorHandler() {
-  const { toast } = useToast();
-
   const handleError = useCallback(
     (error: unknown, options: ErrorHandlerOptions = {}) => {
       const { context, showToast = true, title = "Error" } = options;
@@ -24,16 +22,12 @@ export function useErrorHandler() {
       }
 
       if (showToast) {
-        toast({
-          title,
-          description: userMessage,
-          variant: "destructive",
-        });
+        toast.error(title, { description: userMessage });
       }
 
       return userMessage;
     },
-    [toast]
+    []
   );
 
   const withErrorHandling = useCallback(

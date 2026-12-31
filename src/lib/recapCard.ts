@@ -1,5 +1,8 @@
 export const RECAP_CARD_SIZE = 1080;
 
+const CARD_FONT = '"Figtree", system-ui, -apple-system, sans-serif';
+const CARD_FONT_TIMEOUT_MS = 1500;
+
 export type RecapCardAspect = "square" | "story";
 
 export interface RecapCardConfig {
@@ -210,6 +213,16 @@ export function wrapTextLines(
   return lines.slice(0, maxLines);
 }
 
+async function loadCardFonts(): Promise<void> {
+  if (!document.fonts) return;
+  await Promise.race([
+    Promise.allSettled(
+      [600, 700].map((weight) => document.fonts.load(`${weight} 24px "Figtree"`))
+    ),
+    new Promise((resolve) => window.setTimeout(resolve, CARD_FONT_TIMEOUT_MS)),
+  ]);
+}
+
 function loadCorsImage(imageUrl: string): Promise<HTMLImageElement | null> {
   if (!imageUrl || typeof Image === "undefined") {
     return Promise.resolve(null);
@@ -297,12 +310,12 @@ function drawFallbackArtwork(
   promptText: string
 ): void {
   const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-  grad.addColorStop(0, "#12231e");
-  grad.addColorStop(1, "#0d1a24");
+  grad.addColorStop(0, "#241a2c");
+  grad.addColorStop(1, "#13131f");
   ctx.fillStyle = grad;
   ctx.fillRect(x, y, size, size);
 
-  ctx.fillStyle = "rgba(56, 217, 245, 0.08)";
+  ctx.fillStyle = "rgba(88, 218, 157, 0.08)";
   for (let gx = x; gx < x + size; gx += 32) {
     for (let gy = y; gy < y + size; gy += 32) {
       if (((gx + gy) / 32) % 2 === 0) {
@@ -312,12 +325,12 @@ function drawFallbackArtwork(
   }
 
   ctx.textAlign = "center";
-  ctx.fillStyle = "#38d9f5";
-  ctx.font = '700 24px "Courier New", ui-monospace, monospace';
+  ctx.fillStyle = "#58da9d";
+  ctx.font = `700 24px ${CARD_FONT}`;
   ctx.fillText("WINNING SUBMISSION", x + size / 2, y + size / 2 - 44);
 
-  ctx.fillStyle = "#f4f7f5";
-  ctx.font = '600 30px "Inter", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = "#f6f3ee";
+  ctx.font = `600 30px ${CARD_FONT}`;
   const lines = wrapTextLines(
     `"${promptText}"`,
     (text) => ctx.measureText(text).width,
@@ -331,16 +344,16 @@ function drawFallbackArtwork(
   ctx.textAlign = "left";
 }
 
-function drawRetroBackdrop(
+function drawBackdrop(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   pad: number
 ): { frameX: number; frameY: number; frameW: number; frameH: number } {
-  ctx.fillStyle = "#090d0b";
+  ctx.fillStyle = "#0d0d16";
   ctx.fillRect(0, 0, width, height);
 
-  ctx.strokeStyle = "rgba(132, 204, 22, 0.06)";
+  ctx.strokeStyle = "rgba(252, 108, 154, 0.06)";
   ctx.lineWidth = 1;
   for (let x = 0; x <= width; x += 36) {
     ctx.beginPath();
@@ -360,18 +373,18 @@ function drawRetroBackdrop(
   const frameW = width - pad * 2;
   const frameH = height - pad * 2;
 
-  ctx.fillStyle = "#0e1513";
+  ctx.fillStyle = "#13131f";
   ctx.fillRect(frameX, frameY, frameW, frameH);
 
-  ctx.strokeStyle = "#84cc16";
+  ctx.strokeStyle = "#fc6c9a";
   ctx.lineWidth = 4;
   ctx.strokeRect(frameX, frameY, frameW, frameH);
 
-  ctx.strokeStyle = "rgba(56, 217, 245, 0.35)";
+  ctx.strokeStyle = "rgba(88, 218, 157, 0.35)";
   ctx.lineWidth = 2;
   ctx.strokeRect(frameX + 10, frameY + 10, frameW - 20, frameH - 20);
 
-  drawPixelCorners(ctx, frameX, frameY, frameW, frameH, 12, "#38d9f5");
+  drawPixelCorners(ctx, frameX, frameY, frameW, frameH, 12, "#58da9d");
 
   return { frameX, frameY, frameW, frameH };
 }
@@ -389,20 +402,20 @@ function paintCardToCanvas(
   }
 
   const size = RECAP_CARD_SIZE;
-  const { frameX, frameY, frameW, frameH } = drawRetroBackdrop(ctx, size, size, 44);
+  const { frameX, frameY, frameW, frameH } = drawBackdrop(ctx, size, size, 44);
 
   const headerY = frameY + 34;
   const innerLeft = frameX + 36;
   const innerRight = frameX + frameW - 36;
 
   const roundLabel = `PROMPTY · ROUND ${Math.max(1, Math.floor(input.roundNumber || 1))}`;
-  ctx.font = '700 22px "Courier New", ui-monospace, monospace';
+  ctx.font = `700 22px ${CARD_FONT}`;
   const roundBadgeWidth = Math.ceil(ctx.measureText(roundLabel).width) + 36;
   const badgeHeight = 46;
 
-  ctx.fillStyle = "#84cc16";
+  ctx.fillStyle = "#fc6c9a";
   ctx.fillRect(innerLeft, headerY, roundBadgeWidth, badgeHeight);
-  ctx.fillStyle = "#090d0b";
+  ctx.fillStyle = "#0d0d16";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText(roundLabel, innerLeft + 18, headerY + badgeHeight / 2 + 1);
@@ -413,13 +426,13 @@ function paintCardToCanvas(
     : `${input.voteCount} ${voteWord}`;
   const voteBadgeWidth = Math.ceil(ctx.measureText(voteLabel).width) + 34;
 
-  ctx.fillStyle = "#162420";
+  ctx.fillStyle = "#1b1b2a";
   ctx.fillRect(innerRight - voteBadgeWidth, headerY, voteBadgeWidth, badgeHeight);
-  ctx.strokeStyle = "#38d9f5";
+  ctx.strokeStyle = "#58da9d";
   ctx.lineWidth = 2;
   ctx.strokeRect(innerRight - voteBadgeWidth, headerY, voteBadgeWidth, badgeHeight);
 
-  ctx.fillStyle = "#38d9f5";
+  ctx.fillStyle = "#58da9d";
   ctx.textAlign = "center";
   ctx.fillText(
     voteLabel,
@@ -431,7 +444,7 @@ function paintCardToCanvas(
   const artX = (size - artSize) / 2;
   const artY = headerY + badgeHeight + 28;
 
-  ctx.fillStyle = "rgba(132, 204, 22, 0.22)";
+  ctx.fillStyle = "rgba(252, 108, 154, 0.22)";
   ctx.fillRect(artX + 10, artY + 10, artSize, artSize);
 
   ctx.save();
@@ -450,21 +463,21 @@ function paintCardToCanvas(
   ctx.lineWidth = 2;
   ctx.strokeRect(artX + 2, artY + 2, artSize - 4, artSize - 4);
 
-  ctx.strokeStyle = "#facc15";
+  ctx.strokeStyle = "#fece34";
   ctx.lineWidth = 4;
   ctx.strokeRect(artX, artY, artSize, artSize);
-  drawPixelCorners(ctx, artX, artY, artSize, artSize, 10, "#facc15");
+  drawPixelCorners(ctx, artX, artY, artSize, artSize, 10, "#fece34");
 
   const panelX = innerLeft;
   const panelY = artY + artSize + 30;
   const panelW = innerRight - innerLeft;
   const panelH = 196;
 
-  ctx.fillStyle = "#131e1b";
+  ctx.fillStyle = "#1b1b2a";
   ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.fillStyle = "#84cc16";
+  ctx.fillStyle = "#fc6c9a";
   ctx.fillRect(panelX, panelY, 8, panelH);
-  ctx.strokeStyle = "rgba(132, 204, 22, 0.28)";
+  ctx.strokeStyle = "rgba(252, 108, 154, 0.28)";
   ctx.lineWidth = 2;
   ctx.strokeRect(panelX, panelY, panelW, panelH);
 
@@ -473,8 +486,8 @@ function paintCardToCanvas(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.font = '600 22px "Inter", system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = "#94b8a6";
+  ctx.font = `600 22px ${CARD_FONT}`;
+  ctx.fillStyle = "#a7a7b5";
   const questionLines = wrapTextLines(
     input.question || "Round Prompt",
     (t) => ctx.measureText(t).width,
@@ -488,8 +501,8 @@ function paintCardToCanvas(
   }
 
   cursorY += 10;
-  ctx.font = '700 30px "Inter", system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = "#f8faf9";
+  ctx.font = `700 30px ${CARD_FONT}`;
+  ctx.fillStyle = "#f6f3ee";
   const promptLines = wrapTextLines(
     `"${input.promptText}"`,
     (t) => ctx.measureText(t).width,
@@ -502,7 +515,7 @@ function paintCardToCanvas(
   }
 
   const footerY = frameY + frameH - 64;
-  ctx.strokeStyle = "rgba(148, 184, 166, 0.22)";
+  ctx.strokeStyle = "rgba(167, 167, 181, 0.22)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(innerLeft, footerY - 14);
@@ -511,8 +524,8 @@ function paintCardToCanvas(
 
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  ctx.font = '700 26px "Inter", system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = "#facc15";
+  ctx.font = `700 26px ${CARD_FONT}`;
+  ctx.fillStyle = "#fece34";
   const winnerPrefix =
     input.isTie && input.tiedCount && input.tiedCount > 1
       ? `★ TIED WINNER (${input.tiedCount}x) · `
@@ -529,8 +542,8 @@ function paintCardToCanvas(
   ctx.fillText(`${winnerPrefix}${formattedWinnerName}`, innerLeft, footerY + 14);
 
   ctx.textAlign = "right";
-  ctx.font = '700 24px "Courier New", ui-monospace, monospace';
-  ctx.fillStyle = "#94b8a6";
+  ctx.font = `700 24px ${CARD_FONT}`;
+  ctx.fillStyle = "#a7a7b5";
   ctx.fillText("app.prompty.games", innerRight, footerY + 14);
 
   return canvas;
@@ -551,7 +564,7 @@ function paintGameOverCardToCanvas(
 
   const isStory = config.aspect === "story";
   const pad = isStory ? 48 : 40;
-  const { frameX, frameY, frameW, frameH } = drawRetroBackdrop(
+  const { frameX, frameY, frameW, frameH } = drawBackdrop(
     ctx,
     config.width,
     config.height,
@@ -564,13 +577,13 @@ function paintGameOverCardToCanvas(
   let cursorY = frameY + (isStory ? 42 : 30);
 
   const brandLabel = "PROMPTY · MATCH RECAP";
-  ctx.font = `700 ${isStory ? 24 : 20}px "Courier New", ui-monospace, monospace`;
+  ctx.font = `700 ${isStory ? 24 : 20}px ${CARD_FONT}`;
   const brandBadgeW = Math.ceil(ctx.measureText(brandLabel).width) + 34;
   const badgeH = isStory ? 50 : 42;
 
-  ctx.fillStyle = "#84cc16";
+  ctx.fillStyle = "#fc6c9a";
   ctx.fillRect(innerLeft, cursorY, brandBadgeW, badgeH);
-  ctx.fillStyle = "#090d0b";
+  ctx.fillStyle = "#0d0d16";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText(brandLabel, innerLeft + 17, cursorY + badgeH / 2 + 1);
@@ -579,12 +592,12 @@ function paintGameOverCardToCanvas(
   if (cleanCode) {
     const codePill = `CODE ${cleanCode}`;
     const codeBadgeW = Math.ceil(ctx.measureText(codePill).width) + 30;
-    ctx.fillStyle = "#162420";
+    ctx.fillStyle = "#1b1b2a";
     ctx.fillRect(innerRight - codeBadgeW, cursorY, codeBadgeW, badgeH);
-    ctx.strokeStyle = "#38d9f5";
+    ctx.strokeStyle = "#58da9d";
     ctx.lineWidth = 2;
     ctx.strokeRect(innerRight - codeBadgeW, cursorY, codeBadgeW, badgeH);
-    ctx.fillStyle = "#38d9f5";
+    ctx.fillStyle = "#58da9d";
     ctx.textAlign = "center";
     ctx.fillText(codePill, innerRight - codeBadgeW / 2, cursorY + badgeH / 2 + 1);
   }
@@ -593,8 +606,8 @@ function paintGameOverCardToCanvas(
 
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillStyle = "#facc15";
-  ctx.font = `700 ${isStory ? 46 : 34}px "Inter", system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = "#fece34";
+  ctx.font = `700 ${isStory ? 46 : 34}px ${CARD_FONT}`;
   const headlineLine =
     wrapTextLines(
       `★ ${input.headline}`,
@@ -610,7 +623,7 @@ function paintGameOverCardToCanvas(
   const artX = (config.width - artSize) / 2;
   const artY = cursorY;
 
-  ctx.fillStyle = "rgba(132, 204, 22, 0.22)";
+  ctx.fillStyle = "rgba(252, 108, 154, 0.22)";
   ctx.fillRect(artX + 10, artY + 10, artSize, artSize);
 
   ctx.save();
@@ -628,19 +641,19 @@ function paintGameOverCardToCanvas(
   ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
   ctx.lineWidth = 2;
   ctx.strokeRect(artX + 2, artY + 2, artSize - 4, artSize - 4);
-  ctx.strokeStyle = "#facc15";
+  ctx.strokeStyle = "#fece34";
   ctx.lineWidth = 4;
   ctx.strokeRect(artX, artY, artSize, artSize);
-  drawPixelCorners(ctx, artX, artY, artSize, artSize, 10, "#facc15");
+  drawPixelCorners(ctx, artX, artY, artSize, artSize, 10, "#fece34");
 
   cursorY = artY + artSize + (isStory ? 36 : 22);
 
   const promptPanelH = isStory ? 268 : 152;
-  ctx.fillStyle = "#131e1b";
+  ctx.fillStyle = "#1b1b2a";
   ctx.fillRect(innerLeft, cursorY, innerW, promptPanelH);
-  ctx.fillStyle = "#84cc16";
+  ctx.fillStyle = "#fc6c9a";
   ctx.fillRect(innerLeft, cursorY, 8, promptPanelH);
-  ctx.strokeStyle = "rgba(132, 204, 22, 0.28)";
+  ctx.strokeStyle = "rgba(252, 108, 154, 0.28)";
   ctx.lineWidth = 2;
   ctx.strokeRect(innerLeft, cursorY, innerW, promptPanelH);
 
@@ -650,8 +663,8 @@ function paintGameOverCardToCanvas(
 
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.font = `600 ${isStory ? 26 : 19}px "Inter", system-ui, -apple-system, sans-serif`;
-  ctx.fillStyle = "#94b8a6";
+  ctx.font = `600 ${isStory ? 26 : 19}px ${CARD_FONT}`;
+  ctx.fillStyle = "#a7a7b5";
   const qLines = wrapTextLines(
     input.featuredQuestion || input.roomName,
     (t) => ctx.measureText(t).width,
@@ -664,8 +677,8 @@ function paintGameOverCardToCanvas(
   }
 
   textY += isStory ? 12 : 6;
-  ctx.font = `700 ${isStory ? 34 : 24}px "Inter", system-ui, -apple-system, sans-serif`;
-  ctx.fillStyle = "#f8faf9";
+  ctx.font = `700 ${isStory ? 34 : 24}px ${CARD_FONT}`;
+  ctx.fillStyle = "#f6f3ee";
   const pLines = wrapTextLines(
     `"${input.featuredPromptText}"`,
     (t) => ctx.measureText(t).width,
@@ -680,8 +693,8 @@ function paintGameOverCardToCanvas(
   const voteWord = input.featuredVoteCount === 1 ? "vote" : "votes";
   const voteSuffix = ` · ${input.featuredVoteCount} ${voteWord}`;
   const byPrefix = "by ";
-  ctx.font = `600 ${isStory ? 22 : 18}px "Courier New", ui-monospace, monospace`;
-  ctx.fillStyle = "#38d9f5";
+  ctx.font = `600 ${isStory ? 22 : 18}px ${CARD_FONT}`;
+  ctx.fillStyle = "#58da9d";
   const maxAuthorW = Math.max(
     120,
     panelTextW - ctx.measureText(byPrefix).width - ctx.measureText(voteSuffix).width
@@ -710,20 +723,20 @@ function paintGameOverCardToCanvas(
       const sx = innerLeft + idx * (slotW + gap);
       const isFirst = entry.rank === 1;
 
-      ctx.fillStyle = isFirst ? "rgba(132, 204, 22, 0.16)" : "#131e1b";
+      ctx.fillStyle = isFirst ? "rgba(252, 108, 154, 0.16)" : "#1b1b2a";
       ctx.fillRect(sx, cursorY, slotW, slotH);
-      ctx.strokeStyle = isFirst ? "#84cc16" : "rgba(148, 184, 166, 0.35)";
+      ctx.strokeStyle = isFirst ? "#fc6c9a" : "rgba(167, 167, 181, 0.35)";
       ctx.lineWidth = isFirst ? 3 : 2;
       ctx.strokeRect(sx, cursorY, slotW, slotH);
 
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
-      ctx.font = `700 ${isStory ? 24 : 18}px "Courier New", ui-monospace, monospace`;
-      ctx.fillStyle = isFirst ? "#facc15" : "#94b8a6";
+      ctx.font = `700 ${isStory ? 24 : 18}px ${CARD_FONT}`;
+      ctx.fillStyle = isFirst ? "#fece34" : "#a7a7b5";
       ctx.fillText(`#${entry.rank}`, sx + slotW / 2, cursorY + (isStory ? 22 : 12));
 
-      ctx.font = `700 ${isStory ? 26 : 20}px "Inter", system-ui, -apple-system, sans-serif`;
-      ctx.fillStyle = "#f8faf9";
+      ctx.font = `700 ${isStory ? 26 : 20}px ${CARD_FONT}`;
+      ctx.fillStyle = "#f6f3ee";
       const safeName = formatDisplayNameWithBotTag(
         entry.displayName,
         entry.isBot,
@@ -732,8 +745,8 @@ function paintGameOverCardToCanvas(
       );
       ctx.fillText(safeName, sx + slotW / 2, cursorY + (isStory ? 68 : 40));
 
-      ctx.font = `700 ${isStory ? 34 : 24}px "Courier New", ui-monospace, monospace`;
-      ctx.fillStyle = "#84cc16";
+      ctx.font = `700 ${isStory ? 34 : 24}px ${CARD_FONT}`;
+      ctx.fillStyle = "#fc6c9a";
       ctx.fillText(
         `${entry.score} PTS`,
         sx + slotW / 2,
@@ -743,7 +756,7 @@ function paintGameOverCardToCanvas(
   }
 
   const footerTop = frameY + frameH - (isStory ? 154 : 86);
-  ctx.strokeStyle = "rgba(148, 184, 166, 0.25)";
+  ctx.strokeStyle = "rgba(167, 167, 181, 0.25)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(innerLeft, footerTop);
@@ -755,13 +768,13 @@ function paintGameOverCardToCanvas(
     input.watermarkDomain
   );
 
-  const pickFittingMonoFont = (
+  const pickFittingFont = (
     text: string,
     maxW: number,
     sizes: ReadonlyArray<number>
   ): number => {
     for (const fontSize of sizes) {
-      ctx.font = `700 ${fontSize}px "Courier New", ui-monospace, monospace`;
+      ctx.font = `700 ${fontSize}px ${CARD_FONT}`;
       if (ctx.measureText(text).width <= maxW) {
         return fontSize;
       }
@@ -772,16 +785,16 @@ function paintGameOverCardToCanvas(
   if (isStory) {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "#84cc16";
-    ctx.font = '700 28px "Courier New", ui-monospace, monospace';
+    ctx.fillStyle = "#fc6c9a";
+    ctx.font = `700 28px ${CARD_FONT}`;
     ctx.fillText(
       "PLAY THIS PROMPT PACK FREE",
       config.width / 2,
       footerTop + 26
     );
-    const urlSize = pickFittingMonoFont(watermarkUrl, innerW, [30, 26, 22, 18, 16]);
-    ctx.fillStyle = "#f8faf9";
-    ctx.font = `700 ${urlSize}px "Courier New", ui-monospace, monospace`;
+    const urlSize = pickFittingFont(watermarkUrl, innerW, [30, 26, 22, 18, 16]);
+    ctx.fillStyle = "#f6f3ee";
+    ctx.font = `700 ${urlSize}px ${CARD_FONT}`;
     const fittedUrl =
       wrapTextLines(
         watermarkUrl,
@@ -793,17 +806,17 @@ function paintGameOverCardToCanvas(
   } else {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
-    ctx.fillStyle = "#84cc16";
+    ctx.fillStyle = "#fc6c9a";
     const ctaText = "PLAY FREE · RECAP";
-    ctx.font = '700 20px "Courier New", ui-monospace, monospace';
+    ctx.font = `700 20px ${CARD_FONT}`;
     const ctaW = ctx.measureText(ctaText).width;
     ctx.fillText(ctaText, innerLeft, footerTop + 42);
 
     const maxUrlW = Math.max(240, innerW - ctaW - 24);
-    const urlSize = pickFittingMonoFont(watermarkUrl, maxUrlW, [20, 18, 16, 14]);
+    const urlSize = pickFittingFont(watermarkUrl, maxUrlW, [20, 18, 16, 14]);
     ctx.textAlign = "right";
-    ctx.fillStyle = "#f8faf9";
-    ctx.font = `700 ${urlSize}px "Courier New", ui-monospace, monospace`;
+    ctx.fillStyle = "#f6f3ee";
+    ctx.font = `700 ${urlSize}px ${CARD_FONT}`;
     const fittedUrl =
       wrapTextLines(
         watermarkUrl,
@@ -834,7 +847,10 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 export async function renderWinnerCardBlob(input: WinnerCardInput): Promise<Blob> {
-  const loadedImage = await loadCorsImage(input.imageUrl);
+  const [loadedImage] = await Promise.all([
+    loadCorsImage(input.imageUrl),
+    loadCardFonts(),
+  ]);
   const canvas = paintCardToCanvas(input, loadedImage);
 
   try {
@@ -848,7 +864,10 @@ export async function renderWinnerCardBlob(input: WinnerCardInput): Promise<Blob
 export async function renderWinnerCardDataUrl(
   input: WinnerCardInput
 ): Promise<string> {
-  const loadedImage = await loadCorsImage(input.imageUrl);
+  const [loadedImage] = await Promise.all([
+    loadCorsImage(input.imageUrl),
+    loadCardFonts(),
+  ]);
   const canvas = paintCardToCanvas(input, loadedImage);
 
   try {
@@ -862,7 +881,10 @@ export async function renderWinnerCardDataUrl(
 export async function renderGameOverCardBlob(
   input: GameOverCardInput
 ): Promise<Blob> {
-  const loadedImage = await loadCorsImage(input.featuredImageUrl);
+  const [loadedImage] = await Promise.all([
+    loadCorsImage(input.featuredImageUrl),
+    loadCardFonts(),
+  ]);
   const canvas = paintGameOverCardToCanvas(input, loadedImage);
 
   try {

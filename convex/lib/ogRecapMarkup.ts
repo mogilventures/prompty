@@ -216,12 +216,13 @@ export function renderRecapOgHtml(
     <meta name="twitter:title" content="${escapedTitle}" />
     <meta name="twitter:description" content="${escapedDescription}" />
     <meta name="twitter:image" content="${escapedImageUrl}" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&display=swap" />
   </head>
-  <body style="margin:0;background:#0b1116;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
+  <body style="margin:0;background:#0d0d16;color:#f6f3ee;font-family:Figtree,system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
     <main>
       <h1 style="margin:0 0 12px;font-size:24px;">${escapedTitle}</h1>
-      <p style="margin:0 0 20px;color:#94a3b8;max-width:560px;">${escapedDescription}</p>
-      <a href="${escapedPageUrl}" style="display:inline-block;padding:12px 20px;background:#84cc16;color:#0b1116;font-weight:700;text-decoration:none;">View Match Recap on Prompty</a>
+      <p style="margin:0 0 20px;color:#a7a7b5;max-width:560px;">${escapedDescription}</p>
+      <a href="${escapedPageUrl}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#fc6c9a;color:#0d0d16;font-weight:700;text-decoration:none;">View Match Recap on Prompty</a>
     </main>
   </body>
 </html>`;
@@ -246,11 +247,12 @@ export function renderNotFoundOgHtml(requestedRecapId: string): string {
     <meta property="og:description" content="Generate hilarious AI images to match crazy prompts with friends. Play free at app.prompty.games" />
     <meta property="og:url" content="${escapedUrl}" />
     <meta name="twitter:card" content="summary" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&display=swap" />
   </head>
-  <body style="margin:0;background:#0b1116;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
+  <body style="margin:0;background:#0d0d16;color:#f6f3ee;font-family:Figtree,system-ui,-apple-system,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;text-align:center;">
     <main>
       <h1 style="margin:0 0 12px;font-size:24px;">Recap Not Found</h1>
-      <a href="${escapeHtml(PUBLIC_APP_ORIGIN)}" style="display:inline-block;padding:12px 20px;background:#84cc16;color:#0b1116;font-weight:700;text-decoration:none;">Play Prompty Free</a>
+      <a href="${escapeHtml(PUBLIC_APP_ORIGIN)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#fc6c9a;color:#0d0d16;font-weight:700;text-decoration:none;">Play Prompty Free</a>
     </main>
   </body>
 </html>`;
@@ -260,12 +262,12 @@ export function buildFallbackArtworkSvg(size = OG_ARTWORK_SIZE): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 520 520">
   <defs>
     <linearGradient id="fallback-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#111d26" />
-      <stop offset="100%" stop-color="#0b1116" />
+      <stop offset="0%" stop-color="#241a2c" />
+      <stop offset="100%" stop-color="#0d0d16" />
     </linearGradient>
   </defs>
   <rect width="520" height="520" fill="url(#fallback-bg)" />
-  <g stroke="#1e2f3c" stroke-width="1">
+  <g stroke="#2b2b3d" stroke-width="1">
     <line x1="65" y1="0" x2="65" y2="520" />
     <line x1="130" y1="0" x2="130" y2="520" />
     <line x1="195" y1="0" x2="195" y2="520" />
@@ -281,20 +283,20 @@ export function buildFallbackArtworkSvg(size = OG_ARTWORK_SIZE): string {
     <line x1="0" y1="390" x2="520" y2="390" />
     <line x1="0" y1="455" x2="520" y2="455" />
   </g>
-  <rect x="190" y="130" width="140" height="120" fill="#84cc16" />
-  <rect x="150" y="150" width="40" height="60" fill="none" stroke="#84cc16" stroke-width="14" />
-  <rect x="330" y="150" width="40" height="60" fill="none" stroke="#84cc16" stroke-width="14" />
-  <rect x="240" y="250" width="40" height="54" fill="#22c55e" />
-  <rect x="195" y="304" width="130" height="28" fill="#84cc16" />
-  <rect x="210" y="155" width="24" height="24" fill="#0b1116" />
-  <rect x="286" y="155" width="24" height="24" fill="#0b1116" />
-  <rect x="234" y="198" width="52" height="18" fill="#0b1116" />
+  <rect x="190" y="130" width="140" height="120" fill="#fc6c9a" />
+  <rect x="150" y="150" width="40" height="60" fill="none" stroke="#fc6c9a" stroke-width="14" />
+  <rect x="330" y="150" width="40" height="60" fill="none" stroke="#fc6c9a" stroke-width="14" />
+  <rect x="240" y="250" width="40" height="54" fill="#fece34" />
+  <rect x="195" y="304" width="130" height="28" fill="#fc6c9a" />
+  <rect x="210" y="155" width="24" height="24" fill="#0d0d16" />
+  <rect x="286" y="155" width="24" height="24" fill="#0d0d16" />
+  <rect x="234" y="198" width="52" height="18" fill="#0d0d16" />
   ${renderVectorTextPath("PROMPTY", {
     x: 260,
     y: 372,
     scale: 4,
     letterSpacing: 1,
-    fill: "#a3e635",
+    fill: "#fc6c9a",
     align: "center",
   })}
   ${renderVectorTextPath("AI IMAGE PARTY RECAP", {
@@ -302,7 +304,7 @@ export function buildFallbackArtworkSvg(size = OG_ARTWORK_SIZE): string {
     y: 418,
     scale: 2,
     letterSpacing: 1,
-    fill: "#94a3b8",
+    fill: "#a7a7b5",
     align: "center",
   })}
 </svg>`;
@@ -312,22 +314,22 @@ export function buildRecapOgBackgroundSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" viewBox="0 0 1200 630">
   <defs>
     <linearGradient id="card-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b1116" />
-      <stop offset="65%" stop-color="#0e171f" />
-      <stop offset="100%" stop-color="#091311" />
+      <stop offset="0%" stop-color="#0d0d16" />
+      <stop offset="65%" stop-color="#13131f" />
+      <stop offset="100%" stop-color="#161020" />
     </linearGradient>
     <linearGradient id="accent-border" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#84cc16" />
-      <stop offset="100%" stop-color="#10b981" />
+      <stop offset="0%" stop-color="#fc6c9a" />
+      <stop offset="100%" stop-color="#fece34" />
     </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#card-bg)" />
   <rect x="18" y="18" width="1164" height="594" fill="none" stroke="url(#accent-border)" stroke-width="4" />
-  <rect x="18" y="18" width="16" height="16" fill="#84cc16" />
-  <rect x="1166" y="18" width="16" height="16" fill="#10b981" />
-  <rect x="18" y="596" width="16" height="16" fill="#10b981" />
-  <rect x="1166" y="596" width="16" height="16" fill="#84cc16" />
-  <rect x="51" y="51" width="528" height="528" fill="#111c24" stroke="#84cc16" stroke-width="4" />
+  <rect x="18" y="18" width="16" height="16" fill="#fc6c9a" />
+  <rect x="1166" y="18" width="16" height="16" fill="#fece34" />
+  <rect x="18" y="596" width="16" height="16" fill="#fece34" />
+  <rect x="1166" y="596" width="16" height="16" fill="#fc6c9a" />
+  <rect x="51" y="51" width="528" height="528" fill="#1b1b2a" stroke="#fc6c9a" stroke-width="4" />
 </svg>`;
 }
 
@@ -426,7 +428,7 @@ export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string
         x: OG_RIGHT_COLUMN_LEFT,
         y: captionStartY + idx * captionLineHeight,
         ...CAPTION_STYLE,
-        fill: "#f8fafc",
+        fill: "#f6f3ee",
       }),
     )
     .join("\n  ");
@@ -437,22 +439,22 @@ export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string
   );
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" viewBox="0 0 1200 630">
-  <rect x="622" y="56" width="166" height="40" fill="#84cc16" />
+  <rect x="622" y="56" width="166" height="40" fill="#fc6c9a" />
   ${renderVectorTextPath("PROMPTY", {
     x: 705,
     y: 66,
     scale: 3,
     letterSpacing: 1,
-    fill: "#0b1116",
+    fill: "#0d0d16",
     align: "center",
   })}
-  <rect x="802" y="56" width="174" height="40" fill="#112620" stroke="#10b981" stroke-width="2" />
+  <rect x="802" y="56" width="174" height="40" fill="#14261f" stroke="#58da9d" stroke-width="2" />
   ${renderVectorTextPath("MATCH RECAP", {
     x: 889,
     y: 69,
     scale: 2,
     letterSpacing: 1,
-    fill: "#34d399",
+    fill: "#58da9d",
     align: "center",
   })}
 
@@ -461,7 +463,7 @@ export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string
     y: 118,
     scale: 2,
     letterSpacing: 1,
-    fill: "#84cc16",
+    fill: "#fc6c9a",
   })}
 
   ${captionPaths}
@@ -470,42 +472,42 @@ export function buildRecapOgTextOverlaySvg(recap: PublicGameRecapResult): string
     x: OG_RIGHT_COLUMN_LEFT,
     y: authorY,
     ...AUTHOR_STYLE,
-    fill: "#a3e635",
+    fill: "#fc6c9a",
   })}
 
-  <rect x="622" y="398" width="526" height="114" fill="#111c24" stroke="#22c55e" stroke-width="2" />
+  <rect x="622" y="398" width="526" height="114" fill="#1b1b2a" stroke="#fece34" stroke-width="2" />
   ${renderVectorTextPath(layout.championLabel, {
     x: OG_CHAMPION_INNER_LEFT,
     y: 414,
     ...CHAMPION_LABEL_STYLE,
-    fill: "#34d399",
+    fill: "#fece34",
   })}
   ${renderVectorTextPath(layout.championName, {
     x: OG_CHAMPION_INNER_LEFT,
     y: 442,
     ...CHAMPION_NAME_STYLE,
-    fill: "#f8fafc",
+    fill: "#f6f3ee",
   })}
   ${renderVectorTextPath(layout.championScoreLabel, {
     x: OG_CHAMPION_INNER_RIGHT,
     y: 442,
     ...CHAMPION_SCORE_STYLE,
-    fill: "#84cc16",
+    fill: "#58da9d",
     align: "end",
   })}
   ${renderVectorTextPath(layout.statsLine, {
     x: OG_CHAMPION_INNER_LEFT,
     y: 482,
     ...STATS_STYLE,
-    fill: "#94a3b8",
+    fill: "#a7a7b5",
   })}
 
-  <line x1="622" y1="538" x2="1148" y2="538" stroke="#1e293b" stroke-width="2" />
+  <line x1="622" y1="538" x2="1148" y2="538" stroke="#2b2b3d" stroke-width="2" />
   ${renderVectorTextPath(layout.ctaLine, {
     x: OG_RIGHT_COLUMN_LEFT,
     y: 556,
     ...CTA_STYLE,
-    fill: "#a3e635",
+    fill: "#fc6c9a",
   })}
 </svg>`;
 }

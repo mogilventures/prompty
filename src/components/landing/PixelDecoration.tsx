@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 type Shape = "star" | "diamond" | "square" | "cross" | "heart";
 type Size = "sm" | "md" | "lg";
-type Color = "primary" | "accent" | "muted";
+type Color = "primary" | "highlight" | "muted";
 type FloatSpeed = "slow" | "medium" | "fast";
 
 interface PixelDecorationProps {
@@ -23,7 +23,7 @@ const sizeMap: Record<Size, number> = {
 
 const colorMap: Record<Color, string> = {
   primary: "fill-primary",
-  accent: "fill-accent",
+  highlight: "fill-highlight",
   muted: "fill-muted-foreground/40",
 };
 
@@ -73,7 +73,7 @@ export const PixelDecoration = ({
 
   return (
     <motion.div
-      initial={reduceMotion ? undefined : { scale: 0, opacity: 0 }}
+      initial={reduceMotion ? undefined : { scale: 0.92, opacity: 0 }}
       animate={reduceMotion ? undefined : { scale: 1, opacity: 1 }}
       transition={{
         type: "spring",

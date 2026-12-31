@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Button } from '@/components/ui/8bit/button';
-import { Label } from '@/components/ui/8bit/label';
-import { Slider } from '@/components/ui/8bit/slider';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -44,7 +44,6 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
       </CollapsibleTrigger>
 
       <CollapsibleContent className="space-y-4 pt-4">
-        {/* AI Model Selection */}
         <div className="space-y-2">
           <Label className="text-xs">AI Image Model</Label>
           <Select
@@ -72,7 +71,6 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
           </Select>
         </div>
 
-        {/* Voting Time */}
         <div className="space-y-2">
           <Label className="text-xs">Voting Time Limit</Label>
           <Slider
@@ -88,7 +86,6 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
           </div>
         </div>
 
-        {/* Regeneration Limit */}
         <div className="space-y-2">
           <Label className="text-xs">Image Regeneration Limit</Label>
           <Slider
@@ -104,7 +101,6 @@ export const AdvancedSettings: React.FC<AdvancedSettingsProps> = ({
           </div>
         </div>
 
-        {/* Content Filters */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <Label className="text-xs">Content Filter</Label>

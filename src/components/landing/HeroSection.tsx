@@ -4,10 +4,10 @@ import { Bot, Gamepad2, Image, Loader2, Sparkles, Users, Zap } from "lucide-reac
 import { api } from "../../../convex/_generated/api";
 import CreateRoomButton from "./CreateRoomButton";
 import JoinRoomForm from "./JoinRoomForm";
-import TypewriterText from "@/components/animation/TypewriterText";
+import { PromptyWordmark } from "@/components/brand/PromptyWordmark";
 import StatBadge from "./StatBadge";
 import PixelDecoration from "./PixelDecoration";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
 
 const PRODUCT_HIGHLIGHTS = [
@@ -40,31 +40,21 @@ export const HeroSection = () => {
 
   return (
     <header className="relative flex min-h-[92vh] items-center justify-center overflow-hidden">
-      {/* Gradient background */}
-      <div
-        className="absolute inset-0 bg-gradient-to-b from-[hsl(var(--hero-start))] to-[hsl(var(--hero-end))]"
-        aria-hidden="true"
-      />
-
-      {/* Checker overlay */}
-      <div className="absolute inset-0 bg-checker opacity-10" aria-hidden="true" />
-
-      {/* Floating pixel decorations */}
       <PixelDecoration
         shape="star"
         size="lg"
         color="primary"
         floatSpeed="slow"
         delay={0}
-        className="absolute top-[15%] left-[8%] opacity-60"
+        className="hidden md:block absolute top-[15%] left-[8%] opacity-60"
       />
       <PixelDecoration
         shape="diamond"
         size="md"
-        color="accent"
+        color="highlight"
         floatSpeed="medium"
         delay={0.1}
-        className="absolute top-[25%] right-[12%] opacity-50"
+        className="hidden md:block absolute top-[25%] right-[12%] opacity-50"
       />
       <PixelDecoration
         shape="heart"
@@ -72,7 +62,7 @@ export const HeroSection = () => {
         color="primary"
         floatSpeed="fast"
         delay={0.15}
-        className="absolute bottom-[30%] left-[5%] opacity-40"
+        className="hidden md:block absolute bottom-[30%] left-[5%] opacity-40"
       />
       <PixelDecoration
         shape="square"
@@ -80,15 +70,15 @@ export const HeroSection = () => {
         color="muted"
         floatSpeed="slow"
         delay={0.05}
-        className="absolute top-[40%] right-[6%] opacity-30"
+        className="hidden md:block absolute top-[40%] right-[6%] opacity-30"
       />
       <PixelDecoration
         shape="cross"
         size="sm"
-        color="accent"
+        color="highlight"
         floatSpeed="medium"
         delay={0.2}
-        className="absolute bottom-[20%] right-[15%] opacity-50"
+        className="hidden md:block absolute bottom-[20%] right-[15%] opacity-50"
       />
       <PixelDecoration
         shape="star"
@@ -96,22 +86,19 @@ export const HeroSection = () => {
         color="primary"
         floatSpeed="fast"
         delay={0.12}
-        className="absolute top-[60%] left-[15%] opacity-35"
+        className="hidden md:block absolute top-[60%] left-[15%] opacity-35"
       />
 
-      {/* Main content */}
       <div className="relative z-10 container mx-auto px-4 py-16 text-center">
-        {/* Title - hero reveal animation */}
         <motion.h1
           initial={reduceMotion ? undefined : { opacity: 0, y: 30, scale: 0.95, filter: "blur(4px)" }}
           animate={reduceMotion ? undefined : { opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
           transition={{ duration: 0.8, delay: 0.2, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="font-display text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-tight motion-reduce:opacity-100 motion-reduce:transform-none"
+          className="flex justify-center motion-reduce:opacity-100 motion-reduce:transform-none"
         >
-          <TypewriterText text="Prompty" delay={reduceMotion ? 0 : 0.3} />
+          <PromptyWordmark className="h-auto w-full max-w-[18rem] text-primary sm:max-w-md lg:max-w-xl" />
         </motion.h1>
 
-        {/* Subtitle */}
         <motion.p
           initial={reduceMotion ? undefined : { opacity: 0, y: 15 }}
           animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
@@ -130,34 +117,31 @@ export const HeroSection = () => {
           <div className="flex flex-col items-center gap-2">
             <Button
               size="xl"
-              variant="neon"
               onClick={() => void startSoloGame()}
               disabled={isStartingSolo}
               data-testid="try-solo-now-button"
-              className="w-full sm:w-auto sm:min-w-[320px] active:scale-[0.96] transition-transform duration-150"
+              className="w-full sm:w-auto sm:min-w-[320px]"
             >
               {isStartingSolo ? (
-                <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
               ) : (
-                <Zap className="mr-2 h-5 w-5" aria-hidden="true" />
+                <Zap className="h-5 w-5" aria-hidden="true" />
               )}
               {isStartingSolo
                 ? "Summoning AI Gremlins..."
                 : "Try Solo Now (No Signup)"}
             </Button>
-            <p className="text-xs font-mono text-muted-foreground inline-flex items-center gap-1.5">
+            <p className="text-xs text-muted-foreground inline-flex items-center gap-1.5">
               <Bot className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               Instant 2-round match vs visibly-labeled AI Gremlins · Share the code to hot-swap friends in
             </p>
           </div>
 
           <div className="flex w-full flex-col items-stretch gap-4 md:flex-row md:items-start">
-            <div className="flex-1 flex items-center gap-2">
-              <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
+            <div className="flex-1">
               <CreateRoomButton />
             </div>
-            <div className="flex-1 flex items-center gap-2">
-              <span className="hidden dark:inline-block text-foreground crt-glow select-none">&gt;</span>
+            <div className="flex-1">
               <JoinRoomForm />
             </div>
           </div>
@@ -173,7 +157,6 @@ export const HeroSection = () => {
           Or vote on a 5-second sample round ↓
         </motion.a>
 
-        {/* Live stats (when meaningful) or honest product highlights */}
         <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-3 max-w-2xl mx-auto">
           {hasMeaningfulStats && platformStats ? (
             <>

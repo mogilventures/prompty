@@ -37,8 +37,7 @@ src/
 │   ├── auth/          # Authentication components
 │   ├── game/          # Game-specific UI
 │   ├── landing/       # Marketing/landing page
-│   ├── mobile/        # Mobile-specific components
-│   ├── retro/         # 8-bit themed components
+│   ├── brand/         # Prompty wordmark
 │   └── ui/            # shadcn/ui base + custom variants
 ├── features/game/     # Game feature modules
 ├── hooks/             # Custom React hooks
@@ -71,7 +70,7 @@ convex/
 - Mobile-first responsive design with PWA capabilities
 - Real-time multiplayer using Convex reactive subscriptions
 - Component composition using shadcn/ui patterns
-- Custom 8-bit/retro theming system alongside standard themes
+- Single design-token set with light and dark themes
 
 **Path Aliases:**
 - `@/` → `src/` directory

@@ -198,7 +198,7 @@ const TestLogin = () => {
           )}
 
           {error && (
-            <p className="text-sm text-red-500" data-testid="error-message">
+            <p className="text-sm text-destructive" data-testid="error-message">
               {error}
             </p>
           )}

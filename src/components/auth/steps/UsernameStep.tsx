@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "convex/react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { api } from "../../../../convex/_generated/api";
 import { OnboardingStepProps } from "../OnboardingWizard";
 import { Loader2 } from "lucide-react";
@@ -66,7 +66,7 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
   };
 
   const handleRetry = () => {
-    onError(""); // Clear error
+    onError("");
     handleContinue();
   };
 
@@ -88,7 +88,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="text-center space-y-2">
         <h3 className="text-lg font-semibold">Choose your username</h3>
         <p className="text-sm text-muted-foreground">
@@ -96,7 +95,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
         </p>
       </div>
 
-      {/* Username input */}
       <div className="space-y-4">
         <div className="space-y-2">
           <Input
@@ -111,7 +109,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
             className="text-center text-lg"
           />
           
-          {/* Status indicators */}
           {username.length >= 3 && isValidFormat && (
             <div className="flex items-center justify-center gap-2 text-sm">
               {isUsernameAvailable === undefined ? (
@@ -120,20 +117,18 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
                   <span className="text-muted-foreground">Checking availability...</span>
                 </>
               ) : isUsernameAvailable ? (
-                <span className="text-green-600">✓ Username available</span>
+                <span className="text-success">✓ Username available</span>
               ) : (
-                <span className="text-red-500">✗ Username taken</span>
+                <span className="text-destructive">✗ Username taken</span>
               )}
             </div>
           )}
           
-          {/* Validation error */}
           {getValidationError() && (
-            <p className="text-sm text-red-500 text-center">{getValidationError()}</p>
+            <p className="text-sm text-destructive text-center">{getValidationError()}</p>
           )}
         </div>
 
-        {/* Tips */}
         <div className="bg-muted/50 rounded-lg p-3">
           <p className="text-xs text-muted-foreground text-center">
             💡 Tips: Keep it memorable, avoid personal info, and make it fun!
@@ -141,7 +136,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
         </div>
       </div>
       
-      {/* Navigation buttons */}
       <div className="flex gap-3">
         {!isFirst && (
           <Button
@@ -160,7 +154,7 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
         >
           {loading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
               Saving...
             </>
           ) : (
@@ -169,7 +163,6 @@ export function UsernameStep({ onNext, onBack, onError, data, isFirst }: Onboard
         </Button>
       </div>
 
-      {/* Retry option for authentication errors */}
       {retryCount > 0 && retryCount < 3 && (
         <div className="text-center">
           <button

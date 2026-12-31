@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { OnboardingStepProps } from "../OnboardingWizard";
 import { Label } from "@/components/ui/label";
 
@@ -46,7 +46,6 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="text-center space-y-2">
         <h3 className="text-lg font-semibold">Choose your display name</h3>
         <p className="text-sm text-muted-foreground">
@@ -54,12 +53,10 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
         </p>
       </div>
 
-      {/* Current username reference */}
       <div className="bg-muted/30 rounded-lg p-3 text-center">
-        <p className="text-sm text-muted-foreground">Your username: <span className="font-mono font-medium text-foreground">@{username}</span></p>
+        <p className="text-sm text-muted-foreground">Your username: <span className="font-medium text-foreground">@{username}</span></p>
       </div>
 
-      {/* Display name input */}
       <div className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="display-name">Display Name</Label>
@@ -78,18 +75,16 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
             maxLength={50}
           />
           
-          {/* Character count */}
           <div className="flex justify-between items-center text-xs text-muted-foreground">
             <span>{displayName.length}/50 characters</span>
             {touched && !isValid && (
-              <span className="text-red-500">
+              <span className="text-destructive">
                 {displayName.trim().length === 0 ? "Display name required" : "Too long"}
               </span>
             )}
           </div>
         </div>
 
-        {/* Quick option */}
         {displayName !== username && (
           <div className="text-center">
             <button
@@ -101,7 +96,6 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
           </div>
         )}
 
-        {/* Examples/Tips */}
         <div className="bg-muted/50 rounded-lg p-3">
           <p className="text-xs text-muted-foreground text-center mb-2">
             💡 Examples:
@@ -114,7 +108,6 @@ export function DisplayNameStep({ onNext, onBack, data }: OnboardingStepProps) {
         </div>
       </div>
       
-      {/* Navigation buttons */}
       <div className="flex gap-3">
         <Button
           variant="outline"

@@ -7,14 +7,14 @@ import {
   HOST_PASS_PERIOD_IMAGE_CREDITS,
   PARTY_PACK_IMAGE_CREDITS,
 } from "../../../convex/lib/polarWebhook";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@/components/ui/8bit/card";
+} from "@/components/ui/card";
 import { getAttribution } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
@@ -25,9 +25,6 @@ export interface HostPassCardProps {
   successUrl: string;
   className?: string;
 }
-
-const BUTTON_MOTION_CLASSES =
-  "transition-[transform,border-color,background-color,color] duration-150 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-px active:scale-[0.96] motion-reduce:transform-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-60";
 
 const OFFERS = [
   {
@@ -119,7 +116,7 @@ export function HostPassCard({
         <div>
           <h2
             id="host-billing-heading"
-            className="font-display text-sm tracking-wide text-foreground sm:text-base"
+            className="font-display text-xl text-foreground sm:text-2xl"
           >
             Keep the party going
           </h2>
@@ -129,7 +126,7 @@ export function HostPassCard({
         </div>
 
         {isAwaitingLaunch && (
-          <span className="inline-flex items-center gap-1.5 rounded-none border-2 border-warning bg-warning/15 px-3 py-1 font-display text-[10px] tracking-wide text-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-warning bg-warning/15 px-3 py-1 text-xs font-semibold text-foreground">
             <Lock
               className="h-3 w-3 shrink-0"
               strokeWidth={2}
@@ -143,7 +140,7 @@ export function HostPassCard({
       {checkoutError && (
         <div
           role="alert"
-          className="rounded-none border-2 border-destructive bg-destructive/10 px-4 py-2.5 text-sm text-foreground"
+          className="rounded-xl border border-destructive bg-destructive/10 px-4 py-2.5 text-sm text-foreground"
         >
           {checkoutError}
         </div>
@@ -156,13 +153,10 @@ export function HostPassCard({
             return (
               <Card
                 key={kind}
-                className={cn(
-                  "flex flex-col",
-                  isPrimary ? "border-foreground" : "border-border",
-                )}
+                className={cn("flex flex-col", isPrimary && "border-primary")}
               >
                 <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center gap-2 font-display text-sm font-normal tracking-wide">
+                  <CardTitle className="flex items-center gap-2 text-lg">
                     <Icon
                       className="h-4 w-4 shrink-0"
                       strokeWidth={2}
@@ -171,14 +165,14 @@ export function HostPassCard({
                     {name}
                   </CardTitle>
                   <p className="flex flex-wrap items-baseline gap-x-2 pt-2">
-                    <span className="font-display text-2xl tabular-nums">
+                    <span className="font-display text-3xl tabular-nums">
                       {price}
                     </span>
                     <span className="text-base text-muted-foreground">
                       {cadence}
                     </span>
                   </p>
-                  <p className="font-mono text-lg font-semibold tabular-nums">
+                  <p className="text-lg font-semibold tabular-nums">
                     {games}
                   </p>
                 </CardHeader>
@@ -202,14 +196,9 @@ export function HostPassCard({
                   <Button
                     type="button"
                     variant={isPrimary ? "default" : "outline"}
-                    disableAnimations
                     disabled={!canCheckout || isOwned}
                     onClick={() => handleCheckout(kind)}
-                    className={cn(
-                      "w-full text-xs",
-                      isPrimary && "bg-foreground text-background",
-                      BUTTON_MOTION_CLASSES,
-                    )}
+                    className="w-full"
                     data-testid={`checkout-${kind}`}
                   >
                     {pendingProduct === kind && (

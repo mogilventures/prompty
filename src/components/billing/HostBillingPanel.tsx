@@ -46,7 +46,7 @@ export function HostBillingPanel({
       {quotaBlock && (
         <p
           role="alert"
-          className="rounded-none border-2 border-warning bg-warning/15 px-4 py-3 text-base text-foreground"
+          className="rounded-xl border border-warning bg-warning/15 px-4 py-3 text-base text-foreground"
         >
           {quotaBlock.message}
         </p>

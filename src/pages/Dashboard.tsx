@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "@/components/layout/Header";
 import { Helmet } from "react-helmet-async";
-import { Button } from "@/components/ui/8bit/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -230,7 +230,7 @@ const Dashboard = () => {
               ) : (
                 <>
                   <p className="text-sm text-muted-foreground">Welcome back</p>
-                  <p className="mt-1 text-2xl font-display font-semibold tracking-tight">
+                  <p className="mt-1 text-3xl font-display">
                     {user?.username || user?.displayName || "Player"}!
                   </p>
                 </>
@@ -242,7 +242,6 @@ const Dashboard = () => {
                 size="lg"
                 onClick={handleSignOut}
                 aria-label="Sign out"
-                className="active:scale-[0.96]"
               >
                 <LogOut />
                 Sign Out
@@ -251,7 +250,7 @@ const Dashboard = () => {
           </motion.section>
 
           <motion.section aria-labelledby="quick-actions" className="mb-8" variants={itemVariants}>
-            <h2 id="quick-actions" className="mb-3 text-xl font-semibold">
+            <h2 id="quick-actions" className="mb-3 font-display text-2xl">
               Quick Actions
             </h2>
 
@@ -296,7 +295,7 @@ const Dashboard = () => {
           )}
 
           <motion.section aria-labelledby="stats" className="mb-8" variants={itemVariants}>
-            <h2 id="stats" className="mb-3 text-xl font-semibold">
+            <h2 id="stats" className="mb-3 font-display text-2xl">
               Your Stats
             </h2>
             {isLoading ? (
@@ -318,11 +317,11 @@ const Dashboard = () => {
 
           <motion.section aria-labelledby="recent" className="mb-8" variants={itemVariants}>
             <div className="mb-3 flex items-center justify-between">
-              <h2 id="recent" className="text-lg font-medium">
+              <h2 id="recent" className="font-display text-2xl">
                 Recent Games
               </h2>
               {!isRecentLoading && recentGames && recentGames.length > 0 && (
-                <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                <span className="text-xs text-muted-foreground tabular-nums">
                   Last {recentGames.length} {recentGames.length === 1 ? "match" : "matches"}
                 </span>
               )}
@@ -347,7 +346,7 @@ const Dashboard = () => {
                     variant="outline"
                     size="sm"
                     onClick={handleCreateRoomClick}
-                    className="shrink-0 active:scale-[0.96]"
+                    className="shrink-0"
                   >
                     <Plus className="h-4 w-4" />
                     Create Room
@@ -366,8 +365,8 @@ const Dashboard = () => {
                               {game.roomName}
                             </h3>
                             <Badge
-                              variant={game.placement === 1 ? "default" : "secondary"}
-                              className="font-mono text-xs tabular-nums"
+                              variant={game.placement === 1 ? "highlight" : "secondary"}
+                              className="tabular-nums"
                             >
                               {formatPlacement(game.placement)} place
                             </Badge>
@@ -387,7 +386,7 @@ const Dashboard = () => {
                           size="sm"
                           onClick={() => navigate(`/play/${game.roomId}`)}
                           aria-label={`View recap for ${game.roomName}`}
-                          className="shrink-0 active:scale-[0.96]"
+                          className="shrink-0"
                         >
                           View Recap
                         </Button>
@@ -418,7 +417,7 @@ const Dashboard = () => {
                   e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
                 )
               }
-              className="h-12 text-center font-mono tracking-[0.15em] uppercase"
+              className="min-h-12 text-center font-mono tracking-[0.15em] uppercase"
             />
             <p className="text-xs text-muted-foreground">
               Letters and numbers A-Z, 0-9. Example: ABC123
@@ -450,7 +449,7 @@ const Dashboard = () => {
                 <Skeleton className="h-16 w-full" />
               </div>
             ) : publicRooms.length === 0 ? (
-              <div className="py-8 px-4 text-center border border-dashed border-border space-y-3">
+              <div className="rounded-xl py-8 px-4 text-center border border-dashed border-border space-y-3">
                 <Users className="h-8 w-8 mx-auto text-muted-foreground/60" aria-hidden="true" />
                 <div className="space-y-1">
                   <p className="font-medium text-sm">No open public rooms right now</p>
@@ -460,6 +459,7 @@ const Dashboard = () => {
                 </div>
                 <Button
                   size="sm"
+                  variant="secondary"
                   onClick={() => {
                     setShowPublicRooms(false);
                     void handleCreateRoomClick();
@@ -476,12 +476,12 @@ const Dashboard = () => {
                 return (
                   <div
                     key={room._id}
-                    className="flex items-center justify-between gap-3 p-3.5 border-2 border-border bg-secondary/30"
+                    className="flex items-center justify-between gap-3 rounded-xl p-3.5 bg-secondary/60"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2">
                         <p className="font-medium truncate">{room.name}</p>
-                        <code className="px-1.5 py-0.5 text-[11px] font-mono bg-muted border border-border">
+                        <code className="px-1.5 py-0.5 rounded text-xs font-mono tracking-[0.08em] bg-muted">
                           {room.code}
                         </code>
                       </div>
@@ -491,10 +491,10 @@ const Dashboard = () => {
                     </div>
                     <Button
                       size="sm"
-                      variant={isFull ? "outline" : "default"}
+                      variant={isFull ? "outline" : "secondary"}
                       disabled={isFull || joiningCode !== null}
                       onClick={() => handleJoinPublicRoom(room.code)}
-                      className="shrink-0 active:scale-[0.96]"
+                      className="shrink-0"
                     >
                       {isJoining ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -543,19 +543,14 @@ function StatCard({ icon: Icon, label, value, suffix = "", delay = 0 }: StatCard
       }}
     >
       <Card className="group relative overflow-hidden transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
-        <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px" aria-hidden="true" />
-        <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px" aria-hidden="true" />
-        <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px translate-y-px" aria-hidden="true" />
-        <div className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px translate-y-px" aria-hidden="true" />
-
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2 mb-1">
-            <div className="w-8 h-8 bg-primary/10 flex items-center justify-center rounded">
+            <div className="w-8 h-8 bg-primary/10 flex items-center justify-center rounded-lg">
               <Icon className="h-4 w-4 text-primary transition-transform duration-200 ease-out group-hover:scale-110" />
             </div>
           </div>
           <CardDescription>{label}</CardDescription>
-          <CardTitle className="text-2xl font-display tabular-nums">
+          <CardTitle className="text-3xl tabular-nums">
             <CountUp key={value} end={value} delay={delay + 0.1} />
             {suffix}
           </CardTitle>
@@ -598,7 +593,7 @@ function QuickActionCard({
     >
       <Card className="relative transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg motion-reduce:transform-none">
         <div
-          className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-sm flex items-center justify-center border-2 border-background shadow-md z-20"
+          className="absolute -top-3 -left-3 w-10 h-10 bg-primary text-primary-foreground font-display text-base tabular-nums flex items-center justify-center rounded-xl border-2 border-background shadow-md z-20"
           aria-hidden="true"
         >
           {number}
@@ -606,11 +601,11 @@ function QuickActionCard({
 
         <button
           onClick={onClick}
-          className="flex h-full w-full flex-col items-start p-6 pt-8 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
+          className="flex h-full w-full flex-col items-start rounded-2xl p-6 pt-8 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
           aria-label={title}
           data-testid={testId}
         >
-          <div className="mb-3 w-12 h-12 border-2 border-primary/30 bg-primary/5 rounded flex items-center justify-center">
+          <div className="mb-3 w-12 h-12 border border-primary/30 bg-primary/5 rounded-xl flex items-center justify-center">
             <Icon className="h-6 w-6 text-primary" />
           </div>
           <CardTitle>{title}</CardTitle>

@@ -3,7 +3,7 @@ import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "./useToast";
+import { toast } from "sonner";
 import { getConvexErrorMessage } from "@/lib/errors";
 
 export function useGame(roomId: string | undefined) {
@@ -35,17 +35,10 @@ export function useGame(roomId: string | undefined) {
         roomId: roomId as Id<"rooms">,
         prompt: prompt.trim()
       });
-      toast({
-        title: "Prompt submitted!",
-        description: "Waiting for other players...",
-      });
+      toast.success("Prompt submitted!", { description: "Waiting for other players..." });
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Please try again");
-      toast({
-        title: "Failed to submit prompt",
-        description: errorMessage,
-        variant: "destructive"
-      });
+      toast.error("Failed to submit prompt", { description: errorMessage });
       throw error;
     }
   }, [roomId, submitPrompt]);
@@ -58,17 +51,10 @@ export function useGame(roomId: string | undefined) {
         roomId: roomId as Id<"rooms">,
         imageId
       });
-      toast({
-        title: "Vote submitted!",
-        description: "Waiting for results...",
-      });
+      toast.success("Vote submitted!", { description: "Waiting for results..." });
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Please try again");
-      toast({
-        title: "Failed to submit vote",
-        description: errorMessage,
-        variant: "destructive"
-      });
+      toast.error("Failed to submit vote", { description: errorMessage });
     }
   }, [roomId, submitVote]);
   
@@ -80,11 +66,7 @@ export function useGame(roomId: string | undefined) {
       return true;
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Could not start a rematch");
-      toast({
-        title: "Failed to start rematch",
-        description: errorMessage,
-        variant: "destructive",
-      });
+      toast.error("Failed to start rematch", { description: errorMessage });
       return false;
     }
   }, [roomId, playAgain]);
@@ -116,10 +98,7 @@ export function useGame(roomId: string | undefined) {
     if (gameState?.room?.status === "waiting" && roomId) {
       if (wasFinishedRef.current) {
         wasFinishedRef.current = false;
-        toast({
-          title: "Rematch ready!",
-          description: "Heading back to the room lobby...",
-        });
+        toast.success("Rematch ready!", { description: "Heading back to the room lobby..." });
       }
       navigate(`/room/${roomId}`, { replace: true });
     }

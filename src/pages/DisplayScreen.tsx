@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, Crown, Loader2 } from "lucide-react";
+import { PromptyWordmark } from "@/components/brand/PromptyWordmark";
 import { GameImage } from "@/components/game/GameImage";
 import { JoinQrCode } from "@/components/room/JoinQrCode";
 import { RoastBubble, VoiceToggle } from "@/components/room/RoastHost";
@@ -32,7 +33,7 @@ function rankPlayers(players: Player[]) {
 
 function Screen({ children }: { children: ReactNode }) {
   return (
-    <main className="display-screen flex h-dvh flex-col gap-[2vmin] overflow-hidden p-[3vmin] antialiased">
+    <main className="flex h-dvh flex-col gap-[2vmin] overflow-hidden p-[3vmin] antialiased">
       {children}
     </main>
   );
@@ -50,7 +51,7 @@ function ProgressBar({ value, className }: { value: number; className?: string }
   return (
     <div className={cn("h-[1.6vmin] w-full overflow-hidden rounded-full bg-muted", className)}>
       <div
-        className="h-full origin-left bg-primary transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]"
+        className="h-full origin-left bg-primary transition-transform duration-500 ease-out"
         style={{ transform: `scaleX(${Math.min(1, Math.max(0, value))})` }}
       />
     </div>
@@ -63,7 +64,7 @@ function Countdown({ round, secondsLeft }: { round: Round; secondsLeft: number }
     <div className="flex w-full items-center gap-[2vmin]">
       <span
         className={cn(
-          "w-[3ch] text-right text-[8vmin] leading-none tabular-nums",
+          "w-[3ch] text-right font-mono text-[8vmin] font-bold leading-none tabular-nums",
           urgent && "text-destructive motion-safe:animate-timer-pulse"
         )}
         aria-label={`${secondsLeft} seconds left`}
@@ -155,7 +156,7 @@ function QuestionStage({
 
   return (
     <Centered>
-      <h1 className="max-w-[90%] text-balance text-[9vmin] leading-[1.05]">{round.question}</h1>
+      <h1 className="max-w-[90%] text-balance font-display text-[9vmin] leading-[1.05]">{round.question}</h1>
       <p className="text-[4vmin] tabular-nums text-muted-foreground">
         {generating
           ? `Painting masterpieces… ${done}/${expected}`
@@ -216,7 +217,7 @@ function Gallery({ images }: { images: Round["images"] }) {
 function Voting({ round, secondsLeft }: { round: Round; secondsLeft: number }) {
   return (
     <div className="flex h-full flex-col gap-[2vmin]">
-      <h1 className="line-clamp-2 text-balance text-center text-[5vmin] leading-tight">
+      <h1 className="line-clamp-2 text-balance text-center font-display text-[5vmin] leading-tight">
         {round.question}
       </h1>
       <Gallery images={round.images} />
@@ -249,7 +250,7 @@ function VoteBars({ images }: { images: Round["images"] }) {
             <p className="truncate text-[2.5vmin] leading-tight">{image.authorName}</p>
             <div className="h-[1.2vmin] overflow-hidden rounded-full bg-muted">
               <motion.div
-                className={cn("h-full origin-left", image.isWinner ? "bg-accent" : "bg-primary")}
+                className={cn("h-full origin-left", image.isWinner ? "bg-highlight" : "bg-primary")}
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: (image.voteCount ?? 0) / most }}
                 transition={{ duration: 0.8, delay: 0.3, ease: EASE_OUT }}
@@ -274,7 +275,7 @@ function Results({ round, roast }: { round: Round; roast: string[] }) {
           {round.generationError}
         </p>
       )}
-      <h1 className="line-clamp-2 text-balance text-center text-[4.5vmin] leading-tight">
+      <h1 className="line-clamp-2 text-balance text-center font-display text-[4.5vmin] leading-tight">
         {round.question}
       </h1>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-[3vmin]">
@@ -290,11 +291,11 @@ function Results({ round, roast }: { round: Round; roast: string[] }) {
                 initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.4, ease: EASE_OUT }}
-                className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-2xl border-4 border-accent bg-card p-2"
+                className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-2xl border-4 border-highlight bg-card p-2"
               >
                 <SquareImage image={winner} />
                 <figcaption className="text-center">
-                  <p className="flex items-center justify-center gap-[1vmin] text-[5vmin] leading-none text-accent">
+                  <p className="mx-auto mb-[1vmin] flex w-fit max-w-full items-center justify-center gap-[1vmin] rounded-full bg-highlight px-[2vmin] py-[0.6vmin] font-display text-[4.5vmin] leading-tight text-highlight-foreground">
                     <Crown className="h-[1em] w-[1em] shrink-0" strokeWidth={2} aria-hidden="true" />
                     <span className="truncate">{winner.authorName}</span>
                   </p>
@@ -334,12 +335,14 @@ function Podium({ state, roast }: { state: DisplayState; roast: string[] }) {
             <p className="w-full truncate text-[4.5vmin] leading-tight">{player.displayName}</p>
             <div
               className={cn(
-                "flex w-full flex-col items-center justify-center rounded-t-2xl border-2 bg-card",
-                player.rank === 1 ? "border-accent text-accent" : "border-border",
+                "flex w-full flex-col items-center justify-center rounded-t-2xl border-2",
+                player.rank === 1
+                  ? "border-highlight bg-highlight text-highlight-foreground"
+                  : "border-border bg-card",
                 PODIUM_HEIGHTS[index]
               )}
             >
-              <span className="text-[8vmin] leading-none tabular-nums">#{player.rank}</span>
+              <span className="font-display text-[8vmin] leading-none tabular-nums">#{player.rank}</span>
               <span className="text-[3.5vmin] tabular-nums">{player.score} pts</span>
             </div>
           </motion.li>
@@ -411,7 +414,7 @@ export default function DisplayScreen() {
     return (
       <Screen>
         <Centered>
-          <h1 className="text-[7vmin]">This big screen link isn't valid</h1>
+          <h1 className="font-display text-[7vmin]">This big screen link isn't valid</h1>
           <p className="text-[3.5vmin] text-muted-foreground">
             Ask the host to open it again from the room lobby.
           </p>
@@ -428,7 +431,7 @@ export default function DisplayScreen() {
       </Helmet>
       <header className="flex items-center justify-between gap-[2vmin] text-[2.8vmin]">
         <p className="min-w-0 truncate">
-          <span className="font-display text-primary">Prompty</span> · {state.name}
+          <PromptyWordmark className="inline-block h-[0.8em] text-primary" /> · {state.name}
           {state.status === "playing" && state.currentRound
             ? ` · Round ${state.currentRound}/${state.totalRounds}`
             : ""}

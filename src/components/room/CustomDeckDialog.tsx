@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/8bit/button";
-import { Input } from "@/components/ui/8bit/input";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -281,9 +281,9 @@ export function CustomDeckDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-none border-2 border-foreground bg-card">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="font-display text-base sm:text-lg flex items-center gap-2">
+          <DialogTitle className="font-display text-xl flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
             Private Inside-Joke Deck
           </DialogTitle>
@@ -303,7 +303,7 @@ export function CustomDeckDialog({
             aria-selected={tab === "builder"}
             onClick={() => setTab("builder")}
             className={cn(
-              "px-3 py-2 border-2 text-xs font-display flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               tab === "builder"
                 ? "bg-primary text-primary-foreground border-primary"
                 : "bg-background text-foreground border-border hover:border-foreground/70"
@@ -318,7 +318,7 @@ export function CustomDeckDialog({
             aria-selected={tab === "editor"}
             onClick={() => setTab("editor")}
             className={cn(
-              "px-3 py-2 border-2 text-xs font-display flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               tab === "editor"
                 ? "bg-primary text-primary-foreground border-primary"
                 : "bg-background text-foreground border-border hover:border-foreground/70"
@@ -333,7 +333,7 @@ export function CustomDeckDialog({
             aria-selected={tab === "saved"}
             onClick={() => setTab("saved")}
             className={cn(
-              "px-3 py-2 border-2 text-xs font-display flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              "rounded-xl min-h-11 px-2 py-2 border text-sm font-semibold flex items-center justify-center gap-1.5 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
               tab === "saved"
                 ? "bg-primary text-primary-foreground border-primary"
                 : "bg-background text-foreground border-border hover:border-foreground/70"
@@ -348,12 +348,12 @@ export function CustomDeckDialog({
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs font-display">1. Occasion</Label>
+                <Label className="text-sm">1. Occasion</Label>
                 {editingDeckId && (
                   <button
                     type="button"
                     onClick={handleStartFreshDeck}
-                    className="text-xs font-mono text-primary hover:underline"
+                    className="text-xs text-primary hover:underline"
                   >
                     Create a new deck instead
                   </button>
@@ -369,19 +369,19 @@ export function CustomDeckDialog({
                       aria-pressed={selected}
                       onClick={() => setOccasion(item.id)}
                       className={cn(
-                        "p-2.5 text-left border-2 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        "rounded-xl min-h-11 p-2.5 text-left border transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                         selected
                           ? "bg-primary/15 border-primary text-foreground"
                           : "bg-background border-border text-muted-foreground hover:border-foreground/60 hover:text-foreground"
                       )}
                     >
-                      <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                      <div className="flex items-center justify-between gap-1 text-sm font-semibold">
                         <span>{item.shortLabel}</span>
                         {selected && (
                           <Check className="h-3.5 w-3.5 text-primary shrink-0" strokeWidth={2.5} aria-hidden="true" />
                         )}
                       </div>
-                      <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                         {item.description}
                       </p>
                     </button>
@@ -391,7 +391,7 @@ export function CustomDeckDialog({
             </div>
 
             {effectiveWorkSafe && (
-              <div className="flex items-center gap-2 border border-primary/50 bg-primary/10 px-3 py-2 text-xs">
+              <div className="rounded-lg flex items-center gap-2 border border-primary/50 bg-primary/10 px-3 py-2 text-xs">
                 <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                 <span>Work-Safe strict moderation is active for this deck.</span>
               </div>
@@ -503,12 +503,11 @@ export function CustomDeckDialog({
             <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
-                variant="neon"
                 onClick={handleGenerateCards}
-                className="flex-1 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                className="flex-1 py-2 whitespace-normal"
                 data-testid="generate-custom-deck-btn"
               >
-                <Wand2 className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Generate 12 Cards
               </Button>
               {attachedDeckId && (
@@ -518,7 +517,7 @@ export function CustomDeckDialog({
                   onClick={() => handleAttachExisting(null)}
                   disabled={saving}
                 >
-                  <Unlink className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                  <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
                   Detach Deck
                 </Button>
               )}
@@ -535,7 +534,7 @@ export function CustomDeckDialog({
                   <button
                     type="button"
                     onClick={handleStartFreshDeck}
-                    className="text-xs font-mono text-primary hover:underline"
+                    className="text-xs text-primary hover:underline"
                   >
                     + New deck
                   </button>
@@ -551,7 +550,7 @@ export function CustomDeckDialog({
             </div>
 
             {effectiveWorkSafe && (
-              <div className="flex items-center gap-2 border border-primary/50 bg-primary/10 px-3 py-2 text-xs">
+              <div className="rounded-lg flex items-center gap-2 border border-primary/50 bg-primary/10 px-3 py-2 text-xs">
                 <ShieldCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
                 <span>Work-Safe strict moderation is active for this room.</span>
               </div>
@@ -559,34 +558,34 @@ export function CustomDeckDialog({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-display">
+                <Label className="text-sm">
                   Prompt Cards ({cards.length}/{CUSTOM_DECK_LIMITS.MAX_PROMPTS})
                 </Label>
                 <button
                   type="button"
                   onClick={handleGenerateCards}
-                  className="text-xs font-mono text-primary hover:underline"
+                  className="text-xs text-primary hover:underline"
                 >
                   Regenerate from answers
                 </button>
               </div>
 
               {cards.length === 0 ? (
-                <div className="border-2 border-dashed border-border p-5 text-center text-sm text-muted-foreground">
+                <div className="rounded-xl border-2 border-dashed border-border p-5 text-center text-sm text-muted-foreground">
                   No cards yet. Go to Builder to generate 12 instant cards, or add your own below.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
                   {cards.map((card, index) => (
                     <div key={index} className="flex items-center gap-2">
-                      <span className="text-xs font-mono text-muted-foreground w-6 text-right tabular-nums shrink-0">
+                      <span className="text-xs text-muted-foreground w-6 text-right tabular-nums shrink-0">
                         {index + 1}.
                       </span>
                       <Input
                         value={card}
                         onChange={(e) => handleCardEdit(index, e.target.value)}
                         maxLength={CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH}
-                        className="flex-1 text-sm"
+                        className="flex-1"
                         aria-label={`Prompt card ${index + 1}`}
                       />
                       <Button
@@ -632,10 +631,9 @@ export function CustomDeckDialog({
             <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
-                variant="neon"
                 onClick={handleSaveAndAttach}
                 disabled={saving || cards.length === 0}
-                className="flex-1 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                className="flex-1 py-2 whitespace-normal"
                 data-testid="save-attach-deck-btn"
               >
                 {saving
@@ -651,7 +649,7 @@ export function CustomDeckDialog({
                   onClick={() => handleAttachExisting(null)}
                   disabled={saving}
                 >
-                  <Unlink className="h-4 w-4 mr-1.5 shrink-0" aria-hidden="true" />
+                  <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
                   Detach
                 </Button>
               )}
@@ -670,7 +668,7 @@ export function CustomDeckDialog({
         {tab === "saved" && (
           <div className="space-y-3">
             {!myDecks || myDecks.length === 0 ? (
-              <div className="border-2 border-dashed border-border p-6 text-center space-y-2">
+              <div className="rounded-xl border-2 border-dashed border-border p-6 text-center space-y-2">
                 <p className="text-sm text-muted-foreground">
                   You haven&apos;t saved any private inside-joke decks yet.
                 </p>
@@ -691,7 +689,7 @@ export function CustomDeckDialog({
                     <div
                       key={deck._id}
                       className={cn(
-                        "flex items-center justify-between gap-3 border-2 p-3",
+                        "rounded-xl flex items-center justify-between gap-3 border p-3",
                         isAttached
                           ? "border-primary bg-primary/10"
                           : "border-border bg-background"
@@ -704,11 +702,11 @@ export function CustomDeckDialog({
                           </p>
                           <Badge
                             variant="secondary"
-                            className="rounded-none font-mono text-[10px] uppercase"
+                            className="text-[10px]"
                           >
                             {deck.occasion}
                           </Badge>
-                          <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                          <span className="text-xs text-muted-foreground tabular-nums">
                             {deck.prompts.length} cards
                           </span>
                         </div>
@@ -740,7 +738,7 @@ export function CustomDeckDialog({
                         ) : (
                           <Button
                             type="button"
-                            variant="default"
+                            variant="secondary"
                             size="sm"
                             onClick={() => handleAttachExisting(deck._id)}
                             disabled={saving}

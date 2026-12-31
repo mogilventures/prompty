@@ -23,9 +23,9 @@ import {
 } from "../../convex/lib/customDeck";
 import Header from "@/components/layout/Header";
 import SimpleFooter from "@/components/landing/SimpleFooter";
-import { Button } from "@/components/ui/8bit/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { Input } from "@/components/ui/8bit/input";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -208,8 +208,7 @@ const EventsPage = () => {
       <Header />
 
       <main className="min-h-screen bg-background">
-        <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-[hsl(var(--hero-start))] to-background">
-          <div className="absolute inset-0 bg-checker opacity-10" aria-hidden="true" />
+        <section className="relative overflow-hidden border-b border-border">
           <div className="relative container mx-auto px-4 py-16 md:py-24 max-w-5xl">
             <motion.div
               initial={reduceMotion ? undefined : { opacity: 0, y: 18 }}
@@ -219,12 +218,12 @@ const EventsPage = () => {
             >
               <Badge
                 variant="secondary"
-                className="rounded-none border-2 border-primary/50 bg-primary/10 text-foreground font-mono text-xs uppercase tracking-[0.16em] px-3 py-1"
+                className="border-transparent bg-highlight px-3 py-1 text-xs text-highlight-foreground"
               >
                 Guest of Honor Event Kit · $49 One-Time
               </Badge>
 
-              <h1 className="font-display text-2xl sm:text-4xl md:text-5xl leading-tight max-w-4xl mx-auto">
+              <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.05] text-balance max-w-4xl mx-auto">
                 The $49 party centerpiece that out-laughs a $1,500 photo booth
               </h1>
 
@@ -237,8 +236,7 @@ const EventsPage = () => {
                   <Button
                     asChild
                     size="xl"
-                    variant="neon"
-                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                    className="w-full sm:w-auto py-3 whitespace-normal"
                   >
                     <a
                       href={stripeCheckoutUrl}
@@ -253,9 +251,8 @@ const EventsPage = () => {
                   <Button
                     type="button"
                     size="xl"
-                    variant="neon"
                     onClick={scrollToBooking}
-                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                    className="w-full sm:w-auto py-3 whitespace-normal"
                   >
                     Reserve Event Kit — $49
                     <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
@@ -271,14 +268,14 @@ const EventsPage = () => {
                       .getElementById("deck-preview")
                       ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
                   }}
-                  className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                  className="w-full sm:w-auto py-3 whitespace-normal"
                 >
                   <Wand2 className="h-4 w-4 mr-1 shrink-0" aria-hidden="true" />
                   Preview Deck
                 </Button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm font-mono text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="h-4 w-4 text-primary" aria-hidden="true" />
                   One-time $49 · No subscription
@@ -306,10 +303,10 @@ const EventsPage = () => {
                   className="relative border-border bg-card transition-[border-color] duration-150 ease-out hover:border-primary/70"
                 >
                   <CardHeader className="pb-2">
-                    <div className="inline-flex h-10 w-10 items-center justify-center border-2 border-primary/50 bg-primary/10 text-primary mb-2">
+                    <div className="rounded-xl inline-flex h-10 w-10 items-center justify-center bg-primary/10 text-primary mb-2">
                       <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                     </div>
-                    <CardTitle className="font-display text-sm sm:text-base leading-snug">
+                    <CardTitle className="text-lg leading-snug">
                       {pillar.title}
                     </CardTitle>
                   </CardHeader>
@@ -330,10 +327,10 @@ const EventsPage = () => {
         >
           <div className="container mx-auto px-4 max-w-5xl space-y-8">
             <div className="text-center space-y-2">
-              <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+              <p className="text-sm font-semibold text-primary">
                 Live Interactive Builder
               </p>
-              <h2 className="font-display text-xl sm:text-3xl">
+              <h2 className="font-display text-2xl sm:text-4xl">
                 Preview Your Custom Deck
               </h2>
               <p className="text-muted-foreground max-w-2xl mx-auto">
@@ -342,10 +339,6 @@ const EventsPage = () => {
             </div>
 
             <Card className="relative border-primary/60 bg-card">
-              <div className="absolute top-0 left-0 w-1.5 h-1.5 bg-primary -translate-x-px -translate-y-px" aria-hidden="true" />
-              <div className="absolute top-0 right-0 w-1.5 h-1.5 bg-primary translate-x-px -translate-y-px" aria-hidden="true" />
-              <div className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-primary -translate-x-px translate-y-px" aria-hidden="true" />
-              <div className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-primary translate-x-px translate-y-px" aria-hidden="true" />
 
               <CardContent className="p-6 space-y-6">
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Choose event occasion">
@@ -361,7 +354,7 @@ const EventsPage = () => {
                           setPreviewOffset(0);
                         }}
                         className={cn(
-                          "px-3 py-1.5 border-2 text-xs font-mono uppercase tracking-wider transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          "rounded-full min-h-11 px-4 py-1.5 border text-sm font-semibold transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                           active
                             ? "bg-primary text-primary-foreground border-primary"
                             : "bg-background text-foreground border-border hover:border-foreground/70"
@@ -408,7 +401,7 @@ const EventsPage = () => {
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+                    <p className="text-xs uppercase tracking-wider text-muted-foreground">
                       Sample Prompt Cards · {previewDeck.title}
                     </p>
                     <button
@@ -418,7 +411,7 @@ const EventsPage = () => {
                           (prev) => (prev + 3) % previewDeck.prompts.length
                         )
                       }
-                      className="inline-flex items-center gap-1.5 text-xs font-mono text-primary hover:underline transition-[transform] duration-150 ease-out active:scale-[0.96]"
+                      className="inline-flex min-h-11 items-center gap-1.5 text-xs text-primary hover:underline transition-transform duration-150 ease-out active:scale-[0.96]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Show 3 more
@@ -441,16 +434,16 @@ const EventsPage = () => {
                             duration: 0.2,
                             ease: [0.23, 1, 0.32, 1],
                           }}
-                          className="border-2 border-foreground/80 bg-background p-4 flex flex-col justify-between gap-4 min-h-[140px]"
+                          className="rounded-xl border border-border/60 bg-card shadow-sm p-4 flex flex-col justify-between gap-4 min-h-[140px]"
                           data-testid="event-preview-card"
                         >
-                          <span className="text-[11px] font-mono uppercase tracking-wider text-primary tabular-nums">
+                          <span className="text-[11px] uppercase tracking-wider text-primary tabular-nums">
                             Round {((previewOffset + idx) % previewDeck.prompts.length) + 1}
                           </span>
                           <p className="text-base leading-snug text-foreground">
                             {cardText}
                           </p>
-                          <span className="text-[11px] font-mono text-muted-foreground">
+                          <span className="text-[11px] text-muted-foreground">
                             Private Deck · Moderated
                           </span>
                         </motion.div>
@@ -465,9 +458,9 @@ const EventsPage = () => {
                   </p>
                   <Button
                     type="button"
-                    variant="default"
+                    variant="secondary"
                     onClick={handleCarryPreviewToForm}
-                    className="w-full sm:w-auto shrink-0 h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                    className="w-full sm:w-auto shrink-0 py-2 whitespace-normal"
                   >
                     Use These Jokes
                     <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
@@ -480,10 +473,10 @@ const EventsPage = () => {
 
         <section className="container mx-auto px-4 py-16 max-w-5xl space-y-6">
           <div className="text-center space-y-2">
-            <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+            <p className="text-sm font-semibold text-primary">
               Why Hosts Switch
             </p>
-            <h2 className="font-display text-xl sm:text-3xl">
+            <h2 className="font-display text-2xl sm:text-4xl">
               Compare Against a Traditional Photo Booth
             </h2>
           </div>
@@ -492,7 +485,7 @@ const EventsPage = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b-2 border-border bg-secondary/50 text-xs font-mono uppercase tracking-wider">
+                  <tr className="border-b-2 border-border bg-secondary/50 text-xs uppercase tracking-wider">
                     <th className="p-4">What Matters</th>
                     <th className="p-4 text-muted-foreground">Photo Booth Rental</th>
                     <th className="p-4 text-primary">Prompty Event Kit ($49)</th>
@@ -519,10 +512,10 @@ const EventsPage = () => {
         >
           <div className="container mx-auto px-4 max-w-3xl space-y-6">
             <div className="text-center space-y-2">
-              <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+              <p className="text-sm font-semibold text-primary">
                 Concierge Booking &amp; Setup
               </p>
-              <h2 className="font-display text-xl sm:text-3xl">
+              <h2 className="font-display text-2xl sm:text-4xl">
                 Reserve Your $49 Guest of Honor Kit
               </h2>
               <p className="text-muted-foreground">
@@ -530,26 +523,25 @@ const EventsPage = () => {
               </p>
             </div>
 
-            <Card className="border-2 border-foreground bg-card">
+            <Card>
               <CardContent className="p-6 sm:p-8">
                 {submittedRef ? (
                   <div className="text-center space-y-4 py-6" data-testid="event-inquiry-success">
-                    <div className="mx-auto inline-flex h-12 w-12 items-center justify-center border-2 border-success bg-success/15 text-success">
+                    <div className="rounded-full mx-auto inline-flex h-12 w-12 items-center justify-center bg-success/15 text-success">
                       <Check className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
                     </div>
-                    <h3 className="font-display text-lg">Request Received</h3>
+                    <h3 className="font-display text-xl">Request Received</h3>
                     <p className="text-muted-foreground max-w-md mx-auto">
                       Request received (ref{" "}
-                      <span className="font-mono text-foreground">{submittedRef.slice(0, 12)}</span>
+                      <span className="text-foreground">{submittedRef.slice(0, 12)}</span>
                       ) — we&apos;ll follow up by email at{" "}
-                      <span className="font-mono text-foreground">{email}</span> with your setup details and invoice.
+                      <span className="text-foreground">{email}</span> with your setup details and invoice.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                       {stripeCheckoutUrl && (
                         <Button
                           asChild
-                          variant="neon"
-                          className="h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                          className="py-2 whitespace-normal"
                         >
                           <a
                             href={stripeCheckoutUrl}
@@ -646,7 +638,6 @@ const EventsPage = () => {
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="Share a couple inside jokes, favorite spots, or anything you want pre-loaded in your private deck."
                         maxLength={1000}
-                        className="rounded-none border-2 border-input bg-background"
                       />
                     </div>
 
@@ -660,10 +651,9 @@ const EventsPage = () => {
                     <div className="flex flex-col sm:flex-row gap-3 pt-2">
                       <Button
                         type="submit"
-                        variant="neon"
                         size="lg"
                         disabled={submitting}
-                        className="flex-1 h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                        className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-event-inquiry-btn"
                       >
                         {submitting ? "Sending Request..." : "Request Event Kit"}
@@ -673,7 +663,7 @@ const EventsPage = () => {
                           asChild
                           variant="outline"
                           size="lg"
-                          className="h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                          className="py-2.5 whitespace-normal"
                         >
                           <a
                             href={stripeCheckoutUrl}

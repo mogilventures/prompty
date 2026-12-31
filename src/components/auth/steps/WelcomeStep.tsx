@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { OnboardingStepProps } from "../OnboardingWizard";
 import { useAuth } from "@/hooks/useAuth";
 import { motion, useReducedMotion } from "framer-motion";
@@ -13,7 +13,7 @@ const features = [
   {
     icon: Users,
     text: "Play with friends and meet new players",
-    colorClass: "bg-accent/10 text-accent",
+    colorClass: "bg-highlight text-highlight-foreground",
   },
   {
     icon: Trophy,
@@ -52,22 +52,19 @@ export function WelcomeStep({ onNext, isFirst }: OnboardingStepProps) {
       animate="visible"
       variants={containerVariants}
     >
-      {/* Welcome illustration/icon */}
       <motion.div className="flex justify-center" variants={itemVariants}>
-        <div className="w-20 h-20 bg-gradient-to-br from-primary/20 to-primary/40 rounded-full flex items-center justify-center">
+        <div className="w-20 h-20 bg-primary/15 rounded-full flex items-center justify-center">
           <Gamepad2 className="w-10 h-10 text-primary" />
         </div>
       </motion.div>
 
-      {/* Welcome message */}
       <motion.div className="space-y-3" variants={itemVariants}>
-        <h3 className="text-2xl font-display font-bold">Welcome to Prompty!</h3>
+        <h3 className="text-2xl font-display">Welcome to Prompty!</h3>
         <p className="text-muted-foreground leading-relaxed">
           Let's complete your profile so you can start playing with others.
         </p>
       </motion.div>
 
-      {/* Features preview */}
       <motion.div
         className="grid grid-cols-1 gap-3 text-sm"
         variants={containerVariants}
@@ -87,7 +84,6 @@ export function WelcomeStep({ onNext, isFirst }: OnboardingStepProps) {
         ))}
       </motion.div>
 
-      {/* Continue button */}
       <motion.div className="pt-4" variants={itemVariants}>
         <Button
           size="lg"

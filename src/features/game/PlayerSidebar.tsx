@@ -1,5 +1,5 @@
 import React from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/8bit/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Bot, CheckCircle, Clock, Users } from "lucide-react";
 import { ProgressTimer } from "@/components/game/ProgressTimer";
@@ -74,7 +74,7 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
             />
           ) : (
             <div className="text-center">
-              <div className={`text-2xl font-mono font-bold ${
+              <div className={`font-mono text-3xl font-bold tabular-nums ${
                 timeRemaining <= 10 ? "text-destructive animate-pulse" : "text-primary"
               }`}>
                 {Math.floor(timeRemaining / 60)}:{(timeRemaining % 60).toString().padStart(2, "0")}
@@ -104,7 +104,7 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
               .map((player, index) => (
                 <li key={player._id} className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="h-7 w-7 shrink-0 rounded-full bg-primary/15 border border-foreground flex items-center justify-center text-xs font-medium">
+                    <div className="h-7 w-7 shrink-0 rounded-full bg-primary/15 flex items-center justify-center text-xs font-medium">
                       {player.isBot ? (
                         <Bot className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                       ) : (
@@ -119,7 +119,7 @@ const PlayerSidebar: React.FC<Props> = ({ players, currentPhase, timeRemaining, 
                         {player.isBot && (
                           <Badge
                             variant="outline"
-                            className="rounded-none text-[10px] px-1 py-0 font-mono uppercase shrink-0 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                            className="shrink-0 px-2 border-warning/60 bg-warning/20 text-foreground"
                           >
                             BOT
                           </Badge>

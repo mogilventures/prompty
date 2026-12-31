@@ -10,8 +10,8 @@ import {
   Vote,
   Zap,
 } from "lucide-react";
-import { Button } from "@/components/ui/8bit/button";
-import { Card } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
 import { useInstantHostRoom } from "@/hooks/useHostIntent";
@@ -263,7 +263,7 @@ export const LiveSampleVotingDemo: React.FC = () => {
     >
       <div className="container mx-auto px-4 max-w-6xl">
         <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 mb-4 border-2 border-lime-700 bg-lime-100 text-xs font-mono font-semibold uppercase tracking-wider text-lime-950 dark:border-primary/60 dark:bg-primary/15 dark:text-primary">
+          <div className="inline-flex items-center gap-2 rounded-full px-3 py-1 mb-4 bg-highlight text-xs font-semibold text-highlight-foreground">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Sample Party Round · Zero Signup
           </div>
@@ -278,10 +278,10 @@ export const LiveSampleVotingDemo: React.FC = () => {
           </p>
         </div>
 
-        <Card className="p-5 sm:p-7 border-2 border-foreground/80 bg-card/90">
+        <Card className="p-5 sm:p-7">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-5 mb-6 border-b border-border">
             <div>
-              <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">
                 Prompt Card · Sample Party Round
               </p>
               <p className="text-xl sm:text-2xl font-bold mt-1">
@@ -294,15 +294,14 @@ export const LiveSampleVotingDemo: React.FC = () => {
                   variant="outline"
                   size="sm"
                   onClick={() => setSelectedCardId(null)}
-                  className="active:scale-[0.96] transition-transform duration-150"
                 >
-                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Vote Again
                 </Button>
               ) : (
                 <Badge
                   variant="secondary"
-                  className="rounded-none font-mono text-xs px-3 py-1"
+                  className="px-3 py-1"
                 >
                   <Vote className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                   Tap a card to vote
@@ -325,11 +324,11 @@ export const LiveSampleVotingDemo: React.FC = () => {
                   onClick={() => setSelectedCardId(card.id)}
                   aria-pressed={isSelected}
                   data-testid={`demo-card-${card.id}`}
-                  className={`group text-left flex flex-col border-2 bg-background overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ${
+                  className={`group text-left flex flex-col rounded-xl border-2 bg-background overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.96] transition-[transform,border-color,background-color] duration-150 ${
                     isSelected
                       ? "border-primary bg-primary/5"
                       : hasVoted && card.isWinner
-                        ? "border-warning/80"
+                        ? "border-highlight"
                         : "border-border hover:border-primary/70"
                   }`}
                 >
@@ -338,13 +337,13 @@ export const LiveSampleVotingDemo: React.FC = () => {
                       {card.artwork}
                     </div>
                     {hasVoted && card.isWinner && (
-                      <div className="absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-0.5 bg-warning text-warning-foreground text-xs font-mono font-bold border border-foreground">
+                      <div className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 bg-highlight text-highlight-foreground text-xs font-bold">
                         <Crown className="h-3 w-3" aria-hidden="true" />
                         WINNER
                       </div>
                     )}
                     {isSelected && (
-                      <div className="absolute top-2 right-2 px-2 py-0.5 bg-lime-800 text-white border border-lime-950 dark:bg-primary dark:text-slate-950 dark:border-foreground text-xs font-mono font-bold">
+                      <div className="absolute top-2 right-2 rounded-full px-2 py-0.5 bg-primary text-primary-foreground text-xs font-bold">
                         YOUR PICK
                       </div>
                     )}
@@ -364,27 +363,27 @@ export const LiveSampleVotingDemo: React.FC = () => {
                               {card.isBot && (
                                 <Badge
                                   variant="outline"
-                                  className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                                  className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                                 >
                                   <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                                   BOT
                                 </Badge>
                               )}
                             </span>
-                            <span className="font-mono font-bold tabular-nums text-lime-900 dark:text-primary shrink-0">
+                            <span className="font-bold tabular-nums text-foreground shrink-0">
                               {card.percent}% ({card.votes})
                             </span>
                           </div>
-                          <div className="h-2 w-full bg-muted overflow-hidden border border-border">
+                          <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                             <motion.div
                               initial={reduceMotion ? false : { width: 0 }}
                               animate={{ width: `${card.percent}%` }}
                               transition={{ duration: 0.28, ease: EASE_OUT }}
                               className={`h-full ${
                                 card.isWinner
-                                  ? "bg-lime-700 dark:bg-primary"
+                                  ? "bg-highlight"
                                   : isSelected
-                                    ? "bg-accent"
+                                    ? "bg-primary"
                                     : "bg-muted-foreground/50"
                               }`}
                             />
@@ -392,8 +391,8 @@ export const LiveSampleVotingDemo: React.FC = () => {
                         </>
                       ) : (
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span className="font-mono">Sample entry</span>
-                          <span className="font-mono font-semibold text-lime-900 dark:text-primary group-hover:underline">
+                          <span>Sample entry</span>
+                          <span className="font-semibold text-primary group-hover:underline">
                             Vote →
                           </span>
                         </div>
@@ -421,7 +420,7 @@ export const LiveSampleVotingDemo: React.FC = () => {
                 }
                 exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
                 transition={{ duration: 0.22, ease: EASE_OUT }}
-                className="mt-6 p-4 border-2 border-primary/50 bg-primary/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+                className="mt-6 rounded-xl p-4 border border-primary/50 bg-primary/10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                 role="status"
               >
                 <div>
@@ -436,17 +435,14 @@ export const LiveSampleVotingDemo: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <Button
-                    variant="default"
-                    size="default"
                     onClick={() => void startSoloGame()}
                     disabled={isStartingSolo}
-                    className="bg-lime-800 text-white border-lime-950 hover:bg-lime-900 dark:bg-primary dark:text-slate-950 dark:border-primary dark:hover:bg-primary/90 active:scale-[0.96] transition-transform duration-150"
                     data-testid="demo-play-solo-cta"
                   >
                     {isStartingSolo ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Zap className="h-4 w-4 mr-2" aria-hidden="true" />
+                      <Zap className="h-4 w-4" aria-hidden="true" />
                     )}
                     {isStartingSolo
                       ? "Summoning Gremlins..."
@@ -454,15 +450,13 @@ export const LiveSampleVotingDemo: React.FC = () => {
                   </Button>
                   <Button
                     variant="outline"
-                    size="default"
                     onClick={handleHostClick}
                     disabled={isCreatingRoom}
-                    className="active:scale-[0.96] transition-transform duration-150"
                   >
                     {isCreatingRoom ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Users className="h-4 w-4 mr-2" aria-hidden="true" />
+                      <Users className="h-4 w-4" aria-hidden="true" />
                     )}
                     {isCreatingRoom ? "Creating Room..." : "Host with friends"}
                   </Button>
@@ -478,16 +472,13 @@ export const LiveSampleVotingDemo: React.FC = () => {
               </p>
               <div className="flex flex-wrap items-center gap-2.5">
                 <Button
-                  variant="default"
-                  size="default"
                   onClick={() => void startSoloGame()}
                   disabled={isStartingSolo}
-                  className="bg-lime-800 text-white border-lime-950 hover:bg-lime-900 dark:bg-primary dark:text-slate-950 dark:border-primary dark:hover:bg-primary/90 active:scale-[0.96] transition-transform duration-150"
                 >
                   {isStartingSolo ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Zap className="h-4 w-4 mr-2" aria-hidden="true" />
+                    <Zap className="h-4 w-4" aria-hidden="true" />
                   )}
                   {isStartingSolo
                     ? "Summoning Gremlins..."
@@ -495,15 +486,13 @@ export const LiveSampleVotingDemo: React.FC = () => {
                 </Button>
                 <Button
                   variant="outline"
-                  size="default"
                   onClick={handleHostClick}
                   disabled={isCreatingRoom}
-                  className="active:scale-[0.96] transition-transform duration-150"
                 >
                   {isCreatingRoom ? (
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" aria-hidden="true" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Users className="h-4 w-4 mr-2" aria-hidden="true" />
+                    <Users className="h-4 w-4" aria-hidden="true" />
                   )}
                   {isCreatingRoom ? "Creating Room..." : "Host with friends"}
                 </Button>
