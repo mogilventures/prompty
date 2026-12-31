@@ -16,18 +16,26 @@ export interface QuestionCardSeed {
   readonly difficulty: 1 | 2 | 3;
 }
 
-// Curated party prompt stems designed to pair directly with player completions:
-// `${questionText} ${userPrompt}`
+export const funnyArtifactCards: ReadonlyArray<QuestionCardSeed> = [
+  { text: "Ring doorbell footage at 3:14 AM showing", category: "funny", difficulty: 1 },
+  { text: "A Zillow listing photo that explains why the house is $12,000:", category: "funny", difficulty: 1 },
+  { text: "A 1994 Sears family portrait ruined by", category: "funny", difficulty: 1 },
+  { text: "A WikiHow diagram titled 'How to politely handle'", category: "funny", difficulty: 1 },
+  { text: "A Craigslist 'Free Curb Alert' photo of", category: "funny", difficulty: 2 },
+  { text: "A police composite sketch of the suspect who", category: "funny", difficulty: 2 },
+];
+
+export const retiredFunnyCardTexts: ReadonlyArray<string> = [
+  "Show what happens when",
+  "Illustrate the worst possible",
+  "Draw your reaction when",
+  "Show a cat trying to",
+  "Visualize the most awkward",
+  "Draw what would happen if animals could",
+];
+
 export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
-  // =========================================================================
-  // FUNNY (36 cards)
-  // =========================================================================
-  { text: "Show what happens when", category: "funny", difficulty: 1 },
-  { text: "Illustrate the worst possible", category: "funny", difficulty: 1 },
-  { text: "Draw your reaction when", category: "funny", difficulty: 1 },
-  { text: "Show a cat trying to", category: "funny", difficulty: 1 },
-  { text: "Visualize the most awkward", category: "funny", difficulty: 2 },
-  { text: "Draw what would happen if animals could", category: "funny", difficulty: 2 },
+  ...funnyArtifactCards,
   { text: "Security camera footage of", category: "funny", difficulty: 1 },
   { text: "A dramatic courtroom sketch of", category: "funny", difficulty: 2 },
   { text: "A 1-star Yelp review photo of", category: "funny", difficulty: 1 },
@@ -59,9 +67,6 @@ export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
   { text: "A dramatic slow-motion disaster involving", category: "funny", difficulty: 1 },
   { text: "The cover of a suspiciously cheap self-help book called", category: "funny", difficulty: 3 },
 
-  // =========================================================================
-  // CREATIVE (36 cards)
-  // =========================================================================
   { text: "Draw a superhero who", category: "creative", difficulty: 1 },
   { text: "Design a creature that", category: "creative", difficulty: 1 },
   { text: "Create a robot that", category: "creative", difficulty: 1 },
@@ -99,9 +104,6 @@ export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
   { text: "A storybook illustration of a dragon hoarding", category: "creative", difficulty: 1 },
   { text: "An interdimensional thrift store stocked with", category: "creative", difficulty: 2 },
 
-  // =========================================================================
-  // ABSURD (36 cards)
-  // =========================================================================
   { text: "A formal black-tie gala exclusively for", category: "absurd", difficulty: 1 },
   { text: "A serious Olympic sport involving", category: "absurd", difficulty: 1 },
   { text: "A historical textbook photo proving that dinosaurs invented", category: "absurd", difficulty: 2 },
@@ -139,9 +141,6 @@ export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
   { text: "A gothic vampire awkwardly trying to enjoy", category: "absurd", difficulty: 2 },
   { text: "A dramatic statue erected in the town square honoring", category: "absurd", difficulty: 3 },
 
-  // =========================================================================
-  // WORK SAFE / TEAM ICEBREAKERS (36 cards)
-  // =========================================================================
   { text: "Your team's dream office perks room featuring", category: "work_safe", difficulty: 1 },
   { text: "A Monday morning coffee mug that has seen", category: "work_safe", difficulty: 1 },
   { text: "What 'this meeting could have been an email' looks like as", category: "work_safe", difficulty: 2 },
@@ -179,9 +178,6 @@ export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
   { text: "A delightfully chaotic potluck table featuring", category: "work_safe", difficulty: 1 },
   { text: "A time capsule buried by our team containing", category: "work_safe", difficulty: 2 },
 
-  // =========================================================================
-  // ACTION (36 cards)
-  // =========================================================================
   { text: "Draw someone trying to", category: "action", difficulty: 1 },
   { text: "Show the moment when", category: "action", difficulty: 2 },
   { text: "Capture the scene where", category: "action", difficulty: 2 },
@@ -219,9 +215,6 @@ export const questionCardData: ReadonlyArray<QuestionCardSeed> = [
   { text: "A wild rodeo rider trying to stay on top of", category: "action", difficulty: 1 },
   { text: "An epic final boss encounter inside a giant", category: "action", difficulty: 3 },
 
-  // =========================================================================
-  // OBJECT (36 cards)
-  // =========================================================================
   { text: "Design a futuristic", category: "object", difficulty: 1 },
   { text: "Create a magical", category: "object", difficulty: 1 },
   { text: "Invent a useless", category: "object", difficulty: 1 },
@@ -264,7 +257,6 @@ function normalizeCardText(text: string): string {
   return text.trim().toLowerCase();
 }
 
-// Authenticated host seed function for manual seeding (idempotent by card text)
 export const seedQuestionCards = mutation({
   args: {},
   returns: v.null(),
@@ -281,7 +273,6 @@ export const seedQuestionCards = mutation({
   },
 });
 
-// Internal seed function for auto-seeding and CLI runs (idempotent by card text)
 export const seedQuestionCardsInternal = internalMutation({
   args: {},
   returns: v.null(),
@@ -290,16 +281,43 @@ export const seedQuestionCardsInternal = internalMutation({
   },
 });
 
-// Shared idempotent seeding logic: inserts only cards whose normalized text
-// does not already exist in questionCards.
-async function seedQuestionCardsLogic(ctx: { db: DatabaseWriter }) {
-  const existingCards = await ctx.db.query("questionCards").collect();
+export const syncFunnyCards = internalMutation({
+  args: {},
+  returns: v.object({
+    deactivated: v.number(),
+    inserted: v.number(),
+  }),
+  handler: async (ctx) => {
+    const funnyCards = await ctx.db
+      .query("questionCards")
+      .withIndex("by_category", (q) => q.eq("category", "funny"))
+      .collect();
+
+    const retiredTexts = new Set(retiredFunnyCardTexts.map(normalizeCardText));
+    let deactivated = 0;
+    for (const card of funnyCards) {
+      if (card.isActive && retiredTexts.has(normalizeCardText(card.text))) {
+        await ctx.db.patch(card._id, { isActive: false });
+        deactivated++;
+      }
+    }
+
+    const inserted = await insertMissingCards(ctx, funnyArtifactCards, funnyCards);
+    return { deactivated, inserted };
+  },
+});
+
+async function insertMissingCards(
+  ctx: { db: DatabaseWriter },
+  cards: ReadonlyArray<QuestionCardSeed>,
+  existingCards: ReadonlyArray<{ readonly text: string }>
+): Promise<number> {
   const existingTexts = new Set<string>(
     existingCards.map((card) => normalizeCardText(card.text))
   );
 
   let insertedCount = 0;
-  for (const card of questionCardData) {
+  for (const card of cards) {
     const normalized = normalizeCardText(card.text);
     if (existingTexts.has(normalized)) {
       continue;
@@ -313,6 +331,12 @@ async function seedQuestionCardsLogic(ctx: { db: DatabaseWriter }) {
     });
     insertedCount++;
   }
+  return insertedCount;
+}
+
+async function seedQuestionCardsLogic(ctx: { db: DatabaseWriter }) {
+  const existingCards = await ctx.db.query("questionCards").collect();
+  const insertedCount = await insertMissingCards(ctx, questionCardData, existingCards);
 
   const categories = Array.from(new Set(questionCardData.map((c) => c.category)));
   console.log(

@@ -12,6 +12,7 @@ import { playGameSfx } from "@/lib/gameSfx";
 import { ImpactStyle, triggerWebHaptic } from "@/lib/haptics";
 import { getPromptSparks } from "@/lib/promptSparks";
 import { cn } from "@/lib/utils";
+import { COMEDY_LENSES, DEFAULT_COMEDY_LENS } from "../../../../convex/lib/comedyLens";
 
 const MIN_PROMPT_LENGTH = 3;
 const MAX_PROMPT_LENGTH = 200;
@@ -23,6 +24,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitPrompt }
   const question = round?.question || "Create something amazing";
 
   const [prompt, setPrompt] = useState("");
+  const [lens, setLens] = useState(DEFAULT_COMEDY_LENS);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sparkPage, setSparkPage] = useState(0);
@@ -65,7 +67,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitPrompt }
     submittedHere.current = true;
     setIsSubmitting(true);
     try {
-      await handleSubmitPrompt?.(text);
+      await handleSubmitPrompt?.(text, lens);
     } catch (cause) {
       submittedHere.current = false;
       setError(getConvexErrorMessage(cause, "Failed to submit prompt"));
@@ -164,6 +166,34 @@ const PromptPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitPrompt }
             {prompt.length}/{MAX_PROMPT_LENGTH}
             <span className="sr-only"> characters</span>
           </span>
+        </div>
+        <div role="group" aria-labelledby="lens-label" className="flex items-center gap-2 md:flex-col md:items-start md:gap-1">
+          <span id="lens-label" className="shrink-0 text-sm text-muted-foreground">
+            Style
+          </span>
+          <div
+            className="-mr-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 pl-1 pr-4 [scrollbar-width:none] md:-ml-1 md:mr-0 md:max-w-full md:pr-1"
+            data-testid="comedy-lens-row"
+          >
+            {COMEDY_LENSES.map(({ id, label, description }) => (
+              <button
+                key={id}
+                type="button"
+                title={description}
+                aria-pressed={lens === id}
+                onClick={() => setLens(id)}
+                className={cn(
+                  "relative min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3 text-sm transition-[transform,background-color,border-color] duration-150 ease-out after:absolute after:inset-x-0 after:-inset-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.96] motion-reduce:active:scale-100 md:px-2.5",
+                  lens === id
+                    ? "border-primary bg-primary/15"
+                    : "border-border bg-card hover:bg-accent"
+                )}
+                data-testid={`lens-chip-${id}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -17,7 +17,10 @@ import {
   selectGremlinPersonas,
   type GremlinPersona,
 } from "../lib/gremlins";
-import { assertValidPromptPackCategories } from "../lib/promptPacks";
+import {
+  assertValidPromptPackCategories,
+  DEFAULT_ROOM_CATEGORIES,
+} from "../lib/promptPacks";
 import { attributionValidator, recordEvent } from "../lib/events";
 import { assertValidRoomLimits, createDisplayToken, generateRoomCode } from "./helpers";
 
@@ -104,10 +107,9 @@ export const createRoom = mutation({
 
     const code = await allocateUniqueRoomCode(ctx);
 
-    const validatedCategories =
-      args.settings?.categories !== undefined
-        ? assertValidPromptPackCategories(args.settings.categories)
-        : undefined;
+    const categories = assertValidPromptPackCategories(
+      args.settings?.categories ?? DEFAULT_ROOM_CATEGORIES
+    );
 
     const now = Date.now();
     const roomId = await ctx.db.insert("rooms", {
@@ -123,9 +125,7 @@ export const createRoom = mutation({
           args.settings?.timePerRound ?? GAME_CONFIG.DEFAULT_TIME_PER_ROUND,
         isPrivate: args.settings?.isPrivate ?? false,
         allowLateJoin: true,
-        ...(validatedCategories !== undefined
-          ? { categories: validatedCategories }
-          : {}),
+        categories,
         enableVoiceHost: args.settings?.enableVoiceHost ?? true,
         ...(args.settings?.workSafeStrict !== undefined
           ? { workSafeStrict: args.settings.workSafeStrict }
@@ -274,10 +274,9 @@ export const createGuestMultiplayerRoom = mutation({
     });
 
     const code = await allocateUniqueRoomCode(ctx);
-    const validatedCategories =
-      args.settings?.categories !== undefined
-        ? assertValidPromptPackCategories(args.settings.categories)
-        : undefined;
+    const categories = assertValidPromptPackCategories(
+      args.settings?.categories ?? DEFAULT_ROOM_CATEGORIES
+    );
     const roomName =
       args.name?.trim().slice(0, 60) || GUEST_HOST_DEFAULT_ROOM_NAME;
 
@@ -294,9 +293,7 @@ export const createGuestMultiplayerRoom = mutation({
           args.settings?.timePerRound ?? GAME_CONFIG.DEFAULT_TIME_PER_ROUND,
         isPrivate: args.settings?.isPrivate ?? false,
         allowLateJoin: true,
-        ...(validatedCategories !== undefined
-          ? { categories: validatedCategories }
-          : {}),
+        categories,
         enableVoiceHost: args.settings?.enableVoiceHost ?? true,
         ...(args.settings?.workSafeStrict !== undefined
           ? { workSafeStrict: args.settings.workSafeStrict }
@@ -413,10 +410,9 @@ export const createSoloRoom = mutation({
     }
 
     const code = await allocateUniqueRoomCode(ctx);
-    const validatedCategories =
-      args.categories !== undefined
-        ? assertValidPromptPackCategories(args.categories)
-        : undefined;
+    const categories = assertValidPromptPackCategories(
+      args.categories ?? DEFAULT_ROOM_CATEGORIES
+    );
 
     const personas = selectGremlinPersonas(args.botCount);
     const autoStart = args.autoStart !== false;
@@ -434,9 +430,7 @@ export const createSoloRoom = mutation({
         timePerRound: SOLO_DEFAULT_TIME_PER_ROUND,
         isPrivate: true,
         allowLateJoin: true,
-        ...(validatedCategories !== undefined
-          ? { categories: validatedCategories }
-          : {}),
+        categories,
       },
       ...(autoStart
         ? {

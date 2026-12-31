@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
+import type { ComedyLens } from "../../convex/lib/comedyLens";
 import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -30,13 +31,14 @@ export function useGame(roomId: string | undefined) {
   const submitVote = useMutation(api.game.submitVote);
   const playAgain = useMutation(api.game.playAgain);
   
-  const handleSubmitPrompt = useCallback(async (prompt: string) => {
+  const handleSubmitPrompt = useCallback(async (prompt: string, lens?: ComedyLens) => {
     if (!roomId) return;
     
     try {
       await submitPrompt({
         roomId: roomId as Id<"rooms">,
-        prompt: prompt.trim()
+        prompt: prompt.trim(),
+        lens
       });
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Please try again");

@@ -7,6 +7,7 @@ import type { Id } from "../_generated/dataModel";
 import { generateWithGoogle } from "./google";
 import { generateWithFal } from "./fal";
 import { generateWithOpenAI } from "./openai";
+import { directComedyPrompt } from "./comedyDirector";
 import { resizeAndConvertToWebp, sanitizePrompt } from "./lib";
 import {
   acceptedImageModelValidator,
@@ -25,6 +26,11 @@ import {
   type ProviderGenerationOutput,
   SAFETY_BLOCK_MESSAGE,
 } from "./providers";
+import {
+  comedyLensValidator,
+  DEFAULT_COMEDY_LENS,
+  type ComedyLens,
+} from "../lib/comedyLens";
 import { GAME_CONFIG } from "../lib/constants";
 import { getQuotaLimitsConfig, getUtcDayKey } from "../lib/quota";
 import {
@@ -38,6 +44,7 @@ const PHASE_END_BUFFER_MS = 2_000;
 const MAX_GENERATION_WINDOW_MS =
   GAME_CONFIG.GENERATION_PHASE_DURATION - PHASE_END_BUFFER_MS;
 const TEST_GENERATION_WINDOW_MS = 60_000;
+const TEST_QUESTION_TEXT = "A candid photo of";
 
 interface GenerationDeadline {
   readonly at: number;
@@ -69,21 +76,35 @@ function readProviderEnv(): ProviderEnv {
   };
 }
 
+interface PromptToGenerate {
+  id: Id<"prompts">;
+  text: string;
+  lens: ComedyLens;
+}
+
 async function dispatchProvider(
   model: CanonicalImageModel,
   prompt: string,
   questionText: string,
+  directedPrompt: string,
   { at, signal }: GenerationDeadline,
 ): Promise<ProviderGenerationOutput> {
   switch (model) {
     case "google/gemini-2.5-flash-image":
-      return await generateWithGoogle(prompt, questionText, { signal });
+      return await generateWithGoogle(prompt, questionText, {
+        signal,
+        directedPrompt,
+      });
     case "fal/flux-schnell":
-      return await generateWithFal(prompt, questionText, { signal });
+      return await generateWithFal(prompt, questionText, {
+        signal,
+        directedPrompt,
+      });
     case "openai/gpt-image-2.5-flare":
       return await generateWithOpenAI(prompt, questionText, {
         signal,
         timeoutMs: Math.max(1, at - Date.now()),
+        directedPrompt,
       });
   }
 }
@@ -210,8 +231,8 @@ export const generateDecoratedImages = internalAction({
         `[generateDecoratedImages] Round ${roundId}: ${prompts.length} prompts, chain=[${providerChain.join(", ")}], cache=${cacheEnabled}`,
       );
 
-      const promptsToProcess: Array<{ id: Id<"prompts">; text: string }> = [];
-      for (const rawPrompt of prompts as Array<{ _id: Id<"prompts">; text: string }>) {
+      const promptsToProcess: PromptToGenerate[] = [];
+      for (const rawPrompt of prompts) {
         const sanitized = sanitizePrompt(rawPrompt.text);
         try {
           assertModeratedPromptPair(round.questionText, sanitized, {
@@ -236,10 +257,11 @@ export const generateDecoratedImages = internalAction({
         promptsToProcess.push({
           id: rawPrompt._id,
           text: sanitized,
+          lens: rawPrompt.lens ?? DEFAULT_COMEDY_LENS,
         });
       }
 
-      const cacheMissPrompts: Array<{ id: Id<"prompts">; text: string }> = [];
+      const cacheMissPrompts: PromptToGenerate[] = [];
 
       for (const prompt of promptsToProcess) {
         if (cacheEnabled) {
@@ -249,6 +271,7 @@ export const generateDecoratedImages = internalAction({
                 round.questionText,
                 prompt.text,
                 candidateModel,
+                { lens: prompt.lens, workSafeStrict: round.workSafeStrict },
               ),
             ),
           );
@@ -306,7 +329,7 @@ export const generateDecoratedImages = internalAction({
       }
 
       const allowedToGenerate: Array<{
-        prompt: { id: Id<"prompts">; text: string };
+        prompt: PromptToGenerate;
         ledgerId: Id<"generationLedger">;
         usesCredit: boolean;
       }> = [];
@@ -425,6 +448,14 @@ export const generateDecoratedImages = internalAction({
             };
 
             try {
+              const { prompt: directedPrompt } = await directComedyPrompt({
+                questionText: round.questionText,
+                userPrompt: prompt.text,
+                lens: prompt.lens,
+                workSafeStrict: round.workSafeStrict,
+                signal: deadline.signal,
+              });
+
               const result = await executeWithProviderFallback(
                 providerChain,
                 (candidateModel) =>
@@ -432,6 +463,7 @@ export const generateDecoratedImages = internalAction({
                     candidateModel,
                     prompt.text,
                     round.questionText,
+                    directedPrompt,
                     deadline,
                   ),
                 { signal: deadline.signal, cooldown },
@@ -487,6 +519,7 @@ export const generateDecoratedImages = internalAction({
                   round.questionText,
                   prompt.text,
                   result.model,
+                  { lens: prompt.lens, workSafeStrict: round.workSafeStrict },
                 );
                 await ctx.runMutation(internal.game.storeImageCache, {
                   promptHash,
@@ -565,6 +598,8 @@ export const testGeneration = internalAction({
   args: {
     prompt: v.string(),
     model: v.optional(acceptedImageModelValidator),
+    lens: v.optional(comedyLensValidator),
+    questionText: v.optional(v.string()),
   },
   returns: v.object({
     success: v.boolean(),
@@ -579,9 +614,17 @@ export const testGeneration = internalAction({
       }),
     ),
   }),
-  handler: async (ctx, { prompt, model }) => {
+  handler: async (
+    ctx,
+    {
+      prompt,
+      model,
+      lens = DEFAULT_COMEDY_LENS,
+      questionText = TEST_QUESTION_TEXT,
+    },
+  ) => {
     const sanitized = sanitizePrompt(prompt);
-    const moderation = moderatePromptText(sanitized);
+    const moderation = moderatePromptText(`${questionText} ${sanitized}`);
     if (moderation.allowed === false) {
       return {
         success: false,
@@ -594,13 +637,25 @@ export const testGeneration = internalAction({
       preferredModel,
       env: readProviderEnv(),
     });
-    const questionText = "Create a test image for:";
 
     const deadline = createDeadline(Date.now() + TEST_GENERATION_WINDOW_MS);
+    const { prompt: directedPrompt } = await directComedyPrompt({
+      questionText,
+      userPrompt: sanitized,
+      lens,
+      workSafeStrict: false,
+      signal: deadline.signal,
+    });
     const result = await executeWithProviderFallback(
       chain,
       (candidateModel) =>
-        dispatchProvider(candidateModel, sanitized, questionText, deadline),
+        dispatchProvider(
+          candidateModel,
+          sanitized,
+          questionText,
+          directedPrompt,
+          deadline,
+        ),
       { signal: deadline.signal },
     );
 

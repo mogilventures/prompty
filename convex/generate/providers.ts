@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { DEFAULT_COMEDY_LENS, type ComedyLens } from "../lib/comedyLens";
 
 export const CANONICAL_IMAGE_MODELS = [
   "google/gemini-2.5-flash-image",
@@ -341,12 +342,18 @@ export async function computeImageCacheKey(
   questionText: string,
   prompt: string,
   model: AcceptedImageModel,
+  {
+    lens = DEFAULT_COMEDY_LENS,
+    workSafeStrict = false,
+  }: { lens?: ComedyLens; workSafeStrict?: boolean } = {},
 ): Promise<string> {
   const canonicalModel = normalizeImageModel(model) ?? DEFAULT_IMAGE_MODEL;
   const payload = JSON.stringify([
     normalizeCacheText(questionText),
     normalizeCacheText(prompt),
     canonicalModel,
+    lens,
+    workSafeStrict,
   ]);
 
   const encoded = new TextEncoder().encode(payload);

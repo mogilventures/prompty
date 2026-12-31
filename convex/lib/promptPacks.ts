@@ -14,6 +14,11 @@ export const PROMPT_PACK_CATEGORIES = [
 
 export type PromptPackCategory = (typeof PROMPT_PACK_CATEGORIES)[number];
 
+export const DEFAULT_ROOM_CATEGORIES: ReadonlyArray<PromptPackCategory> = [
+  "funny",
+  "absurd",
+];
+
 export interface PromptPackMetadata {
   readonly id: PromptPackCategory;
   readonly label: string;

@@ -28,7 +28,9 @@ import {
   parseFalFluxResponse,
 } from "../generate/fal";
 import { generateWithGoogle } from "../generate/google";
+import { createEnhancedPrompt } from "../generate/lib";
 import { generateWithOpenAI } from "../generate/openai";
+import { COMEDY_LENSES, type ComedyLens } from "../lib/comedyLens";
 
 function makeOutput(model: CanonicalImageModel): ProviderGenerationOutput {
   const provider = model.startsWith("google/")
@@ -264,6 +266,17 @@ describe("computeImageCacheKey", () => {
     const b = await computeImageCacheKey("a", "b c", "fal/flux-schnell");
     expect(a).not.toBe(b);
   });
+
+  it("separates every lens and work-safe mode, treating a missing lens as auto", async () => {
+    const keyFor = (options?: Parameters<typeof computeImageCacheKey>[3]) =>
+      computeImageCacheKey("Draw", "a cat", "fal/flux-schnell", options);
+    const keys = await Promise.all([
+      ...COMEDY_LENSES.map(({ id }) => keyFor({ lens: id })),
+      keyFor({ workSafeStrict: true }),
+    ]);
+    expect(new Set(keys).size).toBe(COMEDY_LENSES.length + 1);
+    expect(await keyFor()).toBe(keys[0]);
+  });
 });
 
 describe("Fal.ai Flux Schnell adapter via injected fetch seam", () => {
@@ -494,6 +507,7 @@ function stubImageEnv(overrides: Record<string, string>) {
   for (const name of IMAGE_ENV_VARS) {
     vi.stubEnv(name, overrides[name] ?? "");
   }
+  vi.stubEnv("ENABLE_COMEDY_DIRECTOR", overrides.ENABLE_COMEDY_DIRECTOR ?? "false");
 }
 
 function stubFetch(
@@ -586,6 +600,32 @@ describe("OpenAI Flare adapter", () => {
 
     expect(called).toEqual(["openai/gpt-image-2.5-flare"]);
     expect(result).toMatchObject({ ok: false, error: SAFETY_BLOCK_MESSAGE });
+  });
+});
+
+describe("directed prompts", () => {
+  const directedPrompt = "A cat at the DMV, exhausted, under fluorescent light.";
+
+  beforeEach(() => stubImageEnv({ OPENAI_API_KEY: "o", FAL_KEY: "f", GEMINI_API_KEY: "g" }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["OpenAI", generateWithOpenAI],
+    ["Fal.ai", generateWithFal],
+    ["Gemini", generateWithGoogle],
+  ])("%s sends the directed scene verbatim and the deadpan fallback without one", async (_name, generateWith) => {
+    const fetchMock = stubFetch(() => Response.json({}, { status: 500 }));
+
+    await expect(generateWith("a cat", "Draw", { directedPrompt })).rejects.toThrow();
+    await expect(generateWith("a cat", "Draw")).rejects.toThrow();
+
+    const [directed, fallback] = fetchMock.mock.calls.map(([, init]) => String(init?.body));
+    expect(directed).toContain(JSON.stringify(directedPrompt));
+    expect(fallback).toContain(JSON.stringify(createEnhancedPrompt("Draw", "a cat")));
   });
 });
 
@@ -756,6 +796,74 @@ describe("round image generation", () => {
     const { ledger } = await readAll(t);
     expect(new Set(ledger.map((entry) => entry.model))).toEqual(
       new Set(["openai/gpt-image-2.5-flare"]),
+    );
+  });
+
+  it("directs each prompt with its own lens and never shares a cached image across lenses", async () => {
+    stubImageEnv({ OPENAI_API_KEY: "openai", ENABLE_COMEDY_DIRECTOR: "true" });
+    const b64 = await pngBase64();
+    const fetchMock = stubFetch((url, init) => {
+      if (url === OPENAI_IMAGES_URL) {
+        return Response.json({ created: 1, data: [{ b64_json: b64 }] });
+      }
+      const system = JSON.parse(String(init?.body)).messages[0].content;
+      const content = system.includes("WikiHow") ? "WikiHow goldfish." : "Courtroom goldfish.";
+      return Response.json({ choices: [{ message: { content } }] });
+    });
+    const imagePrompts = () =>
+      fetchMock.mock.calls
+        .filter(([url]) => String(url) === OPENAI_IMAGES_URL)
+        .map(([, init]) => JSON.parse(String(init?.body)).prompt);
+    const t = createHarness();
+    const seedRound = async (lenses: ComedyLens[]) => {
+      const { roundId, promptIds } = await seedGeneratingRound(t);
+      await t.run(async (ctx) => {
+        for (const [index, lens] of lenses.entries()) {
+          await ctx.db.patch(promptIds[index], { text: "a goldfish", lens });
+        }
+      });
+      return roundId;
+    };
+
+    const first = await generate(t, await seedRound(["wikihow", "courtroom"]));
+    expect(first).toMatchObject({ succeeded: 2, cacheHits: 0 });
+    expect(imagePrompts().sort()).toEqual(["Courtroom goldfish.", "WikiHow goldfish."]);
+
+    const second = await generate(t, await seedRound(["wikihow", "museum_oil"]));
+    expect(second).toMatchObject({ succeeded: 2, cacheHits: 1 });
+    expect(imagePrompts()).toHaveLength(3);
+  });
+
+  it("still delivers images when the director fails", async () => {
+    stubImageEnv({ OPENAI_API_KEY: "openai", ENABLE_COMEDY_DIRECTOR: "true" });
+    const b64 = await pngBase64();
+    stubFetch((url) =>
+      url === OPENAI_IMAGES_URL
+        ? Response.json({ created: 1, data: [{ b64_json: b64 }] })
+        : Response.json({ error: { message: "down" } }, { status: 500 }),
+    );
+    const t = createHarness();
+    const { roundId } = await seedGeneratingRound(t);
+    expect(await generate(t, roundId)).toMatchObject({ succeeded: 2, failed: 0 });
+  });
+
+  it("runs testGeneration through the deadpan pipeline with a lens and card", async () => {
+    stubImageEnv({ OPENAI_API_KEY: "openai" });
+    const b64 = await pngBase64();
+    const fetchMock = stubFetch(() =>
+      Response.json({ created: 1, data: [{ b64_json: b64 }] }),
+    );
+    const t = createHarness();
+
+    const result = await t.action(internal.generate.generate.testGeneration, {
+      prompt: "a goose",
+      questionText: "Security camera footage of",
+      lens: "museum_oil",
+    });
+
+    expect(result.success).toBe(true);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).prompt).toBe(
+      createEnhancedPrompt("Security camera footage of", "a goose", "museum_oil"),
     );
   });
 
