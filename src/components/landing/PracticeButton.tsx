@@ -4,8 +4,9 @@ import { cn } from "@/lib/utils";
 
 export const PracticeButton = ({
   className,
+  children = "Practice on bots",
   ...props
-}: Omit<ButtonProps, "onClick" | "children">) => {
+}: Omit<ButtonProps, "onClick">) => {
   const { startSoloGame, isStartingSolo } = useSoloPlay();
 
   return (
@@ -21,7 +22,7 @@ export const PracticeButton = ({
       aria-busy={isStartingSolo}
       disabled={isStartingSolo}
     >
-      {isStartingSolo ? "Waking the bots..." : "Practice on bots"}
+      {isStartingSolo ? "Waking the bots..." : children}
     </Button>
   );
 };

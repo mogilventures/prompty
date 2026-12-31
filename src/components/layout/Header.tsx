@@ -23,8 +23,23 @@ const NAV_LINKS = [
   { to: "/teams", label: "Work" },
 ] as const;
 
-const FLOOD_CONTROL_CLASS =
-  "text-ink hover:bg-ink/10 hover:text-ink focus-visible:outline-ink";
+const INK_ON_HERO = {
+  text: "text-ink",
+  outline: "focus-visible:outline-ink",
+  control: "text-ink hover:bg-ink/10 hover:text-ink focus-visible:outline-ink",
+};
+
+const PAPER_ON_HERO = {
+  text: "text-paper",
+  outline: "focus-visible:outline-paper",
+  control: "text-paper hover:bg-paper/10 hover:text-paper focus-visible:outline-paper",
+};
+
+const HERO_TONES: Partial<Record<string, typeof INK_ON_HERO>> = {
+  "/": INK_ON_HERO,
+  "/events": INK_ON_HERO,
+  "/teams": PAPER_ON_HERO,
+};
 
 function useIsAtPageTop() {
   const [isAtTop, setIsAtTop] = useState(() => window.scrollY < 8);
@@ -78,7 +93,7 @@ const Header = () => {
   const { pathname } = useLocation();
   const isAtTop = useIsAtPageTop();
 
-  const isOverHero = pathname === "/" && isAtTop;
+  const heroTone = isAtTop ? HERO_TONES[pathname] : undefined;
   const isSignedInHost = Boolean(isAuthenticated && user && !user.isAnonymous);
   const accountLabel = user?.displayName || user?.username || "Account";
 
@@ -86,8 +101,8 @@ const Header = () => {
     <header
       className={cn(
         "safe-top sticky top-0 z-50 w-full overflow-x-clip border-b transition-[background-color,border-color] duration-150 ease-out",
-        isOverHero
-          ? "border-transparent text-ink"
+        heroTone
+          ? cn("border-transparent", heroTone.text)
           : "border-border/80 bg-background/85 backdrop-blur-md"
       )}
     >
@@ -96,8 +111,8 @@ const Header = () => {
           to="/"
           className={cn(
             "inline-flex min-h-11 shrink-0 items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
-            isOverHero
-              ? "text-ink focus-visible:outline-ink"
+            heroTone
+              ? cn(heroTone.text, heroTone.outline)
               : "text-primary focus-visible:outline-ring"
           )}
           aria-label="Prompty home"
@@ -113,7 +128,7 @@ const Header = () => {
               aria-current={pathname === to ? "page" : undefined}
               className={cn(
                 "hidden min-h-11 items-center rounded-sm text-[15px] font-medium underline-offset-[6px] hover:underline focus-visible:outline focus-visible:outline-2 aria-[current=page]:underline sm:inline-flex",
-                isOverHero ? "focus-visible:outline-ink" : "focus-visible:outline-ring"
+                heroTone ? heroTone.outline : "focus-visible:outline-ring"
               )}
             >
               {label}
@@ -128,7 +143,7 @@ const Header = () => {
                   size="sm"
                   className={cn(
                     "-mx-3 hidden max-w-[180px] font-sans text-[15px] font-medium sm:inline-flex",
-                    isOverHero && FLOOD_CONTROL_CLASS
+                    heroTone?.control
                   )}
                 >
                   <span className="truncate">{accountLabel}</span>
@@ -149,7 +164,7 @@ const Header = () => {
               size="sm"
               className={cn(
                 "-mx-3 hidden font-sans text-[15px] font-medium sm:inline-flex",
-                isOverHero && FLOOD_CONTROL_CLASS
+                heroTone?.control
               )}
             >
               <Link to="/login">Log in</Link>
@@ -161,7 +176,7 @@ const Header = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                className={cn("-mr-3 sm:hidden", isOverHero && FLOOD_CONTROL_CLASS)}
+                className={cn("-mr-3 sm:hidden", heroTone?.control)}
                 aria-label="Open navigation menu"
                 data-testid="mobile-menu-trigger"
               >

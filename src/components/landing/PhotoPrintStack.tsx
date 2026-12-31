@@ -1,10 +1,9 @@
 import { useRef } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { SAMPLE_ARTWORK } from "@/lib/sampleArtwork";
 import { cn } from "@/lib/utils";
 
 const POSES = [
-  { rotate: -3, x: 0, y: 0 },
+  { rotate: -2.5, x: 0, y: 0 },
   { rotate: 4, x: 22, y: -6 },
   { rotate: -7, x: -8, y: 8 },
   { rotate: 7, x: 40, y: 10 },
@@ -16,22 +15,34 @@ const SWIPE_VELOCITY = 350;
 
 const formatPosition = (position: number) => String(position).padStart(2, "0");
 
+interface PhotoPrint {
+  readonly id: string;
+  readonly src: string;
+  readonly alt: string;
+}
+
 interface PhotoPrintStackProps {
+  prints: ReadonlyArray<PhotoPrint>;
   activeIndex: number;
   onDeal: (step: 1 | -1) => void;
   className?: string;
 }
 
-export const PhotoPrintStack = ({ activeIndex, onDeal, className }: PhotoPrintStackProps) => {
+export const PhotoPrintStack = ({
+  prints,
+  activeIndex,
+  onDeal,
+  className,
+}: PhotoPrintStackProps) => {
   const reduceMotion = useReducedMotion();
   const wasDragged = useRef(false);
-  const total = SAMPLE_ARTWORK.length;
+  const total = prints.length;
 
   return (
     <button
       type="button"
       data-testid="photo-print-stack"
-      aria-label={`Deal next print. Showing ${activeIndex + 1} of ${total}: ${SAMPLE_ARTWORK[activeIndex].alt}`}
+      aria-label={`Deal next print. Showing ${activeIndex + 1} of ${total}: ${prints[activeIndex].alt}`}
       aria-keyshortcuts="ArrowRight ArrowLeft"
       onPointerDown={() => {
         wasDragged.current = false;
@@ -50,7 +61,7 @@ export const PhotoPrintStack = ({ activeIndex, onDeal, className }: PhotoPrintSt
         className
       )}
     >
-      {SAMPLE_ARTWORK.map((print, index) => {
+      {prints.map((print, index) => {
         const depth = (index - activeIndex + total) % total;
         const isFront = depth === 0;
         return (
