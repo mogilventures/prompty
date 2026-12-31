@@ -52,6 +52,65 @@ interface CustomDeckDialogProps {
 
 type DialogTab = "builder" | "editor" | "saved";
 
+interface EditableSavedDeck {
+  readonly _id: Id<"customDecks">;
+  readonly title: string;
+  readonly occasion: CustomDeckOccasion;
+  readonly honoreeName?: string;
+  readonly prompts: string[];
+}
+
+type PendingDiscardAction =
+  | { readonly kind: "close" }
+  | { readonly kind: "new_deck" }
+  | { readonly kind: "edit_saved"; readonly deck: EditableSavedDeck }
+  | { readonly kind: "attach_existing"; readonly deckId: Id<"customDecks"> | null }
+  | { readonly kind: "delete_deck"; readonly deckId: Id<"customDecks"> }
+  | { readonly kind: "regenerate" };
+
+function getPendingActionCopy(action: PendingDiscardAction): {
+  message: string;
+  confirmLabel: string;
+} {
+  switch (action.kind) {
+    case "close":
+      return {
+        message: "You have unsaved deck changes. Discard them and close?",
+        confirmLabel: "Discard & Close",
+      };
+    case "new_deck":
+      return {
+        message: "You have unsaved deck changes. Discard them and start a new deck?",
+        confirmLabel: "Discard & Start New",
+      };
+    case "edit_saved":
+      return {
+        message: `You have unsaved deck changes. Discard them and open “${action.deck.title}”?`,
+        confirmLabel: "Discard & Switch",
+      };
+    case "attach_existing":
+      return action.deckId
+        ? {
+            message: "You have unsaved deck changes. Discard them and attach that deck instead?",
+            confirmLabel: "Discard & Attach",
+          }
+        : {
+            message: "You have unsaved deck changes. Discard them and detach the current deck?",
+            confirmLabel: "Discard & Detach",
+          };
+    case "delete_deck":
+      return {
+        message: "You have unsaved deck changes. Discard them and delete this deck?",
+        confirmLabel: "Discard & Delete",
+      };
+    case "regenerate":
+      return {
+        message: "Regenerating from answers will replace your current cards. Replace them?",
+        confirmLabel: "Replace Cards",
+      };
+  }
+}
+
 export function CustomDeckDialog({
   roomId,
   attachedDeckId,
@@ -93,7 +152,12 @@ export function CustomDeckDialog({
   const [newCardText, setNewCardText] = useState("");
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [hasHandEditedCards, setHasHandEditedCards] = useState(false);
+  const [pendingAction, setPendingAction] =
+    useState<PendingDiscardAction | null>(null);
+  const discardAlertRef = useRef<HTMLDivElement | null>(null);
+
+  const hasUnsavedChanges = isDirty || newCardText.trim().length > 0;
 
   useEffect(() => {
     if (
@@ -108,9 +172,18 @@ export function CustomDeckDialog({
       setOccasion(attachedDeck.occasion);
       setHonoreeName(attachedDeck.honoreeName ?? "");
       setCards(attachedDeck.prompts ?? []);
+      setNewCardText("");
       setIsDirty(false);
+      setHasHandEditedCards(false);
+      setPendingAction(null);
     }
   }, [attachedDeckId, attachedDeck]);
+
+  useEffect(() => {
+    if (pendingAction) {
+      discardAlertRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [pendingAction]);
 
   const activeOccasionMeta = useMemo(
     () =>
@@ -123,46 +196,61 @@ export function CustomDeckDialog({
 
   const markDirty = () => {
     setIsDirty(true);
-    setConfirmingDiscard(false);
+    setPendingAction(null);
   };
 
   const requestClose = () => {
     if (saving) return;
-    if (isDirty) {
-      setConfirmingDiscard(true);
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "close" });
       return;
     }
     onClose();
   };
 
-  const handleStartFreshDeck = () => {
+  const executeStartFreshDeck = () => {
     setEditingDeckId(null);
     setDeckTitle("");
     setCards([]);
     setNewCardText("");
     setIsDirty(false);
-    setConfirmingDiscard(false);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("builder");
   };
 
-  const handleEditSavedDeck = (deck: {
-    _id: Id<"customDecks">;
-    title: string;
-    occasion: CustomDeckOccasion;
-    honoreeName?: string;
-    prompts: string[];
-  }) => {
+  const requestStartFreshDeck = () => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "new_deck" });
+      return;
+    }
+    executeStartFreshDeck();
+  };
+
+  const executeEditSavedDeck = (deck: EditableSavedDeck) => {
     setEditingDeckId(deck._id);
     setDeckTitle(deck.title);
     setOccasion(deck.occasion);
     setHonoreeName(deck.honoreeName ?? "");
     setCards(deck.prompts);
+    setNewCardText("");
     setIsDirty(false);
-    setConfirmingDiscard(false);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("editor");
   };
 
-  const handleGenerateCards = () => {
+  const requestEditSavedDeck = (deck: EditableSavedDeck) => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "edit_saved", deck });
+      return;
+    }
+    executeEditSavedDeck(deck);
+  };
+
+  const executeGenerateCards = () => {
     const built = buildInsideJokeDeck({
       occasion,
       honoreeName,
@@ -176,8 +264,10 @@ export function CustomDeckDialog({
     });
     setDeckTitle(built.title);
     setCards(built.prompts);
+    setNewCardText("");
     setIsDirty(true);
-    setConfirmingDiscard(false);
+    setHasHandEditedCards(false);
+    setPendingAction(null);
     setTab("editor");
     if (built.filteredCount > 0) {
       toast.info(
@@ -188,13 +278,29 @@ export function CustomDeckDialog({
     }
   };
 
+  const requestGenerateCards = () => {
+    if (saving) return;
+    if (
+      cards.length > 0 &&
+      (hasHandEditedCards ||
+        newCardText.trim().length > 0 ||
+        editingDeckId !== null)
+    ) {
+      setPendingAction({ kind: "regenerate" });
+      return;
+    }
+    executeGenerateCards();
+  };
+
   const handleCardEdit = (index: number, value: string) => {
     setCards((prev) => prev.map((card, i) => (i === index ? value : card)));
+    setHasHandEditedCards(true);
     markDirty();
   };
 
   const handleRemoveCard = (index: number) => {
     setCards((prev) => prev.filter((_, i) => i !== index));
+    setHasHandEditedCards(true);
     markDirty();
   };
 
@@ -219,6 +325,7 @@ export function CustomDeckDialog({
     }
     setCards((prev) => [...prev, trimmed]);
     setNewCardText("");
+    setHasHandEditedCards(true);
     markDirty();
   };
 
@@ -261,6 +368,9 @@ export function CustomDeckDialog({
         toast.success("Private inside-joke deck attached to this room!");
       }
       setIsDirty(false);
+      setHasHandEditedCards(false);
+      setNewCardText("");
+      setPendingAction(null);
       onClose();
     } catch (error) {
       toast.error(getConvexErrorMessage(error, "Could not save custom deck."));
@@ -269,7 +379,7 @@ export function CustomDeckDialog({
     }
   };
 
-  const handleAttachExisting = async (deckId: Id<"customDecks"> | null) => {
+  const executeAttachExisting = async (deckId: Id<"customDecks"> | null) => {
     setSaving(true);
     try {
       await attachCustomDeck({
@@ -282,6 +392,9 @@ export function CustomDeckDialog({
           : "Switched back to standard prompt packs."
       );
       setIsDirty(false);
+      setHasHandEditedCards(false);
+      setNewCardText("");
+      setPendingAction(null);
       onClose();
     } catch (error) {
       toast.error(getConvexErrorMessage(error, "Could not update room deck."));
@@ -290,7 +403,16 @@ export function CustomDeckDialog({
     }
   };
 
-  const handleDeleteDeck = async (deckId: Id<"customDecks">) => {
+  const requestAttachExisting = (deckId: Id<"customDecks"> | null) => {
+    if (saving) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ kind: "attach_existing", deckId });
+      return;
+    }
+    void executeAttachExisting(deckId);
+  };
+
+  const executeDeleteDeck = async (deckId: Id<"customDecks">) => {
     setSaving(true);
     try {
       await deleteCustomDeck({ deckId });
@@ -298,8 +420,11 @@ export function CustomDeckDialog({
         setEditingDeckId(null);
         setDeckTitle("");
         setCards([]);
+        setNewCardText("");
         setIsDirty(false);
+        setHasHandEditedCards(false);
       }
+      setPendingAction(null);
       toast.success("Custom deck deleted.");
       if (attachedDeckId === deckId) {
         onClose();
@@ -310,6 +435,48 @@ export function CustomDeckDialog({
       setSaving(false);
     }
   };
+
+  const requestDeleteDeck = (deckId: Id<"customDecks">) => {
+    if (saving) return;
+    if (
+      hasUnsavedChanges &&
+      (attachedDeckId === deckId || editingDeckId === deckId)
+    ) {
+      setPendingAction({ kind: "delete_deck", deckId });
+      return;
+    }
+    void executeDeleteDeck(deckId);
+  };
+
+  const handleConfirmPendingAction = () => {
+    if (!pendingAction || saving) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    switch (action.kind) {
+      case "close":
+        onClose();
+        return;
+      case "new_deck":
+        executeStartFreshDeck();
+        return;
+      case "edit_saved":
+        executeEditSavedDeck(action.deck);
+        return;
+      case "attach_existing":
+        void executeAttachExisting(action.deckId);
+        return;
+      case "delete_deck":
+        void executeDeleteDeck(action.deckId);
+        return;
+      case "regenerate":
+        executeGenerateCards();
+        return;
+    }
+  };
+
+  const pendingActionCopy = pendingAction
+    ? getPendingActionCopy(pendingAction)
+    : null;
 
   return (
     <Dialog
@@ -327,7 +494,7 @@ export function CustomDeckDialog({
               <Sparkles className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
               Custom Deck
             </DialogTitle>
-            {isDirty && (
+            {hasUnsavedChanges && (
               <Badge variant="outline" className="border-warning/60 bg-warning/15 text-foreground text-xs">
                 Unsaved changes
               </Badge>
@@ -338,21 +505,22 @@ export function CustomDeckDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {confirmingDiscard && (
+        {pendingActionCopy && (
           <div
+            ref={discardAlertRef}
             role="alert"
             className="rounded-xl border border-warning bg-warning/15 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2 text-sm">
               <AlertTriangle className="h-4 w-4 text-warning-foreground shrink-0 mt-0.5" aria-hidden="true" />
-              <span>You have unsaved deck changes. Discard them?</span>
+              <span>{pendingActionCopy.message}</span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() => setConfirmingDiscard(false)}
+                onClick={() => setPendingAction(null)}
               >
                 Keep Editing
               </Button>
@@ -360,9 +528,9 @@ export function CustomDeckDialog({
                 type="button"
                 size="sm"
                 variant="destructive"
-                onClick={onClose}
+                onClick={handleConfirmPendingAction}
               >
-                Discard
+                {pendingActionCopy.confirmLabel}
               </Button>
             </div>
           </div>
@@ -391,7 +559,7 @@ export function CustomDeckDialog({
                 {editingDeckId && (
                   <button
                     type="button"
-                    onClick={handleStartFreshDeck}
+                    onClick={requestStartFreshDeck}
                     className="text-xs text-primary hover:underline"
                   >
                     Create a new deck instead
@@ -599,7 +767,7 @@ export function CustomDeckDialog({
             <div className="flex flex-wrap gap-2 pt-2">
               <Button
                 type="button"
-                onClick={handleGenerateCards}
+                onClick={requestGenerateCards}
                 className="flex-1 py-2 whitespace-normal"
                 data-testid="generate-custom-deck-btn"
               >
@@ -610,7 +778,7 @@ export function CustomDeckDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => void handleAttachExisting(null)}
+                  onClick={() => requestAttachExisting(null)}
                   disabled={saving}
                 >
                   <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -627,7 +795,7 @@ export function CustomDeckDialog({
                 {editingDeckId && (
                   <button
                     type="button"
-                    onClick={handleStartFreshDeck}
+                    onClick={requestStartFreshDeck}
                     className="text-xs text-primary hover:underline"
                   >
                     + New deck
@@ -660,7 +828,7 @@ export function CustomDeckDialog({
                 </Label>
                 <button
                   type="button"
-                  onClick={handleGenerateCards}
+                  onClick={requestGenerateCards}
                   className="text-xs text-primary hover:underline"
                 >
                   Regenerate from answers
@@ -706,7 +874,10 @@ export function CustomDeckDialog({
                   <Input
                     id="new-custom-card"
                     value={newCardText}
-                    onChange={(e) => setNewCardText(e.target.value)}
+                    onChange={(e) => {
+                      setNewCardText(e.target.value);
+                      setPendingAction(null);
+                    }}
                     placeholder="Write your own prompt card..."
                     maxLength={CUSTOM_DECK_LIMITS.MAX_PROMPT_LENGTH}
                     onKeyDown={(e) => {
@@ -747,7 +918,7 @@ export function CustomDeckDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => void handleAttachExisting(null)}
+                  onClick={() => requestAttachExisting(null)}
                   disabled={saving}
                 >
                   <Unlink className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -775,7 +946,7 @@ export function CustomDeckDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleStartFreshDeck}
+                  onClick={requestStartFreshDeck}
                 >
                   Build Your First Deck
                 </Button>
@@ -815,7 +986,7 @@ export function CustomDeckDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => handleEditSavedDeck(deck)}
+                          onClick={() => requestEditSavedDeck(deck)}
                           disabled={saving}
                           aria-label={`Edit ${deck.title}`}
                         >
@@ -826,7 +997,7 @@ export function CustomDeckDialog({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => void handleAttachExisting(null)}
+                            onClick={() => requestAttachExisting(null)}
                             disabled={saving}
                           >
                             Detach
@@ -836,7 +1007,7 @@ export function CustomDeckDialog({
                             type="button"
                             variant="secondary"
                             size="sm"
-                            onClick={() => void handleAttachExisting(deck._id)}
+                            onClick={() => requestAttachExisting(deck._id)}
                             disabled={saving}
                           >
                             Attach
@@ -846,7 +1017,7 @@ export function CustomDeckDialog({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          onClick={() => void handleDeleteDeck(deck._id)}
+                          onClick={() => requestDeleteDeck(deck._id)}
                           disabled={saving}
                           aria-label={`Delete ${deck.title}`}
                         >

@@ -23,8 +23,8 @@ export const SAMPLE_ARTWORK: ReadonlyArray<SampleArtworkItem> = [
   {
     id: "ikea-bookshelf-2am",
     src: "/samples/sample-2.webp",
-    caption: "...surviving a rogue IKEA bookshelf assembly at 2am",
-    alt: "DMV license photo taken right after surviving a rogue IKEA bookshelf assembly at 2am",
+    caption: "...surviving a rogue Swedish bookshelf assembly at 2am",
+    alt: "Tabby cat in a paper builder hat surviving a rogue Swedish bookshelf assembly at 2am",
     authorName: "Disco Raccoon",
     isBot: true,
     baseVotes: 22,

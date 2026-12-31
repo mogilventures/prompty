@@ -314,7 +314,7 @@ const JoinRoom = () => {
 
       <Header />
 
-      <main className="relative min-h-dvh bg-background overflow-x-clip flex items-center justify-center px-4 py-10">
+      <main className="relative min-h-[calc(100dvh-3.5rem)] bg-background overflow-x-clip flex items-center justify-center px-4 py-10">
         <PixelDecoration
           shape="star"
           size="md"
@@ -499,6 +499,7 @@ const JoinRoom = () => {
                       type="button"
                       variant="outline"
                       size="sm"
+                      className="min-h-11"
                       onClick={() => {
                         setCodeInput("");
                         setEditingCode(true);

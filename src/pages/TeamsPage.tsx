@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ExternalLink,
   FileText,
+  Loader2,
   QrCode,
   ShieldCheck,
   Sparkles,
@@ -34,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { getSafeStripeUrl } from "@/lib/externalUrls";
 import { getConvexErrorMessage } from "@/lib/errors";
 import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT } from "@/lib/sampleArtwork";
+import { useSoloPlay } from "@/hooks/useSoloPlay";
 
 type TeamInquiryKind =
   | "corporate_event"
@@ -49,6 +51,7 @@ interface PricingTier {
   readonly summary: string;
   readonly features: ReadonlyArray<string>;
   readonly ctaLabel: string;
+  readonly formSubmitLabel: string;
   readonly stripeEnvKey?: "event" | "monthly";
 }
 
@@ -72,6 +75,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Shareable recap gallery for Slack",
     ],
     ctaLabel: PRIMARY_CTA_LABEL,
+    formSubmitLabel: "Request Event Pass Setup",
     stripeEnvKey: "event",
   },
   {
@@ -89,6 +93,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Cancel anytime — zero seat bloat",
     ],
     ctaLabel: "Start Team Monthly — $99/mo",
+    formSubmitLabel: "Request Team Plan Setup",
     stripeEnvKey: "monthly",
   },
   {
@@ -105,6 +110,7 @@ const TEAM_TIERS: ReadonlyArray<PricingTier> = [
       "Net-30 invoicing & partner revenue terms",
     ],
     ctaLabel: "Request Partner Pricing",
+    formSubmitLabel: "Request Partner Demo",
   },
 ];
 
@@ -140,6 +146,7 @@ const TEAM_HERO_SAMPLES = [SAMPLE_ARTWORK[1], SAMPLE_ARTWORK[2], SAMPLE_ARTWORK[
 const TeamsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
+  const { startSoloGame, isStartingSolo } = useSoloPlay();
   const intakeRef = useRef<HTMLElement | null>(null);
 
   const stripeEventUrl = getSafeStripeUrl(
@@ -160,6 +167,9 @@ const TeamsPage = () => {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+
+  const selectedTier =
+    TEAM_TIERS.find((tier) => tier.kind === selectedKind) ?? TEAM_TIERS[0];
 
   const scrollToIntake = (kind?: TeamInquiryKind) => {
     if (kind) {
@@ -293,12 +303,19 @@ const TeamsPage = () => {
                     <Users className="h-4 w-4 text-primary" aria-hidden="true" />
                     Up to 12 per room · Zero logins
                   </span>
-                  <Link
-                    to="/#live-demo"
-                    className="font-semibold text-primary hover:underline underline-offset-4"
+                  <button
+                    type="button"
+                    onClick={() => void startSoloGame()}
+                    disabled={isStartingSolo}
+                    className="inline-flex min-h-11 -my-2 px-1 -mx-1 items-center gap-1.5 rounded-md font-semibold text-primary hover:underline underline-offset-4 disabled:opacity-60 transition-transform duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    Play a free round first →
-                  </Link>
+                    {isStartingSolo && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    {isStartingSolo
+                      ? "Starting free round..."
+                      : "Play a free round first →"}
+                  </button>
                 </div>
               </motion.div>
 
@@ -694,7 +711,9 @@ const TeamsPage = () => {
                         className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-team-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : PRIMARY_CTA_LABEL}
+                        {submitting
+                          ? "Sending Request..."
+                          : selectedTier.formSubmitLabel}
                       </Button>
                       {stripeEventUrl && selectedKind === "corporate_event" && (
                         <Button

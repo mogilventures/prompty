@@ -310,7 +310,7 @@ export const LobbyShareCard: React.FC<LobbyShareCardProps> = ({
                 variant="secondary"
                 size="sm"
                 onClick={() => void handleCopyInviteLink()}
-                aria-label="Share Link"
+                aria-label="Copy Invite Link"
                 data-testid="copy-invite-link"
                 className="flex-1 min-w-[140px]"
               >

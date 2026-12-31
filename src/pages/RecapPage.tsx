@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useSoloPlay } from "@/hooks/useSoloPlay";
 import { useInstantHostRoom } from "@/hooks/useHostIntent";
+import { cn } from "@/lib/utils";
 import {
   canNativeShareFiles,
   downloadGameOverCard,
@@ -312,7 +313,7 @@ const RecapPage: React.FC = () => {
       ? {
           player: podiumPlayers[1],
           orderClass: "order-2 sm:order-1",
-          heightClass: "sm:min-h-[164px]",
+          heightClass: "sm:min-h-[220px]",
           accentClass: "border-border bg-secondary/70",
           icon: Medal,
         }
@@ -321,7 +322,7 @@ const RecapPage: React.FC = () => {
       ? {
           player: podiumPlayers[0],
           orderClass: "order-1 sm:order-2",
-          heightClass: "sm:min-h-[200px]",
+          heightClass: "sm:min-h-[250px]",
           accentClass: "border-highlight bg-highlight/15",
           icon: Trophy,
         }
@@ -330,7 +331,7 @@ const RecapPage: React.FC = () => {
       ? {
           player: podiumPlayers[2],
           orderClass: "order-3",
-          heightClass: "sm:min-h-[136px]",
+          heightClass: "sm:min-h-[196px]",
           accentClass: "border-border bg-muted/50",
           icon: Medal,
         }
@@ -467,7 +468,12 @@ const RecapPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <h1 className="text-3xl sm:text-4xl font-display flex items-center gap-2.5 flex-wrap">
+                  <h1
+                    className={cn(
+                      "text-3xl sm:text-4xl font-display flex items-center gap-2.5 flex-wrap",
+                      !hasArtwork && "justify-center"
+                    )}
+                  >
                     {recap.totalImagesGenerated > 0 && topWinners.length > 0 && (
                       <Crown
                         className="h-8 w-8 text-highlight shrink-0"
@@ -481,7 +487,12 @@ const RecapPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-2",
+                    !hasArtwork && "justify-center"
+                  )}
+                >
                   {recap.promptPackCategories.length > 0 ? (
                     recap.promptPackCategories.map((category) => (
                       <Badge key={category} variant="secondary">
@@ -678,10 +689,14 @@ const RecapPage: React.FC = () => {
                   aria-hidden="true"
                 />
                 <p className="font-medium text-foreground">
-                  No artwork was generated in this match
+                  {recap.totalImagesGenerated === 0
+                    ? "No artwork was generated in this match"
+                    : "No winning highlights were recorded for this match."}
                 </p>
                 <p className="text-sm text-muted-foreground max-w-md mx-auto">
-                  Start a fresh solo round or host a room with friends to create a shareable gallery of winning AI art.
+                  {recap.totalImagesGenerated === 0
+                    ? "Start a fresh solo round or host a room with friends to create a shareable gallery of winning AI art."
+                    : "Images were generated, but no winning votes were recorded before the match wrapped up."}
                 </p>
               </div>
             ) : (

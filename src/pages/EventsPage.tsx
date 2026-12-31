@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ExternalLink,
   Images,
+  Loader2,
   Monitor,
   QrCode,
   RefreshCw,
@@ -38,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { getSafeStripeUrl } from "@/lib/externalUrls";
 import { getConvexErrorMessage } from "@/lib/errors";
 import { SAMPLE_ARTWORK, SAMPLE_ROUND_PROMPT } from "@/lib/sampleArtwork";
+import { useSoloPlay } from "@/hooks/useSoloPlay";
 
 const EVENT_OCCASIONS: ReadonlyArray<{
   readonly id: CustomDeckOccasion;
@@ -110,6 +112,7 @@ const PRIMARY_CTA_LABEL = "Start my event — $49";
 const EventsPage = () => {
   const reduceMotion = useReducedMotion();
   const submitEventInquiry = useMutation(api.events.submitEventInquiry);
+  const { startSoloGame, isStartingSolo } = useSoloPlay();
   const bookingRef = useRef<HTMLElement | null>(null);
 
   const stripeCheckoutUrl = getSafeStripeUrl(
@@ -293,12 +296,19 @@ const EventsPage = () => {
                     <Check className="h-4 w-4 text-primary" aria-hidden="true" />
                     Up to 12 players per room
                   </span>
-                  <Link
-                    to="/#live-demo"
-                    className="font-semibold text-primary hover:underline underline-offset-4"
+                  <button
+                    type="button"
+                    onClick={() => void startSoloGame()}
+                    disabled={isStartingSolo}
+                    className="inline-flex min-h-11 -my-2 px-1 -mx-1 items-center gap-1.5 rounded-md font-semibold text-primary hover:underline underline-offset-4 disabled:opacity-60 transition-transform duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    Play a free round first →
-                  </Link>
+                    {isStartingSolo && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    )}
+                    {isStartingSolo
+                      ? "Starting free round..."
+                      : "Play a free round first →"}
+                  </button>
                 </div>
               </motion.div>
 
@@ -310,7 +320,7 @@ const EventsPage = () => {
               >
                 <div className="rounded-2xl border border-border bg-card p-3 shadow-md space-y-3">
                   <p className="text-xs font-medium text-muted-foreground px-1">
-                    Real party artwork · Prompt: “{SAMPLE_ROUND_PROMPT}”
+                    Sample Prompty artwork · Prompt: “{SAMPLE_ROUND_PROMPT}”
                   </p>
                   <div className="grid grid-cols-2 gap-2.5">
                     <div className="col-span-2 relative aspect-[16/10] overflow-hidden rounded-lg bg-muted">
@@ -731,7 +741,7 @@ const EventsPage = () => {
                         className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-event-inquiry-btn"
                       >
-                        {submitting ? "Sending Request..." : PRIMARY_CTA_LABEL}
+                        {submitting ? "Sending Request..." : "Request Event Kit Setup"}
                       </Button>
                       {stripeCheckoutUrl && (
                         <Button

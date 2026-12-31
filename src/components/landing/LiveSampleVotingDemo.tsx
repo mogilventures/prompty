@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
+  Bot,
   Crown,
   Loader2,
   RotateCcw,
@@ -161,8 +162,17 @@ export const LiveSampleVotingDemo: React.FC = () => {
                       {hasVoted ? (
                         <>
                           <div className="flex items-center justify-between gap-1.5 text-xs">
-                            <span className="font-medium truncate text-muted-foreground">
-                              {card.authorName}
+                            <span className="inline-flex items-center gap-1 font-medium min-w-0 text-muted-foreground">
+                              <span className="truncate">{card.authorName}</span>
+                              {card.isBot && (
+                                <Badge
+                                  variant="outline"
+                                  className="gap-0.5 px-1.5 py-0 text-[10px] leading-4 shrink-0 border-warning/60 bg-warning/20 text-foreground"
+                                >
+                                  <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                                  BOT
+                                </Badge>
+                              )}
                             </span>
                             <span className="font-bold tabular-nums text-foreground shrink-0">
                               {card.percent}%
@@ -185,8 +195,19 @@ export const LiveSampleVotingDemo: React.FC = () => {
                           </div>
                         </>
                       ) : (
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span className="truncate">{card.authorName}</span>
+                        <div className="flex items-center justify-between gap-1.5 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <span className="truncate">{card.authorName}</span>
+                            {card.isBot && (
+                              <Badge
+                                variant="outline"
+                                className="gap-0.5 px-1.5 py-0 text-[10px] leading-4 shrink-0 border-warning/60 bg-warning/20 text-foreground"
+                              >
+                                <Bot className="h-2.5 w-2.5" aria-hidden="true" />
+                                BOT
+                              </Badge>
+                            )}
+                          </span>
                           <span className="font-semibold text-primary group-hover:underline shrink-0">
                             Vote →
                           </span>
