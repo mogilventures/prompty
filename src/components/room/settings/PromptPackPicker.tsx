@@ -11,7 +11,6 @@ import {
 } from "../../../../convex/lib/promptPacks";
 
 export interface PromptPackPickerProps {
-  /** Selected categories. An empty array means "All Packs". */
   value: ReadonlyArray<string>;
   onChange: (categories: PromptPackCategory[]) => void;
   disabled?: boolean;
@@ -72,7 +71,6 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
 
     if (selectedSet.has(category)) {
       const next = selected.filter((item) => item !== category);
-      // Clearing the last selected pack returns cleanly to All Mix.
       onChange(next);
       return;
     }
@@ -89,18 +87,17 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
   return (
     <div className={cn("space-y-3", className)} data-testid="prompt-pack-picker">
       <div className="flex items-center justify-between gap-2">
-        <Label className="text-xs font-display tracking-wide flex items-center gap-1.5">
+        <Label className="text-sm flex items-center gap-1.5">
           <Sparkles className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
           Prompt Packs
         </Label>
-        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+        <span className="text-xs text-muted-foreground tabular-nums">
           {isAllMode
             ? `All ${activePackCount} packs · ${activePromptCount} prompts`
             : `${activePackCount} ${activePackCount === 1 ? "pack" : "packs"} · ${activePromptCount} prompts`}
         </span>
       </div>
 
-      {/* Quick Presets */}
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Prompt pack presets">
         {PROMPT_PACK_PRESETS.map((preset) => {
           const isActive = matchesPreset(selected, preset);
@@ -112,7 +109,7 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
               aria-pressed={isActive}
               onClick={() => handleApplyPreset(preset)}
               className={cn(
-                "px-2.5 py-2 text-left rounded-none border-2 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "min-h-11 px-2.5 py-2 text-left rounded-xl border transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 isActive
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-background text-foreground border-border hover:border-foreground/70",
@@ -120,13 +117,13 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
               )}
               data-testid={`pack-preset-${preset.id}`}
             >
-              <div className="text-[11px] font-display leading-tight flex items-center justify-between gap-1">
+              <div className="text-sm font-semibold leading-tight flex items-center justify-between gap-1">
                 <span className="truncate">{preset.label}</span>
                 {isActive && <Check className="w-3 h-3 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
               </div>
               <div
                 className={cn(
-                  "text-[10px] mt-1 leading-snug line-clamp-1",
+                  "text-xs mt-1 leading-snug line-clamp-1",
                   isActive ? "text-primary-foreground/85" : "text-muted-foreground"
                 )}
               >
@@ -137,7 +134,6 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
         })}
       </div>
 
-      {/* Individual Pack Toggles */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-label="Individual prompt packs">
         {PROMPT_PACKS.map((pack) => {
           const isSelected = !isAllMode && selectedSet.has(pack.id);
@@ -150,7 +146,7 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
               onClick={() => handleToggleCategory(pack.id)}
               title={pack.description}
               className={cn(
-                "px-2.5 py-2 text-left rounded-none border-2 transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "min-h-11 px-2.5 py-2 text-left rounded-xl border transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 isSelected
                   ? "bg-primary/15 text-foreground border-primary"
                   : isAllMode
@@ -161,10 +157,10 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
               data-testid={`pack-chip-${pack.id}`}
             >
               <div className="flex items-center justify-between gap-1.5">
-                <span className="text-xs font-semibold leading-none">{pack.label}</span>
+                <span className="text-sm font-semibold leading-tight">{pack.label}</span>
                 <span
                   className={cn(
-                    "w-3.5 h-3.5 border flex items-center justify-center shrink-0",
+                    "rounded w-3.5 h-3.5 border flex items-center justify-center shrink-0",
                     isSelected
                       ? "bg-primary border-primary text-primary-foreground"
                       : isAllMode
@@ -176,7 +172,7 @@ export const PromptPackPicker: React.FC<PromptPackPickerProps> = ({
                   <Check className="w-2.5 h-2.5" strokeWidth={2.5} />
                 </span>
               </div>
-              <p className="text-[10px] text-muted-foreground mt-1 leading-tight line-clamp-1">
+              <p className="text-xs text-muted-foreground mt-1 leading-tight line-clamp-1">
                 {pack.description}
               </p>
             </button>

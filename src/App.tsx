@@ -1,5 +1,4 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
@@ -56,7 +55,6 @@ function AppRoutes() {
 
   return (
     <Routes>
-      {/* Public routes */}
       <Route
         path="/"
         element={isHostAuthenticated ? <Navigate to="/app/dashboard" replace /> : <Index />}
@@ -78,7 +76,6 @@ function AppRoutes() {
       <Route path="/display/:code" element={<DisplayScreen />} />
       <Route path="/overlay/:code" element={<StreamOverlay />} />
 
-      {/* Dev-only routes (only available in development) */}
       {import.meta.env.DEV && ImageGridDemo && (
         <Route path="/dev/image-grid-demo" element={<ImageGridDemo />} />
       )}
@@ -89,10 +86,8 @@ function AppRoutes() {
         <Route path="/dev/test-login" element={<TestLogin />} />
       )}
 
-      {/* Legal pages */}
       <Route path="/terms" element={<TermsOfService />} />
 
-      {/* Protected routes */}
       <Route
         path="/app/dashboard"
         element={
@@ -118,7 +113,6 @@ function AppRoutes() {
         }
       />
 
-      {/* Debug route (dev-only) */}
       {import.meta.env.DEV && (
         <Route
           path="/debug/onboarding"
@@ -135,7 +129,6 @@ function AppRoutes() {
         />
       )}
 
-      {/* Catch-all */}
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
@@ -144,25 +137,22 @@ function AppRoutes() {
 const App = () => (
   <ErrorBoundary>
     <ThemeProvider>
-      <div className="dark:crt-scanlines dark:crt-vignette">
-        <HelmetProvider>
-          <QueryClientProvider client={queryClient}>
-            <TooltipProvider>
-              <Toaster />
-              <Sonner />
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-              <Analytics
-                beforeSend={(event) => ({
-                  ...event,
-                  url: event.url.replace(/([?&]token=)[^&]+/, "$1redacted"),
-                })}
-              />
-            </TooltipProvider>
-          </QueryClientProvider>
-        </HelmetProvider>
-      </div>
+      <HelmetProvider>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <Toaster />
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+            <Analytics
+              beforeSend={(event) => ({
+                ...event,
+                url: event.url.replace(/([?&]token=)[^&]+/, "$1redacted"),
+              })}
+            />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </HelmetProvider>
     </ThemeProvider>
   </ErrorBoundary>
 );

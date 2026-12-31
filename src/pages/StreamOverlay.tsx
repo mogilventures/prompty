@@ -59,7 +59,7 @@ function WinnerPopIn({ round }: { round: Round }) {
               className={cn(IMAGE, "h-[16vmin] w-[16vmin] shrink-0")}
             />
             <div className="min-w-0">
-              <p className="flex items-center gap-[1vmin] text-[3.2vmin] leading-tight text-yellow-300">
+              <p className="flex items-center gap-[1vmin] text-[3.2vmin] leading-tight text-highlight">
                 <Crown className="h-[1em] w-[1em] shrink-0" strokeWidth={2} aria-hidden="true" />
                 <span className="truncate">{winner.authorName}</span>
               </p>
@@ -70,7 +70,7 @@ function WinnerPopIn({ round }: { round: Round }) {
         ))}
       </div>
       {winners.length > MAX_WINNER_CARDS && (
-        <p className="self-start rounded-full bg-white/15 px-[1.5vmin] text-[2.4vmin] text-yellow-300">
+        <p className="self-start rounded-full bg-white/15 px-[1.5vmin] text-[2.4vmin] text-highlight">
           +{winners.length - MAX_WINNER_CARDS} more winners
         </p>
       )}
@@ -83,7 +83,7 @@ function FinalStandings({ players }: { players: DisplayState["players"] }) {
   const top = [...players].sort((a, b) => b.score - a.score).slice(0, 3);
   return (
     <PopIn key="final" className="min-w-[35vmin]">
-      <p className="text-[2.5vmin] uppercase tracking-[0.18em] text-yellow-300">Final podium</p>
+      <p className="text-[2.5vmin] uppercase tracking-[0.18em] text-highlight">Final podium</p>
       <ol className="text-[3vmin] tabular-nums">
         {top.map((player) => (
           <li key={player._id} className="flex justify-between gap-[3vmin]">
@@ -150,7 +150,7 @@ export default function StreamOverlay() {
           {timed && (
             <span
               className={cn(
-                "w-[3ch] shrink-0 text-center text-[5vmin] leading-none tabular-nums",
+                "w-[3ch] shrink-0 text-center font-mono text-[5vmin] font-bold leading-none tabular-nums",
                 secondsLeft <= 10 && "text-red-400"
               )}
               aria-label={`${secondsLeft} seconds left`}

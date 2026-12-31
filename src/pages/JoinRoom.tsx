@@ -19,16 +19,16 @@ import { useAuth } from "@/hooks/useAuth";
 import { getAttribution } from "@/lib/analytics";
 import Header from "@/components/layout/Header";
 import { PixelDecoration } from "@/components/landing/PixelDecoration";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/8bit/card";
-import { Input } from "@/components/ui/8bit/input";
-import { Label } from "@/components/ui/8bit/label";
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -115,7 +115,6 @@ const JoinRoom = () => {
   const executingPendingRef = useRef<boolean>(false);
   const initializedNicknameRef = useRef<boolean>(false);
 
-  // Sync URL param changes (e.g. navigating from /join to /join/ABCDEF)
   useEffect(() => {
     if (routeCode) {
       const normalized = normalizeRoomCode(routeCode);
@@ -125,7 +124,6 @@ const JoinRoom = () => {
     }
   }, [routeCode]);
 
-  // Prefill nickname once from existing profile without overriding user edits
   useEffect(() => {
     if (user?.displayName && !initializedNicknameRef.current) {
       initializedNicknameRef.current = true;
@@ -185,8 +183,6 @@ const JoinRoom = () => {
     [setupGuestProfile, joinRoom, navigate]
   );
 
-  // Wait for Convex WebSocket authentication to finish after signIn("anonymous")
-  // before invoking authenticated mutations.
   useEffect(() => {
     if (
       !pendingGuestJoin ||
@@ -301,7 +297,7 @@ const JoinRoom = () => {
 
       <Header />
 
-      <main className="relative min-h-[calc(100vh-3.5rem)] bg-gradient-to-b from-hero-start to-hero-end overflow-hidden flex items-center justify-center px-4 py-12">
+      <main className="relative min-h-[calc(100vh-3.5rem)] bg-background overflow-hidden flex items-center justify-center px-4 py-12">
         <PixelDecoration
           shape="star"
           size="md"
@@ -313,7 +309,7 @@ const JoinRoom = () => {
         <PixelDecoration
           shape="diamond"
           size="sm"
-          color="accent"
+          color="highlight"
           floatSpeed="medium"
           className="absolute top-32 right-[16%] opacity-50 pointer-events-none"
           delay={0.35}
@@ -330,29 +326,12 @@ const JoinRoom = () => {
         <div className="w-full max-w-md">
           <motion.div className="flex flex-col gap-5" {...cardMotion}>
             <Card className="relative">
-              {/* 8-bit corner pixel ticks */}
-              <div
-                className="absolute top-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px"
-                aria-hidden="true"
-              />
-              <div
-                className="absolute top-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px"
-                aria-hidden="true"
-              />
-              <div
-                className="absolute bottom-0 left-0 w-1.5 h-1.5 bg-foreground/60 -translate-x-px -translate-y-px"
-                aria-hidden="true"
-              />
-              <div
-                className="absolute bottom-0 right-0 w-1.5 h-1.5 bg-foreground/60 translate-x-px -translate-y-px"
-                aria-hidden="true"
-              />
 
               <CardHeader className="text-center pb-4">
                 <div className="mx-auto mb-3 w-14 h-14 bg-gradient-to-br from-primary/20 to-primary/40 rounded-full flex items-center justify-center">
                   <Gamepad2 className="w-7 h-7 text-primary" />
                 </div>
-                <CardTitle className="text-xl font-display">
+                <CardTitle className="text-2xl">
                   {roomExists ? preview.roomName : "Join a Party"}
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -363,7 +342,6 @@ const JoinRoom = () => {
               </CardHeader>
 
               <CardContent className="space-y-5">
-                {/* Room code bar or inline room code input */}
                 {editingCode || !hasCompleteCode ? (
                   <div className="space-y-2">
                     <Label htmlFor="join-room-code" className="text-xs">
@@ -386,13 +364,13 @@ const JoinRoom = () => {
                           }
                         }
                       }}
-                      className="h-12 text-center font-mono text-xl tracking-[0.2em] uppercase"
+                      className="min-h-12 text-center font-mono text-xl md:text-xl tracking-[0.2em] uppercase"
                       disabled={isJoining}
                       autoFocus={!hasCompleteCode}
                     />
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between rounded-md border-2 border-primary/25 bg-primary/5 px-3.5 py-2.5">
+                  <div className="flex items-center justify-between rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5">
                     <div className="flex items-center gap-2.5">
                       <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
                         Room
@@ -419,7 +397,6 @@ const JoinRoom = () => {
                   </div>
                 )}
 
-                {/* Live lobby preview */}
                 <AnimatePresence initial={false} mode="wait">
                   {isPreviewLoading && (
                     <motion.div
@@ -428,7 +405,7 @@ const JoinRoom = () => {
                       animate={{ opacity: 1 }}
                       exit={reduceMotion ? undefined : { opacity: 0 }}
                       transition={{ duration: 0.15 }}
-                      className="rounded-md border border-border bg-secondary/40 p-3.5 space-y-2"
+                      className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-2"
                     >
                       <div className="flex items-center justify-between">
                         <Skeleton className="h-5 w-24" />
@@ -445,7 +422,7 @@ const JoinRoom = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
                       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                      className="rounded-md border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive flex items-start gap-2.5"
+                      className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive flex items-start gap-2.5"
                     >
                       <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
                       <div className="space-y-1">
@@ -465,7 +442,7 @@ const JoinRoom = () => {
                       animate={{ opacity: 1, y: 0 }}
                       exit={reduceMotion ? undefined : { opacity: 0, y: -4 }}
                       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                      className="rounded-md border border-border bg-secondary/50 px-3.5 py-3 flex items-center justify-between gap-3"
+                      className="rounded-xl border border-border bg-secondary/50 px-3.5 py-3 flex items-center justify-between gap-3"
                       aria-live="polite"
                     >
                       {(() => {
@@ -488,11 +465,10 @@ const JoinRoom = () => {
                   )}
                 </AnimatePresence>
 
-                {/* Unavailable room notice */}
                 {roomExists && !canJoinRoom && (
                   <div
                     role="status"
-                    className="rounded-md border border-border bg-muted/60 p-3.5 text-sm text-muted-foreground text-center space-y-2"
+                    className="rounded-xl border border-border bg-muted/60 p-3.5 text-sm text-muted-foreground text-center space-y-2"
                   >
                     <p>
                       {isEnded
@@ -516,7 +492,6 @@ const JoinRoom = () => {
                   </div>
                 )}
 
-                {/* Join form */}
                 {canJoinRoom && (
                   <form onSubmit={handleSubmit} className="space-y-4">
                     {needsNicknameInput ? (
@@ -558,7 +533,7 @@ const JoinRoom = () => {
                         </p>
                       </div>
                     ) : (
-                      <div className="flex items-center justify-between rounded-md border border-border bg-background/60 px-3.5 py-2.5">
+                      <div className="flex items-center justify-between rounded-xl border border-border bg-background/60 px-3.5 py-2.5">
                         <div className="min-w-0">
                           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
                             Joining as
@@ -584,7 +559,7 @@ const JoinRoom = () => {
                       <div
                         id="join-party-error"
                         role="alert"
-                        className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                        className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
                       >
                         {error}
                       </div>
@@ -593,9 +568,8 @@ const JoinRoom = () => {
                     <Button
                       type="submit"
                       size="lg"
-                      variant="neon"
                       disabled={!canSubmit}
-                      className="w-full active:scale-[0.96] transition-transform duration-150 ease-out"
+                      className="w-full"
                     >
                       {isJoining ? (
                         <>

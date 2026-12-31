@@ -55,15 +55,15 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
       <GenerationErrorBanner message={gameState.round?.generationError} />
 
       <div className="text-center space-y-3 relative z-10">
-        <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-primary">
+        <div className="rounded-full inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-primary/10 text-xs font-semibold text-primary">
           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
           Prompts Sealed · Anonymous Until Voting
         </div>
 
-        <h2 className="text-sm sm:text-xl md:text-2xl font-display tracking-wide flex flex-wrap items-center justify-center gap-3">
-          <Sparkles className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
+        <h2 className="text-2xl md:text-3xl font-display flex items-center justify-center gap-3">
+          <Sparkles className="hidden sm:block w-5 h-5 text-primary shrink-0" aria-hidden="true" />
           <span className="min-w-0">Generating AI Masterpieces</span>
-          <Sparkles className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
+          <Sparkles className="hidden sm:block w-5 h-5 text-primary shrink-0" aria-hidden="true" />
         </h2>
 
         <AnimatePresence mode="wait" initial={false}>
@@ -117,13 +117,13 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
             {isComplete ? "Generation Complete" : "Live Arrival Progress"}
           </span>
           <span
-            className="text-muted-foreground font-mono font-bold tabular-nums"
+            className="text-muted-foreground font-bold tabular-nums"
             data-testid="generation-counter"
           >
             {completedCount}/{expectedCount} arrived
           </span>
         </div>
-        <div className="h-3 bg-muted border-2 border-foreground rounded-none overflow-hidden">
+        <div className="h-3 bg-muted rounded-full overflow-hidden">
           <motion.div
             className={`h-full ${
               isComplete ? "bg-success" : "bg-primary"
@@ -174,15 +174,15 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
                             : { opacity: 1, rotateY: 0, scale: 1 }
                         }
                         transition={{ duration: 0.28, ease: EASE_OUT }}
-                        className="absolute inset-0 border-2 border-success bg-success/15 flex flex-col items-center justify-center p-3 text-center gap-2 outline outline-1 -outline-offset-4 outline-[oklch(0_0_0_/_0.1)] dark:outline-[oklch(1_0_0_/_0.1)]"
+                        className="rounded-xl absolute inset-0 border border-success bg-success/15 flex flex-col items-center justify-center p-3 text-center gap-2"
                       >
-                        <div className="w-10 h-10 bg-success text-success-foreground border-2 border-foreground flex items-center justify-center">
+                        <div className="rounded-full w-10 h-10 bg-success text-success-foreground flex items-center justify-center">
                           <Check className="w-5 h-5" aria-hidden="true" />
                         </div>
-                        <span className="font-mono text-xs font-bold uppercase tracking-wider text-success">
+                        <span className="text-xs font-bold text-success">
                           Sealed &amp; Ready
                         </span>
-                        <span className="text-[11px] font-mono text-muted-foreground tabular-nums">
+                        <span className="text-xs text-muted-foreground tabular-nums">
                           Mystery Card #{slotNumber}
                         </span>
                       </motion.div>
@@ -196,7 +196,7 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
                             : { opacity: 0, rotateY: 78, scale: 0.94 }
                         }
                         transition={{ duration: 0.2, ease: EASE_OUT }}
-                        className="absolute inset-0 border-2 border-foreground/70 bg-muted flex flex-col items-center justify-center p-3 text-center gap-2 overflow-hidden"
+                        className="rounded-xl absolute inset-0 border border-border bg-muted flex flex-col items-center justify-center p-3 text-center gap-2 overflow-hidden"
                       >
                         {!reduceMotion && (
                           <motion.div
@@ -214,7 +214,7 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
                           className="w-6 h-6 animate-spin text-primary"
                           aria-hidden="true"
                         />
-                        <span className="font-mono text-xs font-medium text-muted-foreground tabular-nums">
+                        <span className="text-xs font-medium text-muted-foreground tabular-nums">
                           Slot #{slotNumber}
                         </span>
                       </motion.div>
@@ -223,7 +223,7 @@ const GeneratingPhase: React.FC<BasePhaseProps> = ({
                 </div>
 
                 <div className="text-center">
-                  <p className="text-xs font-mono font-semibold tabular-nums">
+                  <p className="text-xs font-semibold tabular-nums">
                     {isArrived ? `Artwork #${slotNumber} Arrived` : `Rendering #${slotNumber}...`}
                   </p>
                 </div>

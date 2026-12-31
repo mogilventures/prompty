@@ -4,8 +4,8 @@ import type React from "react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { Button } from "@/components/ui/8bit/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { toast } from "sonner";
@@ -172,7 +172,6 @@ export default function RoomSettings({
                 size="sm"
                 onClick={resetToDefaults}
                 disabled={isGameStarted}
-                className="flex items-center gap-1"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span className="text-xs">Reset</span>
@@ -183,7 +182,6 @@ export default function RoomSettings({
                 size="sm"
                 onClick={saveCurrentPreset}
                 disabled={isGameStarted}
-                className="flex items-center gap-1"
               >
                 <Save className="w-3 h-3" />
                 <span className="text-xs">Save Preset</span>

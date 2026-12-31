@@ -10,6 +10,9 @@ export default {
 		"./src/**/*.{ts,tsx}",
 	],
 	prefix: "",
+	future: {
+		hoverOnlyWhenSupported: true,
+	},
 	theme: {
 		container: {
 			center: true,
@@ -54,6 +57,10 @@ export default {
 					DEFAULT: 'hsl(var(--popover))',
 					foreground: 'hsl(var(--popover-foreground))'
 				},
+				highlight: {
+					DEFAULT: 'hsl(var(--highlight))',
+					foreground: 'hsl(var(--highlight-foreground))'
+				},
 				card: {
 					DEFAULT: 'hsl(var(--card))',
 					foreground: 'hsl(var(--card-foreground))'
@@ -65,22 +72,30 @@ export default {
 				warning: {
 					DEFAULT: 'hsl(var(--warning))',
 					foreground: 'hsl(var(--warning-foreground))'
-				},
-				sidebar: {
-					DEFAULT: 'hsl(var(--sidebar-background))',
-					foreground: 'hsl(var(--sidebar-foreground))',
-					primary: 'hsl(var(--sidebar-primary))',
-					'primary-foreground': 'hsl(var(--sidebar-primary-foreground))',
-					accent: 'hsl(var(--sidebar-accent))',
-					'accent-foreground': 'hsl(var(--sidebar-accent-foreground))',
-					border: 'hsl(var(--sidebar-border))',
-					ring: 'hsl(var(--sidebar-ring))'
 				}
 			},
+			fontFamily: {
+				sans: ['Figtree', 'system-ui', 'sans-serif'],
+				display: ['Gabarito', 'Figtree', 'sans-serif'],
+				mono: ['"Martian Mono"', 'ui-monospace', 'monospace']
+			},
 			borderRadius: {
-				lg: 'var(--radius)',
-				md: 'calc(var(--radius) - 2px)',
-				sm: 'calc(var(--radius) - 4px)'
+				sm: '8px',
+				md: '10px',
+				lg: '12px',
+				xl: '16px',
+				'2xl': '20px',
+				'3xl': '28px'
+			},
+			boxShadow: {
+				sm: 'var(--shadow-1)',
+				md: 'var(--shadow-2)',
+				lg: 'var(--shadow-3)'
+			},
+			transitionTimingFunction: {
+				out: 'cubic-bezier(0.23, 1, 0.32, 1)',
+				'in-out': 'cubic-bezier(0.77, 0, 0.175, 1)',
+				drawer: 'cubic-bezier(0.32, 0.72, 0, 1)'
 			},
 			keyframes: {
 				'accordion-down': {
@@ -107,11 +122,6 @@ export default {
 				'stat-pulse': {
 					'0%, 100%': { textShadow: '0 0 0 hsl(var(--primary) / 0)' },
 					'50%': { textShadow: '0 0 10px hsl(var(--primary) / 0.5)' }
-				},
-				'bounce-in': {
-					'0%': { transform: 'scale(0)', opacity: '0' },
-					'50%': { transform: 'scale(1.1)' },
-					'100%': { transform: 'scale(1)', opacity: '1' }
 				},
 				'timer-shake': {
 					'0%, 100%': { transform: 'translateX(0)' },
@@ -154,10 +164,6 @@ export default {
 				'fade-in': {
 					'0%': { opacity: '0', transform: 'translateY(10px)' },
 					'100%': { opacity: '1', transform: 'translateY(0)' }
-				},
-				'crt-blink': {
-					'0%, 50%': { opacity: '1' },
-					'51%, 100%': { opacity: '0' }
 				}
 			},
 			animation: {
@@ -175,10 +181,8 @@ export default {
 				'secret-rainbow': 'secret-rainbow 2s linear infinite',
 				'easter-spin': 'easter-spin 1s ease-in-out',
 				'fade-in': 'fade-in 0.5s ease-out forwards',
-				'crt-blink': 'crt-blink 1s step-end infinite',
 				'hero-reveal': 'hero-reveal 0.8s ease-out forwards',
-				'stat-pulse': 'stat-pulse 2s ease-in-out infinite',
-				'bounce-in': 'bounce-in 0.5s ease-out forwards'
+				'stat-pulse': 'stat-pulse 2s ease-in-out infinite'
 			}
 		}
 	},

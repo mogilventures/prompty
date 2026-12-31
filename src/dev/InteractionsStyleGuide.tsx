@@ -84,7 +84,6 @@ const InteractionsStyleGuide: React.FC = () => {
           A comprehensive library of subtle animations and interactions
         </p>
         
-        {/* Easter Eggs Status */}
         {easterEggsFound.length > 0 && (
           <div className="flex gap-2 justify-center flex-wrap">
             <Badge variant="secondary">Easter Eggs Found: {easterEggsFound.length}</Badge>
@@ -103,7 +102,6 @@ const InteractionsStyleGuide: React.FC = () => {
         )}
       </div>
 
-      {/* Hover Effects */}
       <Card>
         <CardHeader>
           <CardTitle>Hover Effects</CardTitle>
@@ -136,7 +134,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Click Feedback */}
       <Card>
         <CardHeader>
           <CardTitle>Click Feedback</CardTitle>
@@ -160,7 +157,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Success States */}
       <Card>
         <CardHeader>
           <CardTitle>Success States</CardTitle>
@@ -168,7 +164,7 @@ const InteractionsStyleGuide: React.FC = () => {
         <CardContent className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="text-center space-y-4">
-              <CheckmarkDraw isVisible={showCheckmark} className="mx-auto text-green-500" />
+              <CheckmarkDraw isVisible={showCheckmark} className="mx-auto text-success" />
               <Button onClick={toggleCheckmark} variant="outline">
                 Toggle Checkmark
               </Button>
@@ -195,7 +191,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Loading States */}
       <Card>
         <CardHeader>
           <CardTitle>Loading States</CardTitle>
@@ -220,7 +215,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Attention Grabbers */}
       <Card>
         <CardHeader>
           <CardTitle>Attention Grabbers</CardTitle>
@@ -263,7 +257,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Transitions */}
       <Card>
         <CardHeader>
           <CardTitle>Transition Library</CardTitle>
@@ -290,7 +283,6 @@ const InteractionsStyleGuide: React.FC = () => {
               </div>
             </div>
 
-            {/* Easter Egg Triple Click */}
             <div className="text-center space-y-4">
               <div 
                 onClick={handleTripleClick}
@@ -305,7 +297,6 @@ const InteractionsStyleGuide: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Easter Eggs Instructions */}
       <Card className="border-dashed">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

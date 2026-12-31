@@ -4,8 +4,8 @@
   "description": "Generate hilarious AI images to match crazy prompts with friends",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#0de2f5",
+  "background_color": "#0d0d16",
+  "theme_color": "#0d0d16",
   "orientation": "portrait",
   "icons": [
     {

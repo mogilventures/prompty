@@ -33,7 +33,7 @@ This is a **React TypeScript SPA** built with Vite that appears to be a visual g
 ### Tech Stack
 - **Framework:** React 18 + TypeScript + Vite
 - **UI Library:** shadcn/ui components with Radix UI primitives
-- **Styling:** Tailwind CSS with custom 8-bit themed components
+- **Styling:** Tailwind CSS with design tokens in `src/index.css` and `tailwind.config.ts`
 - **State Management:** React Query (@tanstack/react-query) for server state
 - **Routing:** React Router DOM with file-based page structure
 - **Mobile:** Capacitor for native mobile app capabilities
@@ -43,17 +43,16 @@ This is a **React TypeScript SPA** built with Vite that appears to be a visual g
 ### Code Organization
 
 **Component Structure:**
-- `src/components/ui/` - shadcn/ui base components + custom 8-bit variants in `ui/8bit/`
+- `src/components/ui/` - shadcn/ui base components (the only button, card and input set)
 - `src/components/` - Feature-specific components organized by domain:
-  - `animation/` - CountUp, TypewriterText
+  - `animation/` - CountUp
   - `auth/` - Authentication components
   - `game/` - Game-specific UI components
   - `grid/` - Image grid components with responsive layouts
   - `interactions/` - Micro-interactions and style guides
   - `landing/` - Landing page components
   - `layout/` - App-wide layout components (Header, ThemeProvider)
-  - `mobile/` - Mobile-specific components (gestures, PWA, bottom sheets)
-  - `retro/` - Retro/8-bit styled components
+  - `brand/` - PromptyWordmark (the only pixel-lettered element)
   - `room/` - Room management components
 
 **Feature Structure:**
@@ -63,7 +62,7 @@ This is a **React TypeScript SPA** built with Vite that appears to be a visual g
 - `src/pages/` - Route components (Index, Room, GameClient, Dashboard, etc.)
 
 **Utilities:**
-- `src/hooks/` - Custom React hooks for mobile detection, gestures, timers, etc.
+- `src/hooks/` - Custom React hooks for mobile detection, game state, etc.
 - `src/lib/utils.ts` - Utility functions using clsx and tailwind-merge
 - `src/types/` - TypeScript type definitions
 
@@ -75,7 +74,7 @@ This is a **React TypeScript SPA** built with Vite that appears to be a visual g
 
 **Game Architecture:** Features suggest this is a room-based game with phases (prompting, voting, results) and real-time interactions
 
-**Theme System:** Dual theming with standard light/dark themes plus custom 8-bit/retro styling variants
+**Theme System:** One token set per theme (cream light, obsidian dark), following the system setting by default. `highlight` marks winners; `accent` is the neutral hover surface
 
 **Animation System:** Framer Motion integration for micro-interactions and page transitions
 
@@ -84,16 +83,14 @@ This is a **React TypeScript SPA** built with Vite that appears to be a visual g
 Uses `@/` alias pointing to `src/` directory. Import components like:
 ```typescript
 import { Button } from "@/components/ui/button"
-import { useTimer } from "@/hooks/useTimer"
+import { useSoloPlay } from "@/hooks/useSoloPlay"
 ```
 
 ## Mobile Development
 
 **Capacitor Configuration:** Configured for iOS/Android builds with haptic feedback support
 
-**PWA Features:** Includes install prompts and mobile-optimized components
-
-**Gesture Support:** Custom gesture hooks and swipeable components for mobile interactions
+**PWA Features:** Web app manifest in `public/manifest.json`
 
 ## Code comments
 

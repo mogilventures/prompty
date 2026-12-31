@@ -19,9 +19,9 @@ import {
 import { api } from "../../convex/_generated/api";
 import Header from "@/components/layout/Header";
 import SimpleFooter from "@/components/landing/SimpleFooter";
-import { Button } from "@/components/ui/8bit/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/8bit/card";
-import { Input } from "@/components/ui/8bit/input";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -210,8 +210,7 @@ const TeamsPage = () => {
       <Header />
 
       <main className="min-h-screen bg-background">
-        <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-[hsl(var(--hero-start))] to-background">
-          <div className="absolute inset-0 bg-checker opacity-10" aria-hidden="true" />
+        <section className="relative overflow-hidden border-b border-border">
           <div className="relative container mx-auto px-4 py-16 md:py-24 max-w-5xl">
             <motion.div
               initial={reduceMotion ? undefined : { opacity: 0, y: 18 }}
@@ -221,12 +220,12 @@ const TeamsPage = () => {
             >
               <Badge
                 variant="secondary"
-                className="rounded-none border-2 border-primary/50 bg-primary/10 text-foreground font-mono text-xs uppercase tracking-[0.16em] px-3 py-1"
+                className="border-transparent bg-highlight px-3 py-1 text-xs text-highlight-foreground"
               >
                 Corporate Team Events · Work-Safe Included
               </Badge>
 
-              <h1 className="font-display text-2xl sm:text-4xl md:text-5xl leading-tight max-w-4xl mx-auto">
+              <h1 className="font-display text-4xl sm:text-5xl md:text-6xl leading-[1.05] text-balance max-w-4xl mx-auto">
                 Remote offsites and Friday rituals your team actually looks forward to
               </h1>
 
@@ -239,8 +238,7 @@ const TeamsPage = () => {
                   <Button
                     asChild
                     size="xl"
-                    variant="neon"
-                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                    className="w-full sm:w-auto py-3 whitespace-normal"
                   >
                     <a
                       href={stripeEventUrl}
@@ -255,9 +253,8 @@ const TeamsPage = () => {
                   <Button
                     type="button"
                     size="xl"
-                    variant="neon"
                     onClick={() => scrollToIntake("corporate_event")}
-                    className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                    className="w-full sm:w-auto py-3 whitespace-normal"
                   >
                     Book Team Event — $149
                     <ArrowRight className="h-4 w-4 ml-1 shrink-0" aria-hidden="true" />
@@ -273,13 +270,13 @@ const TeamsPage = () => {
                       .getElementById("team-pricing")
                       ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
                   }}
-                  className="w-full sm:w-auto h-auto min-h-12 py-3 whitespace-normal text-center leading-snug"
+                  className="w-full sm:w-auto py-3 whitespace-normal"
                 >
                   Compare Plans
                 </Button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm font-mono text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
                   Work-Safe strict moderation included
@@ -299,10 +296,10 @@ const TeamsPage = () => {
 
         <section id="team-pricing" className="container mx-auto px-4 py-16 max-w-6xl space-y-8">
           <div className="text-center space-y-2">
-            <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+            <p className="text-sm font-semibold text-primary">
               Transparent Team Pricing
             </p>
-            <h2 className="font-display text-xl sm:text-3xl">
+            <h2 className="font-display text-2xl sm:text-4xl">
               Simple, Expensable Plans
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
@@ -320,7 +317,7 @@ const TeamsPage = () => {
                   className={cn(
                     "relative flex flex-col justify-between bg-card transition-[border-color] duration-150 ease-out",
                     isHighlighted
-                      ? "border-primary shadow-[6px_6px_0_0_hsl(var(--primary)/0.25)]"
+                      ? "border-primary shadow-lg"
                       : "border-border hover:border-foreground/70"
                   )}
                   data-testid={`team-tier-${tier.kind}`}
@@ -328,11 +325,11 @@ const TeamsPage = () => {
                   <div>
                     <CardHeader className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <CardTitle className="font-display text-base">
+                        <CardTitle className="text-lg">
                           {tier.name}
                         </CardTitle>
                         {tier.badge && (
-                          <Badge className="rounded-none font-mono text-[10px] uppercase">
+                          <Badge>
                             {tier.badge}
                           </Badge>
                         )}
@@ -341,7 +338,7 @@ const TeamsPage = () => {
                         <span className="font-display text-3xl sm:text-4xl tabular-nums">
                           {tier.price}
                         </span>
-                        <span className="text-sm font-mono text-muted-foreground">
+                        <span className="text-sm text-muted-foreground">
                           {tier.cadence}
                         </span>
                       </div>
@@ -371,8 +368,8 @@ const TeamsPage = () => {
                       <>
                         <Button
                           asChild
-                          variant={isHighlighted ? "neon" : "default"}
-                          className="w-full h-auto min-h-10 py-2.5 whitespace-normal text-center leading-snug"
+                          variant={isHighlighted ? "default" : "secondary"}
+                          className="w-full py-2.5 whitespace-normal"
                         >
                           <a
                             href={directUrl}
@@ -386,7 +383,7 @@ const TeamsPage = () => {
                         <button
                           type="button"
                           onClick={() => scrollToIntake(tier.kind)}
-                          className="w-full text-center text-xs font-mono text-muted-foreground hover:text-foreground hover:underline py-1"
+                          className="w-full text-center text-xs text-muted-foreground hover:text-foreground hover:underline py-1"
                         >
                           Need an invoice or custom deck? Request setup →
                         </button>
@@ -394,9 +391,9 @@ const TeamsPage = () => {
                     ) : (
                       <Button
                         type="button"
-                        variant={isHighlighted ? "neon" : "outline"}
+                        variant={isHighlighted ? "default" : "outline"}
                         onClick={() => scrollToIntake(tier.kind)}
-                        className="w-full h-auto min-h-10 py-2.5 whitespace-normal text-center leading-snug"
+                        className="w-full py-2.5 whitespace-normal"
                       >
                         {tier.ctaLabel}
                       </Button>
@@ -411,10 +408,10 @@ const TeamsPage = () => {
         <section className="border-y border-border bg-secondary/30 py-16">
           <div className="container mx-auto px-4 max-w-5xl space-y-8">
             <div className="text-center space-y-2">
-              <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+              <p className="text-sm font-semibold text-primary">
                 Built for People-Ops &amp; HR
               </p>
-              <h2 className="font-display text-xl sm:text-3xl">
+              <h2 className="font-display text-2xl sm:text-4xl">
                 Safe, Fast &amp; Zero-Friction for Every Teammate
               </h2>
             </div>
@@ -425,10 +422,10 @@ const TeamsPage = () => {
                 return (
                   <Card key={pillar.title} className="border-border bg-card">
                     <CardHeader className="pb-2">
-                      <div className="inline-flex h-10 w-10 items-center justify-center border-2 border-primary/50 bg-primary/10 text-primary mb-2">
+                      <div className="rounded-xl inline-flex h-10 w-10 items-center justify-center bg-primary/10 text-primary mb-2">
                         <Icon className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                       </div>
-                      <CardTitle className="font-display text-sm sm:text-base leading-snug">
+                      <CardTitle className="text-lg leading-snug">
                         {pillar.title}
                       </CardTitle>
                     </CardHeader>
@@ -447,10 +444,10 @@ const TeamsPage = () => {
         <section ref={intakeRef} id="book-team-event" className="py-16">
           <div className="container mx-auto px-4 max-w-3xl space-y-6">
             <div className="text-center space-y-2">
-              <p className="text-xs font-mono uppercase tracking-[0.18em] text-primary font-semibold">
+              <p className="text-sm font-semibold text-primary">
                 Concierge Booking &amp; Invoice Request
               </p>
-              <h2 className="font-display text-xl sm:text-3xl">
+              <h2 className="font-display text-2xl sm:text-4xl">
                 Set Up Your Next Team Session
               </h2>
               <p className="text-muted-foreground">
@@ -458,26 +455,25 @@ const TeamsPage = () => {
               </p>
             </div>
 
-            <Card className="border-2 border-foreground bg-card">
+            <Card>
               <CardContent className="p-6 sm:p-8">
                 {submittedRef ? (
                   <div className="text-center space-y-4 py-6" data-testid="team-inquiry-success">
-                    <div className="mx-auto inline-flex h-12 w-12 items-center justify-center border-2 border-success bg-success/15 text-success">
+                    <div className="rounded-full mx-auto inline-flex h-12 w-12 items-center justify-center bg-success/15 text-success">
                       <Check className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
                     </div>
-                    <h3 className="font-display text-lg">Request Received</h3>
+                    <h3 className="font-display text-xl">Request Received</h3>
                     <p className="text-muted-foreground max-w-md mx-auto">
                       Request received (ref{" "}
-                      <span className="font-mono text-foreground">{submittedRef.slice(0, 12)}</span>
+                      <span className="text-foreground">{submittedRef.slice(0, 12)}</span>
                       ) — we&apos;ll follow up by email at{" "}
-                      <span className="font-mono text-foreground">{email}</span> with your setup details and invoice.
+                      <span className="text-foreground">{email}</span> with your setup details and invoice.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                       {stripeEventUrl && selectedKind === "corporate_event" && (
                         <Button
                           asChild
-                          variant="neon"
-                          className="h-auto min-h-10 py-2 whitespace-normal text-center leading-snug"
+                          className="py-2 whitespace-normal"
                         >
                           <a
                             href={stripeEventUrl}
@@ -497,7 +493,7 @@ const TeamsPage = () => {
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-2">
-                      <Label className="text-xs font-display">Select Plan</Label>
+                      <Label className="text-sm">Select Plan</Label>
                       <div
                         className="grid grid-cols-1 sm:grid-cols-3 gap-2"
                         role="radiogroup"
@@ -513,16 +509,16 @@ const TeamsPage = () => {
                               aria-checked={active}
                               onClick={() => setSelectedKind(tier.kind)}
                               className={cn(
-                                "p-3 border-2 text-left transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                                "rounded-xl p-3 border text-left transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                                 active
                                   ? "bg-primary/15 border-primary text-foreground"
                                   : "bg-background border-border text-muted-foreground hover:border-foreground/70 hover:text-foreground"
                               )}
                             >
-                              <div className="text-xs font-display leading-tight">
+                              <div className="text-sm font-display leading-tight">
                                 {tier.name}
                               </div>
-                              <div className="text-xs font-mono mt-1 tabular-nums">
+                              <div className="text-xs mt-1 tabular-nums">
                                 {tier.price} {tier.cadence}
                               </div>
                             </button>
@@ -609,7 +605,6 @@ const TeamsPage = () => {
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="e.g. Q3 engineering offsite on Zoom, need PDF invoice for expensing + 12 custom team prompt cards."
                         maxLength={1000}
-                        className="rounded-none border-2 border-input bg-background"
                       />
                     </div>
 
@@ -623,10 +618,9 @@ const TeamsPage = () => {
                     <div className="flex flex-col sm:flex-row gap-3 pt-2">
                       <Button
                         type="submit"
-                        variant="neon"
                         size="lg"
                         disabled={submitting}
-                        className="flex-1 h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                        className="flex-1 py-2.5 whitespace-normal"
                         data-testid="submit-team-inquiry-btn"
                       >
                         {submitting ? "Sending Request..." : "Request Team Setup"}
@@ -636,7 +630,7 @@ const TeamsPage = () => {
                           asChild
                           variant="outline"
                           size="lg"
-                          className="h-auto min-h-11 py-2.5 whitespace-normal text-center leading-snug"
+                          className="py-2.5 whitespace-normal"
                         >
                           <a
                             href={stripeEventUrl}

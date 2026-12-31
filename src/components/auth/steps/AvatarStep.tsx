@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { OnboardingStepProps } from "../OnboardingWizard";
 
 const defaultAvatars = [
@@ -20,7 +20,7 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
 
   const handleContinue = () => {
     onNext({
-      avatarId: selectedAvatar, // String-based avatar ID (matches schema)
+      avatarId: selectedAvatar,
       avatarData: selectedAvatar ? defaultAvatars.find(a => a.id === selectedAvatar) : null
     });
   };
@@ -34,7 +34,6 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="text-center space-y-2">
         <h3 className="text-lg font-semibold">Choose your avatar</h3>
         <p className="text-sm text-muted-foreground">
@@ -42,7 +41,6 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
         </p>
       </div>
 
-      {/* Avatar grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3">
         {defaultAvatars.map((avatar) => (
           <button
@@ -67,7 +65,6 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
         ))}
       </div>
 
-      {/* Selected avatar preview */}
       {selectedAvatar && (
         <div className="text-center p-3 sm:p-4 bg-muted/30 rounded-lg">
           <div className="flex items-center justify-center gap-2 sm:gap-3">
@@ -89,7 +86,6 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
         </div>
       )}
 
-      {/* Upload option placeholder */}
       <div className="border-2 border-dashed border-border rounded-lg p-3 sm:p-4 text-center">
         <svg
           className="w-6 h-6 sm:w-8 sm:h-8 text-muted-foreground mx-auto mb-2"
@@ -109,7 +105,6 @@ export function AvatarStep({ onNext, onBack, data }: OnboardingStepProps) {
         </p>
       </div>
       
-      {/* Navigation buttons */}
       <div className="flex gap-2 sm:gap-3">
         <Button
           variant="outline"

@@ -7,9 +7,9 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Label } from "../ui/label";
-import { Button } from "../ui/8bit/button";
+import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
-import { Slider } from "../ui/8bit/slider";
+import { Slider } from "../ui/slider";
 import { PromptPackPicker } from "./settings/PromptPackPicker";
 import { toast } from "sonner";
 import { getConvexErrorMessage } from "@/lib/errors";

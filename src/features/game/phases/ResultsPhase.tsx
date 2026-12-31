@@ -4,8 +4,8 @@ import { Bot, Crown, Download, Share2, Twitter, Facebook, Trophy, Star, Sparkles
 import { toast } from "sonner";
 import { GameImage } from "@/components/game/GameImage";
 import { GenerationErrorBanner } from "@/components/game/GenerationErrorBanner";
-import { Button } from "@/components/ui/8bit/button";
-import { Card } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { 
   GentlePulse, 
@@ -193,9 +193,9 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
       <div className="text-center space-y-4">
         <GentlePulse>
           <motion.h2
-            initial={{ opacity: 0, scale: 0.8 }}
+            initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="text-2xl md:text-3xl font-display tracking-wide flex items-center justify-center gap-3"
+            className="text-2xl md:text-3xl font-display flex items-center justify-center gap-3"
           >
             <Trophy className="w-8 h-8 shrink-0 text-primary" aria-hidden="true" />
             <span className="min-w-0">Round Results!</span>
@@ -235,7 +235,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ delay: 1 }}
-              className="text-xl font-display text-primary"
+              className="text-2xl font-display text-primary"
             >
               {winnerMessage}
             </motion.p>
@@ -245,20 +245,20 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
 
       {primaryWinner && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.8 }}
+          initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.3 }}
           className="relative"
         >
           <CardShadow>
-            <Card className="p-4 sm:p-6 bg-gradient-to-br from-primary/10 to-primary/5 border-primary">
+            <Card className="p-4 sm:p-6 border-highlight">
               <div className="flex flex-col lg:flex-row gap-6 items-center">
                 <div className="relative w-full max-w-64 shrink-0">
                   <GlowEffect isGlowing={true}>
                     <GentlePulse>
                       <motion.div
                         data-testid="winner-image"
-                        className="relative aspect-square w-full max-w-64 border-4 border-primary rounded-none overflow-hidden"
+                        className="relative aspect-square w-full max-w-64 border-4 border-highlight rounded-xl overflow-hidden"
                         animate={{
                           boxShadow: [
                             "0 0 20px rgba(255, 215, 0, 0.5)",
@@ -276,7 +276,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                           className="w-full h-full object-cover"
                         />
 
-                        <div className="absolute bottom-2 right-2 bg-primary text-primary-foreground px-2 py-1 text-sm font-bold rounded-none">
+                        <div className="absolute bottom-2 right-2 bg-highlight text-highlight-foreground px-2 py-1 text-sm font-bold rounded-md">
                           {formatVotes(primaryWinner.voteCount)}
                         </div>
                       </motion.div>
@@ -287,16 +287,16 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     <motion.div
                       animate={{ rotate: [0, 10, -10, 0] }}
                       transition={{ duration: 2, repeat: Infinity }}
-                      className="w-8 h-8 bg-primary rounded-full flex items-center justify-center"
+                      className="w-8 h-8 bg-highlight rounded-full flex items-center justify-center"
                     >
-                      <Crown className="w-5 h-5 text-primary-foreground" />
+                      <Crown className="w-5 h-5 text-highlight-foreground" />
                     </motion.div>
                   </div>
 
                   <PointAddition
                     points={pointsPerWinner}
                     isVisible={showScoreAnimations}
-                    className="absolute inset-x-0 mx-auto top-2 w-fit border-2 border-primary bg-background px-2"
+                    className="rounded-full absolute inset-x-0 mx-auto top-2 w-fit border border-primary bg-background px-2"
                   />
                 </div>
 
@@ -305,7 +305,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                   <h3 className="text-xl font-display mb-2">Winning Prompt:</h3>
                   <p
                     data-testid="winner-prompt"
-                    className="[overflow-wrap:anywhere] text-lg italic bg-muted/50 p-4 rounded-none border-l-4 border-primary"
+                    className="[overflow-wrap:anywhere] text-lg italic bg-muted/50 p-4 rounded-xl"
                   >
                     "{primaryWinner.promptText}"
                   </p>
@@ -315,7 +315,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                       {primaryWinner.authorIsBot && (
                         <Badge
                           variant="outline"
-                          className="shrink-0 rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                          className="shrink-0 gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                         >
                           <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                           BOT · GREMLIN
@@ -330,10 +330,8 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     onClick={() =>
                       handleSaveOrShareWinnerCard(canShareRecapCard ? "share" : "download")
                     }
-                    variant="default"
                     size="sm"
                     disabled={isExportingCard}
-                    className="flex items-center gap-2 border-primary bg-primary text-primary-foreground"
                     data-testid="save-share-winner-card"
                   >
                     {isExportingCard ? (
@@ -355,7 +353,6 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                       variant="outline"
                       size="sm"
                       disabled={isExportingCard}
-                      className="flex items-center gap-2"
                       data-testid="download-winner-card"
                     >
                       <ImageDown className="w-4 h-4" />
@@ -366,7 +363,6 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     onClick={() => handleDownload(primaryWinner.imageUrl)}
                     variant="outline"
                     size="sm"
-                    className="flex items-center gap-2"
                   >
                     <Download className="w-4 h-4" />
                     Raw Image
@@ -375,7 +371,6 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     onClick={() => handleShare('twitter')}
                     variant="outline"
                     size="sm"
-                    className="flex items-center gap-2"
                   >
                     <Twitter className="w-4 h-4" />
                     Share
@@ -384,7 +379,6 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     onClick={() => handleShare('facebook')}
                     variant="outline"
                     size="sm"
-                    className="flex items-center gap-2"
                   >
                     <Facebook className="w-4 h-4" />
                     Share
@@ -398,17 +392,17 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
       )}
 
       <div className="space-y-4">
-        <h3 className="text-lg font-display text-center">All Submissions</h3>
+        <h3 className="text-xl font-display text-center">All Submissions</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {images.map((image) => (
             <motion.div
               key={image._id}
               className="relative min-w-0"
-              initial={{ opacity: 0, scale: 0.8 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               whileHover={{ scale: 1.02 }}
             >
-              <Card className={`overflow-hidden ${image.isWinner ? 'border-primary' : ''}`}>
+              <Card className={`overflow-hidden ${image.isWinner ? 'border-highlight' : ''}`}>
                 <div className="aspect-square relative">
                   <GameImage
                     src={image.imageUrl}
@@ -419,11 +413,13 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                   
                   {image.isWinner && (
                     <div className="absolute top-2 right-2">
-                      <Crown className="w-6 h-6 text-primary" />
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-highlight text-highlight-foreground">
+                        <Crown className="h-5 w-5" aria-hidden="true" />
+                      </span>
                     </div>
                   )}
                   
-                  <div className="absolute bottom-2 right-2 bg-background/90 border border-foreground px-2 py-1 text-xs font-bold rounded-none">
+                  <div className="absolute bottom-2 right-2 bg-background/90 px-2 py-1 text-xs font-bold rounded-md">
                     {formatVotes(image.voteCount)}
                   </div>
                   
@@ -449,7 +445,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
       >
         <CardShadow>
           <Card className="p-6" data-testid="scoreboard">
-            <h3 className="text-lg font-display mb-4 text-center">Updated Scoreboard</h3>
+            <h3 className="text-xl font-display mb-4 text-center">Updated Scoreboard</h3>
             <div className="space-y-2">
               {sortedPlayers.map((player, index) => {
                 const roundPoints = getRoundPoints(player);
@@ -463,8 +459,8 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 1.4 + index * 0.1 }}
-                    className={`flex min-w-0 items-center justify-between gap-3 p-3 bg-muted/30 rounded-none border border-border ${
-                      playerHasWonImage ? 'bg-primary/10 border-primary' : ''
+                    className={`flex min-w-0 items-center justify-between gap-3 p-3 bg-muted/30 rounded-lg border border-border ${
+                      playerHasWonImage ? 'bg-highlight/15 border-highlight' : ''
                     }`}
                   >
                     <div className="min-w-0">
@@ -476,7 +472,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                         {player.isBot && (
                           <Badge
                             variant="outline"
-                            className="shrink-0 rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                            className="shrink-0 gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                           >
                             <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                             BOT
@@ -496,7 +492,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
                       <AnimatePresence>
                         {showScoreAnimations && roundPoints > 0 && (
                           <motion.div
-                            initial={{ opacity: 0, scale: 0.5, y: 10 }}
+                            initial={{ opacity: 0, scale: 0.95, y: 10 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             className="flex items-center gap-1 text-success text-sm font-medium"
@@ -541,7 +537,7 @@ const ResultsPhase: React.FC<BasePhaseProps> = ({
           <Sparkles className="w-5 h-5 text-primary" />
         </div>
         <motion.div
-          className="w-fit mx-auto text-4xl font-display font-bold text-primary"
+          className="w-fit mx-auto font-mono text-4xl font-bold tabular-nums text-primary"
           animate={{ scale: [1, 1.1, 1] }}
           transition={{ duration: 1, repeat: Infinity }}
         >

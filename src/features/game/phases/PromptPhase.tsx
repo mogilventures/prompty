@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { Button } from "@/components/ui/8bit/button";
-import { Input } from "@/components/ui/8bit/input";
-import { Label } from "@/components/ui/8bit/label";
-import { Card } from "@/components/ui/8bit/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 import { motion, AnimatePresence } from "framer-motion";
 import { Lightbulb, CheckCircle } from "lucide-react";
 import type { BasePhaseProps } from "@/features/game/types";
@@ -160,7 +160,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
   return (
     <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="min-w-0 text-lg md:text-xl font-display tracking-wide [overflow-wrap:anywhere]">
+        <h2 className="min-w-0 text-2xl md:text-3xl font-display [overflow-wrap:anywhere]">
           {currentQuestion}
         </h2>
         <div className="flex shrink-0 items-center gap-4">
@@ -180,7 +180,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             data-testid="prompt-submitted-indicator"
-            className="flex items-center gap-2 p-3 bg-success/20 border-2 border-success rounded-none"
+            className="flex items-center gap-2 p-3 bg-success/20 border border-success rounded-xl"
           >
             <CheckCircle className="w-4 h-4 text-success" />
             <span className="text-sm font-medium text-success">
@@ -208,7 +208,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
                 disabled={hasSubmitted}
               />
               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <span className={`text-xs font-mono ${getCharacterCountColor()}`}>
+                <span className={`text-xs ${getCharacterCountColor()}`}>
                   {characterCount}/200
                 </span>
               </div>
@@ -224,7 +224,6 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
               variant="outline"
               size="sm"
               onClick={generateSuggestions}
-              className="flex items-center gap-2"
             >
               <Lightbulb className="w-3 h-3" />
               AI Assistant
@@ -233,7 +232,6 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
               onClick={handleSubmit}
               disabled={!prompt.trim() || !!validationError || isSubmitting}
               data-testid="submit-prompt-button"
-              className="flex items-center gap-2"
             >
               {isSubmitting ? "Submitting..." : "Submit"}
               {!isSubmitting && <span className="hidden sm:inline text-xs opacity-60">(Ctrl+Enter)</span>}
@@ -255,7 +253,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
                       variant="ghost"
                       size="sm"
                       onClick={() => setShowSuggestions(false)}
-                      className="text-xs"
+                      aria-label="Close suggestions"
                     >
                       ✕
                     </Button>
@@ -268,7 +266,7 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
                           handlePromptChange(suggestion);
                           setShowSuggestions(false);
                         }}
-                        className="w-full text-left p-2 text-sm bg-muted/50 hover:bg-muted transition-colors rounded-none border border-border hover:border-primary"
+                        className="w-full min-h-11 text-left px-3 py-2 text-sm bg-muted/50 hover:bg-muted transition-colors rounded-lg border border-border hover:border-primary"
                       >
                         {suggestion}
                       </button>
@@ -284,14 +282,14 @@ const PromptPhase: React.FC<BasePhaseProps> = ({
       <AnimatePresence>
         {showSubmitted && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
+            initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.8 }}
+            exit={{ opacity: 0, scale: 0.95 }}
             className="fixed inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm z-50"
           >
             <Card className="p-6 text-center space-y-4 max-w-sm">
               <CheckCircle className="w-12 h-12 text-success mx-auto" />
-              <h3 className="text-lg font-display">Prompt Submitted!</h3>
+              <h3 className="text-xl font-display">Prompt Submitted!</h3>
               <p className="text-sm text-muted-foreground">
                 Your creative prompt is in the queue. Get ready for some AI magic!
               </p>

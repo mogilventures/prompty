@@ -2,8 +2,8 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Label } from '@/components/ui/8bit/label';
-import { Slider } from '@/components/ui/8bit/slider';
+import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Info, LucideIcon } from 'lucide-react';
 

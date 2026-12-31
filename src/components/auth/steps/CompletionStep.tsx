@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useLocation } from "react-router-dom";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { api } from "../../../../convex/_generated/api";
 import { OnboardingStepProps } from "../OnboardingWizard";
 import { Loader2, CheckCircle } from "lucide-react";
@@ -59,13 +59,13 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
     return (
       <div className="space-y-6 text-center">
         <div className="flex justify-center">
-          <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center animate-pulse">
-            <CheckCircle className="w-10 h-10 text-green-600" />
+          <div className="w-20 h-20 bg-success/15 rounded-full flex items-center justify-center animate-pulse">
+            <CheckCircle className="w-10 h-10 text-success" />
           </div>
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-2xl font-bold text-green-700">Welcome aboard! 🎉</h3>
+          <h3 className="text-2xl font-bold text-success">Welcome aboard! 🎉</h3>
           <p className="text-muted-foreground">
             {isCreatingRoom
               ? "Your profile is ready. Opening your room now."
@@ -92,7 +92,7 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
           </div>
           <div>
             <p className="font-medium">Username</p>
-            <p className="text-sm text-muted-foreground font-mono">{username}</p>
+            <p className="text-sm text-muted-foreground">{username}</p>
           </div>
         </div>
 
@@ -153,7 +153,7 @@ export function CompletionStep({ onNext, onBack, onError, data }: OnboardingStep
         >
           {loading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
               Completing...
             </>
           ) : isCreatingRoom ? (

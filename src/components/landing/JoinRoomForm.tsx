@@ -1,16 +1,15 @@
 import { useCallback, useState } from "react";
-import { Input } from "@/components/ui/8bit/input";
-import { Button } from "@/components/ui/8bit/button";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { LogIn, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getAttribution } from "@/lib/analytics";
 import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
-import { useToast } from "@/hooks/useToast";
+import { toast } from "sonner";
 import UsernameDialog from "@/components/auth/UsernameDialog";
 
-// Constants
 const ROOM_CODE_LENGTH = 6;
 const ROOM_CODE_REGEX = /^[A-Z0-9]{6}$/;
 const DEFAULT_ERROR_MESSAGE = "Unable to join room. Please try again.";
@@ -22,19 +21,16 @@ export const JoinRoomForm = () => {
   const [showNameModal, setShowNameModal] = useState(false);
   const { user, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
-  const { toast } = useToast();
   const updateUsername = useMutation(api.users.updateUsername);
   const joinRoom = useMutation(api.rooms.join.joinRoom);
 
   const navigateToRoom = useCallback((roomId: string) => {
     navigate(`/room/${roomId}`);
-    toast({
-      title: "Joined room successfully!",
+    toast.success("Joined room successfully!", {
       description: "Welcome to the game room.",
     });
-  }, [navigate, toast]);
+  }, [navigate]);
 
-  // Helper function to provide user-friendly error messages
   const getErrorMessage = useCallback((backendError: string): string => {
     if (backendError.includes("Room not found")) {
       return "Room not found. Please check the code and try again.";
@@ -57,30 +53,24 @@ export const JoinRoomForm = () => {
     if (backendError.includes("complete onboarding") || backendError.includes("set a nickname")) {
       return "Please complete your profile setup first.";
     }
-    // Generic fallback
     return DEFAULT_ERROR_MESSAGE;
   }, []);
 
   const handleJoin = useCallback(async () => {
-    // Reset error state
     setError(null);
 
     const normalizedCode = code.toUpperCase();
 
-    // Validate room code format
     if (!ROOM_CODE_REGEX.test(normalizedCode)) {
       setError(`Please enter a valid ${ROOM_CODE_LENGTH}-character room code`);
       return;
     }
 
-    // Send unauthenticated players (or guests without a nickname) straight to
-    // the frictionless guest join page instead of the email login wall.
     if (!isAuthenticated || (user?.isAnonymous && (!user.onboardingCompleted || !user.displayName))) {
       navigate(`/join/${normalizedCode}`);
       return;
     }
 
-    // Authenticated host without a username still completes username setup
     if (user && !user.isAnonymous && !user.username) {
       setShowNameModal(true);
       return;
@@ -154,7 +144,7 @@ export const JoinRoomForm = () => {
               setCode(next);
               if (error) setError(null);
             }}
-            className={`flex-1 min-w-0 px-3 h-11 text-center tracking-[0.1em] uppercase ${
+            className={`flex-1 min-w-0 min-h-12 text-center font-mono tracking-[0.1em] uppercase ${
               shouldShowError ? "border-destructive focus:border-destructive" : ""
             }`}
             disabled={isFormDisabled}
@@ -180,18 +170,16 @@ export const JoinRoomForm = () => {
           </Button>
         </div>
 
-        {/* Error message display */}
         {shouldShowError && (
           <div
             id="join-error"
             role="alert"
-            className="text-sm text-destructive px-2 py-1 rounded bg-destructive/10 border border-destructive/20"
+            className="text-sm text-destructive px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/20"
           >
             {error}
           </div>
         )}
 
-        {/* Help text */}
         <div className="text-sm text-muted-foreground text-center px-2">
           Enter a {ROOM_CODE_LENGTH}-character room code to join an existing game
         </div>

@@ -25,9 +25,9 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { GameImage } from "@/components/game/GameImage";
-import { Card } from "@/components/ui/8bit/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HostBillingPanel } from "@/components/billing/HostBillingPanel";
@@ -294,9 +294,9 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </p>
         <Button
           onClick={() => navigate(isAnonymousUser ? "/" : "/app/dashboard")}
-          className="w-full active:scale-[0.96] transition-transform duration-150"
+          className="w-full"
         >
-          <Home className="h-4 w-4 mr-2" />
+          <Home className="h-4 w-4" />
           {isAnonymousUser ? "Back to Home" : "Back to Dashboard"}
         </Button>
       </Card>
@@ -489,7 +489,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           player: podiumPlayers[0],
           orderClass: "order-1 sm:order-2",
           heightClass: "sm:min-h-[240px]",
-          accentClass: "border-primary bg-primary/10",
+          accentClass: "border-highlight bg-highlight/15",
           icon: Trophy,
         }
       : null,
@@ -507,13 +507,13 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   return (
     <div className="space-y-6 max-w-5xl mx-auto" data-testid="game-over-phase">
       <motion.div {...enterProps(0)}>
-        <Card className="p-6 md:p-8 text-center bg-gradient-to-b from-primary/10 via-background to-background border-primary/60">
-          <div className="inline-flex items-center gap-2 px-3 py-1 mb-4 border border-primary/40 bg-primary/10 text-xs font-mono uppercase tracking-wider text-foreground">
+        <Card className="p-6 md:p-8 text-center">
+          <div className="rounded-full inline-flex max-w-full items-center gap-2 px-3 py-1 mb-4 bg-primary/10 text-xs font-semibold text-foreground">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             Game Over • {summary.roomName}
           </div>
 
-          <h1 className="text-3xl md:text-5xl font-display tracking-wide flex items-center justify-center gap-3 flex-wrap">
+          <h1 className="text-3xl md:text-5xl font-display flex items-center justify-center gap-3 flex-wrap">
             {topWinners.length > 0 && (
               <Crown
                 className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0"
@@ -524,7 +524,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             {topWinners.length === 1 && topWinners[0].isBot && (
               <Badge
                 variant="outline"
-                className="rounded-none text-xs px-2 py-0.5 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                 data-testid="winner-bot-badge"
               >
                 <Bot className="h-3.5 w-3.5" aria-hidden="true" />
@@ -539,7 +539,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
 
           {isAnonymousSoloMatch && (
             <div
-              className="mt-6 max-w-2xl mx-auto p-4 border-2 border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="rounded-xl mt-6 max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               data-testid="solo-rematch-signin-banner"
             >
               <div className="space-y-1">
@@ -551,12 +551,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 </p>
               </div>
               <Button
-                variant="neon"
-                size="default"
                 onClick={handleHostIntent}
-                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+                className="shrink-0"
               >
-                <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
+                <Mail className="h-4 w-4" aria-hidden="true" />
                 Sign In with Email
               </Button>
             </div>
@@ -564,7 +562,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
 
           {isAnonymousGuestHostedMatch && (
             <div
-              className="mt-6 max-w-2xl mx-auto p-4 border-2 border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="rounded-xl mt-6 max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               data-testid="guest-host-upgrade-banner"
             >
               <div className="space-y-1">
@@ -576,13 +574,11 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 </p>
               </div>
               <Button
-                variant="neon"
-                size="default"
                 onClick={handleHostIntent}
-                className="shrink-0 active:scale-[0.96] transition-transform duration-150"
+                className="shrink-0"
                 data-testid="guest-host-upgrade-cta"
               >
-                <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
+                <Mail className="h-4 w-4" aria-hidden="true" />
                 Sign In with Email
               </Button>
             </div>
@@ -591,11 +587,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {summary.isHost && !isAnonymousHostBlockedRematch ? (
               <Button
-                variant="neon"
                 size="lg"
                 onClick={handlePlayAgainClick}
                 disabled={isRestarting}
-                className="min-w-[170px] active:scale-[0.96] transition-transform duration-150"
+                className="min-w-[170px]"
                 data-testid="play-again-button"
               >
                 {isRestarting ? (
@@ -607,7 +602,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               </Button>
             ) : !summary.isHost ? (
               <div
-                className="inline-flex items-center gap-2 px-4 py-2.5 border-2 border-border bg-secondary/50 text-sm text-muted-foreground"
+                className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 bg-secondary text-sm text-muted-foreground"
                 role="status"
               >
                 <Loader2
@@ -622,7 +617,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               variant="outline"
               size="lg"
               onClick={handleCopyRecap}
-              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] sm:text-base"
+              className="whitespace-normal"
               data-testid="copy-recap-button"
             >
               <Share2 className="h-4 w-4" aria-hidden="true" />
@@ -640,7 +635,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                   : () => navigate("/app/dashboard")
               }
               disabled={isCreatingRoom}
-              className="h-auto min-h-11 py-2 text-sm active:scale-[0.96] transition-transform duration-150 sm:text-base"
+              className="whitespace-normal"
               data-testid={isAnonymousUser ? "guest-host-cta" : undefined}
             >
               {isCreatingRoom ? (
@@ -664,13 +659,12 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               size="sm"
               onClick={() => void handleExportHighlightCard("square")}
               disabled={exportingAspect !== null}
-              className="active:scale-[0.96] transition-transform duration-150"
               data-testid="export-recap-square"
             >
               {exportingAspect === "square" ? (
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Square className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {canShareFiles ? "Share 1:1 Card" : "1:1 Share Card"}
             </Button>
@@ -680,13 +674,12 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               size="sm"
               onClick={() => void handleExportHighlightCard("story")}
               disabled={exportingAspect !== null}
-              className="active:scale-[0.96] transition-transform duration-150"
               data-testid="export-recap-story"
             >
               {exportingAspect === "story" ? (
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Smartphone className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               {canShareFiles ? "Share 9:16 Reels/Story" : "9:16 Reels / Story Card"}
             </Button>
@@ -697,13 +690,12 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => void handleCopyRecapLink()}
-                  className="active:scale-[0.96] transition-transform duration-150"
                   data-testid="copy-public-recap-link"
                 >
                   {copiedRecapUrl ? (
-                    <Check className="h-3.5 w-3.5 mr-1.5 text-success" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
                   ) : (
-                    <Link2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   {copiedRecapUrl ? "Recap URL Copied" : "Copy Public Recap URL"}
                 </Button>
@@ -712,9 +704,8 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => navigate(`/recap/${publicRecapId}`)}
-                  className="active:scale-[0.96] transition-transform duration-150"
                 >
-                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                   Open Public Page
                 </Button>
               </>
@@ -726,7 +717,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
             <button
               type="button"
               onClick={handleCopyRoomCode}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label={`Copy room code ${summary.roomCode}`}
             >
               <span>{summary.roomCode}</span>
@@ -742,7 +733,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           className="grid grid-cols-1 lg:grid-cols-12 gap-6"
         >
           <Card className="min-w-0 p-6 lg:col-span-7 flex flex-col justify-between">
-            <h2 className="text-lg font-display mb-5 text-center flex items-center justify-center gap-2">
+            <h2 className="text-xl font-display mb-5 text-center flex items-center justify-center gap-2">
               <Trophy className="h-5 w-5 text-primary" aria-hidden="true" />
               Final Podium
             </h2>
@@ -752,19 +743,19 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 ({ player, orderClass, heightClass, accentClass, icon: Icon }) => (
                   <div
                     key={player._id}
-                    className={`flex min-w-0 flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
+                    className={`rounded-xl flex min-w-0 flex-col items-center justify-between p-4 border-2 text-center ${orderClass} ${heightClass} ${accentClass}`}
                   >
                     <div className="flex flex-col items-center gap-1.5">
                       <div
                         className={`h-10 w-10 rounded-full flex items-center justify-center border-2 ${
                           player.rank === 1
-                            ? "bg-primary text-primary-foreground border-primary"
+                            ? "bg-highlight text-highlight-foreground border-highlight"
                             : "bg-background text-foreground border-border"
                         }`}
                       >
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </div>
-                      <span className="font-mono text-xs font-semibold uppercase text-muted-foreground tabular-nums">
+                      <span className="text-xs font-semibold uppercase text-muted-foreground tabular-nums">
                         {formatOrdinal(player.rank)}
                       </span>
                     </div>
@@ -779,13 +770,13 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                       {player.isBot && (
                         <Badge
                           variant="outline"
-                          className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                          className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                         >
                           <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                           BOT
                         </Badge>
                       )}
-                      <p className="text-lg font-display font-bold text-primary tabular-nums">
+                      <p className="text-xl font-display text-primary tabular-nums">
                         {player.score} pts
                       </p>
                     </div>
@@ -796,7 +787,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           </Card>
 
           <Card className="min-w-0 p-6 lg:col-span-5">
-            <h2 className="text-lg font-display mb-4 flex items-center gap-2">
+            <h2 className="text-xl font-display mb-4 flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" aria-hidden="true" />
               Final Scoreboard
             </h2>
@@ -804,18 +795,18 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
               {summary.players.map((player) => (
                 <li
                   key={player._id}
-                  className={`flex items-center justify-between px-3.5 py-2.5 border-2 ${
+                  className={`rounded-lg flex items-center justify-between px-3.5 py-2.5 border ${
                     player.rank === 1 && player.score > 0
-                      ? "border-primary bg-primary/10"
-                      : "border-border bg-muted/30"
+                      ? "border-highlight bg-highlight/15"
+                      : "border-border/60 bg-muted/30"
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className={`w-7 h-7 shrink-0 flex items-center justify-center text-xs font-mono font-bold tabular-nums ${
+                      className={`w-7 h-7 rounded-md shrink-0 flex items-center justify-center text-xs font-bold tabular-nums ${
                         player.rank === 1 && player.score > 0
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-foreground text-background"
+                          ? "bg-highlight text-highlight-foreground"
+                          : "bg-secondary text-secondary-foreground"
                       }`}
                     >
                       #{player.rank}
@@ -831,14 +822,14 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                     {player.isBot && (
                       <Badge
                         variant="outline"
-                        className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                        className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                       >
                         <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                         BOT
                       </Badge>
                     )}
                   </div>
-                  <span className="font-bold font-mono tabular-nums shrink-0 ml-2">
+                  <span className="font-bold tabular-nums shrink-0 ml-2">
                     {player.score} pts
                   </span>
                 </li>
@@ -861,46 +852,46 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
 
       <motion.div {...enterProps(0.12)}>
         <Card className="p-6">
-          <h2 className="text-lg font-display mb-4 text-center">Match Stats</h2>
+          <h2 className="text-xl font-display mb-4 text-center">Match Stats</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-            <div className="p-3 border border-border bg-muted/30 space-y-1">
+            <div className="rounded-xl p-3 bg-muted/60 space-y-1">
               <Trophy
                 className="h-5 w-5 mx-auto text-primary"
                 aria-hidden="true"
               />
-              <p className="text-2xl font-display font-bold tabular-nums">
+              <p className="text-2xl font-display tabular-nums">
                 {summary.roundsPlayed}
               </p>
               <p className="text-xs text-muted-foreground">
                 {summary.roundsPlayed === 1 ? "Round Played" : "Rounds Played"}
               </p>
             </div>
-            <div className="p-3 border border-border bg-muted/30 space-y-1">
+            <div className="rounded-xl p-3 bg-muted/60 space-y-1">
               <ImageIcon
                 className="h-5 w-5 mx-auto text-primary"
                 aria-hidden="true"
               />
-              <p className="text-2xl font-display font-bold tabular-nums">
+              <p className="text-2xl font-display tabular-nums">
                 {summary.totalImagesGenerated}
               </p>
               <p className="text-xs text-muted-foreground">Images Created</p>
             </div>
-            <div className="p-3 border border-border bg-muted/30 space-y-1">
+            <div className="rounded-xl p-3 bg-muted/60 space-y-1">
               <Users
                 className="h-5 w-5 mx-auto text-primary"
                 aria-hidden="true"
               />
-              <p className="text-2xl font-display font-bold tabular-nums">
+              <p className="text-2xl font-display tabular-nums">
                 {summary.players.length}
               </p>
               <p className="text-xs text-muted-foreground">Players</p>
             </div>
-            <div className="p-3 border border-border bg-muted/30 space-y-1">
+            <div className="rounded-xl p-3 bg-muted/60 space-y-1">
               <Clock
                 className="h-5 w-5 mx-auto text-primary"
                 aria-hidden="true"
               />
-              <p className="text-2xl font-display font-bold tabular-nums">
+              <p className="text-2xl font-display tabular-nums">
                 {matchDuration}
               </p>
               <p className="text-xs text-muted-foreground">Match Duration</p>
@@ -912,12 +903,12 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       <motion.div {...enterProps(0.18)}>
         <Card className="p-6">
           <div className="flex items-center justify-between gap-2 mb-5">
-            <h2 className="text-lg font-display flex items-center gap-2">
+            <h2 className="text-xl font-display flex items-center gap-2">
               <ImageIcon className="h-5 w-5 text-primary" aria-hidden="true" />
               Winning Images Gallery
             </h2>
             {allWinningImages.length > 0 && (
-              <span className="text-xs font-mono text-muted-foreground tabular-nums">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 {allWinningImages.length}{" "}
                 {allWinningImages.length === 1 ? "highlight" : "highlights"}
               </span>
@@ -925,7 +916,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           </div>
 
           {allWinningImages.length === 0 ? (
-            <div className="py-10 text-center border border-dashed border-border">
+            <div className="rounded-xl py-10 text-center border border-dashed border-border">
               <ImageIcon
                 className="h-8 w-8 mx-auto mb-2 text-muted-foreground/60"
                 aria-hidden="true"
@@ -944,7 +935,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                 return (
                   <article
                     key={`${winner.roundNumber}-${winner.imageId}`}
-                    className="flex min-w-0 flex-col border-2 border-border bg-card overflow-hidden"
+                    className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card overflow-hidden"
                   >
                     <div className="relative aspect-square bg-muted overflow-hidden">
                       <GameImage
@@ -953,10 +944,10 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                         loading="lazy"
                         className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0_/_0.1)] dark:outline-[oklch(1_0_0_/_0.1)]"
                       />
-                      <div className="absolute top-2 left-2 px-2 py-0.5 bg-background/90 border border-foreground text-xs font-mono font-semibold tabular-nums">
+                      <div className="rounded-md absolute top-2 left-2 px-2 py-0.5 bg-background/90 text-xs font-semibold tabular-nums">
                         Round {winner.roundNumber}
                       </div>
-                      <div className="absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-mono font-bold tabular-nums">
+                      <div className="rounded-md absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-bold tabular-nums">
                         {winner.voteCount}{" "}
                         {winner.voteCount === 1 ? "vote" : "votes"}
                       </div>
@@ -978,7 +969,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                           {winner.authorIsBot && (
                             <Badge
                               variant="outline"
-                              className="rounded-none text-[10px] px-1.5 py-0 font-mono uppercase inline-flex items-center gap-1 border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-200"
+                              className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
                             >
                               <Bot className="h-2.5 w-2.5" aria-hidden="true" />
                               BOT
@@ -991,7 +982,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                           onClick={() => handleDownloadImage(winner)}
                           disabled={isDownloading}
                           aria-label={`Download Round ${winner.roundNumber} winning image`}
-                          className="px-2.5 text-xs active:scale-[0.96] transition-transform duration-150"
+                          className="shrink-0"
                         >
                           {isDownloading ? (
                             <Loader2

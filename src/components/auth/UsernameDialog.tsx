@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/8bit/button";
+import { Button } from "@/components/ui/button";
 import { api } from "../../../convex/_generated/api";
 import { Loader2 } from "lucide-react";
 
@@ -102,7 +102,6 @@ export default function UsernameDialog({ open, onSubmit, onClose }: Props) {
               disabled={loading}
             />
             
-            {/* Status indicators */}
             {username.length >= 3 && isValidFormat && (
               <div className="flex items-center gap-2 text-sm">
                 {isUsernameAvailable === undefined ? (
@@ -111,16 +110,15 @@ export default function UsernameDialog({ open, onSubmit, onClose }: Props) {
                     <span className="text-muted-foreground">Checking availability...</span>
                   </>
                 ) : isUsernameAvailable ? (
-                  <span className="text-green-600">✓ Username available</span>
+                  <span className="text-success">✓ Username available</span>
                 ) : (
-                  <span className="text-red-500">✗ Username taken</span>
+                  <span className="text-destructive">✗ Username taken</span>
                 )}
               </div>
             )}
             
-            {/* Error messages */}
             {getError() && (
-              <p className="text-sm text-red-500">{getError()}</p>
+              <p className="text-sm text-destructive">{getError()}</p>
             )}
           </div>
           
@@ -133,7 +131,7 @@ export default function UsernameDialog({ open, onSubmit, onClose }: Props) {
             >
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Saving...
                 </>
               ) : (
