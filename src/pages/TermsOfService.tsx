@@ -1,6 +1,13 @@
-import { Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
 
 const TermsOfService = () => {
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+  }, [hash]);
+
   return (
     <div className="min-h-screen bg-background py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-3xl mx-auto">
@@ -66,7 +73,7 @@ const TermsOfService = () => {
             </p>
           </section>
 
-          <section>
+          <section id="privacy" className="scroll-mt-8">
             <h2 className="text-2xl font-semibold mb-4">6. Privacy</h2>
             <p className="text-muted-foreground leading-relaxed">
               Your use of the service is also governed by our Privacy Policy. Please review our Privacy Policy to understand our practices.

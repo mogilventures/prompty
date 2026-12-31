@@ -1,7 +1,5 @@
 import { useCallback, useState } from "react";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { ArrowRight, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { getAttribution } from "@/lib/analytics";
@@ -15,7 +13,7 @@ const ROOM_CODE_LENGTH = 6;
 const ROOM_CODE_REGEX = /^[A-Z0-9]{6}$/;
 const DEFAULT_ERROR_MESSAGE = "Unable to join room. Please try again.";
 
-export const JoinRoomForm = () => {
+export const RoomJoinBar = () => {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
@@ -157,12 +155,18 @@ export const JoinRoomForm = () => {
           void handleJoin();
         }}
       >
-        <div className="flex w-full items-center gap-2">
+        <div
+          className={cn(
+            "flex w-full items-stretch overflow-hidden rounded-lg border border-ink bg-paper text-ink",
+            "has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink"
+          )}
+        >
           <Input
             aria-label="Room code"
             aria-describedby={shouldShowError ? "join-error" : undefined}
             aria-invalid={shouldShowError}
-            placeholder="Have a room code?"
+            placeholder="Room code"
+            autoComplete="off"
             value={code}
             maxLength={ROOM_CODE_LENGTH}
             onChange={(e) => {
@@ -174,39 +178,30 @@ export const JoinRoomForm = () => {
               if (error) setError(null);
             }}
             className={cn(
-              "flex-1 min-w-0 min-h-11 placeholder:font-sans placeholder:tracking-normal placeholder:normal-case",
-              code.length > 0 && "font-mono tracking-[0.14em] uppercase",
-              shouldShowError && "border-destructive focus-visible:ring-destructive"
+              "min-w-0 flex-1 rounded-none border-0 bg-transparent px-4 text-ink focus-visible:outline-none md:text-base",
+              "placeholder:font-sans placeholder:normal-case placeholder:tracking-normal placeholder:text-ink/70",
+              code.length > 0 && "font-mono uppercase tracking-[0.14em]"
             )}
             disabled={isFormDisabled}
           />
-          <Button
+          <button
             type="submit"
-            variant="outline"
-            size="default"
             aria-label="Join room with code"
             disabled={isFormDisabled || code.length !== ROOM_CODE_LENGTH}
-            className="shrink-0"
+            className="min-h-11 shrink-0 border-l border-ink/25 px-5 font-display transition-[background-color,color] duration-150 ease-out focus-visible:underline focus-visible:outline-none enabled:bg-ink enabled:text-paper disabled:cursor-not-allowed disabled:text-ink/70"
           >
-            {isJoining ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <>
-                Join
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </>
-            )}
-          </Button>
+            {isJoining ? "Joining..." : "Join"}
+          </button>
         </div>
 
         {shouldShowError && (
-          <div
+          <p
             id="join-error"
             role="alert"
-            className="text-sm text-destructive px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/20"
+            className="rounded-lg bg-paper px-4 py-2.5 text-sm font-medium text-[#a3170f]"
           >
             {error}
-          </div>
+          </p>
         )}
       </form>
       <UsernameDialog
@@ -218,4 +213,4 @@ export const JoinRoomForm = () => {
   );
 };
 
-export default JoinRoomForm;
+export default RoomJoinBar;

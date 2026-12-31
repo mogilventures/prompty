@@ -28,6 +28,8 @@ export default {
 		},
 		extend: {
 			colors: {
+				ink: '#11121a',
+				paper: '#f9f5ed',
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
 				ring: 'hsl(var(--ring))',
@@ -75,6 +77,7 @@ export default {
 				}
 			},
 			fontFamily: {
+				editorial: ['Besley', 'Georgia', 'serif'],
 				sans: ['Figtree', 'system-ui', 'sans-serif'],
 				display: ['Gabarito', 'Figtree', 'sans-serif'],
 				mono: ['"Martian Mono"', 'ui-monospace', 'monospace']
@@ -118,10 +121,6 @@ export default {
 				'hero-reveal': {
 					'0%': { opacity: '0', transform: 'translateY(30px) scale(0.95)', filter: 'blur(4px)' },
 					'100%': { opacity: '1', transform: 'translateY(0) scale(1)', filter: 'blur(0)' }
-				},
-				'stat-pulse': {
-					'0%, 100%': { textShadow: '0 0 0 hsl(var(--primary) / 0)' },
-					'50%': { textShadow: '0 0 10px hsl(var(--primary) / 0.5)' }
 				},
 				'timer-shake': {
 					'0%, 100%': { transform: 'translateX(0)' },
@@ -181,8 +180,7 @@ export default {
 				'secret-rainbow': 'secret-rainbow 2s linear infinite',
 				'easter-spin': 'easter-spin 1s ease-in-out',
 				'fade-in': 'fade-in 0.5s ease-out forwards',
-				'hero-reveal': 'hero-reveal 0.8s ease-out forwards',
-				'stat-pulse': 'stat-pulse 2s ease-in-out infinite'
+				'hero-reveal': 'hero-reveal 0.8s ease-out forwards'
 			}
 		}
 	},

@@ -1,43 +1,22 @@
 import { Button, type ButtonProps } from "@/components/ui/button";
-import { Loader2, Users } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
 import { useInstantHostRoom } from "@/hooks/useHostIntent";
-import { cn } from "@/lib/utils";
 
-interface CreateRoomButtonProps {
-  size?: ButtonProps["size"];
-  className?: string;
+interface CreateRoomButtonProps extends Omit<ButtonProps, "onClick" | "children"> {
+  surface: string;
 }
 
-export const CreateRoomButton = ({
-  size = "lg",
-  className,
-}: CreateRoomButtonProps) => {
-  const { isLoading } = useAuth();
-  const { startHostRoom, isCreatingRoom } = useInstantHostRoom("landing");
-  const isBusy = isLoading || isCreatingRoom;
+export const CreateRoomButton = ({ surface, ...props }: CreateRoomButtonProps) => {
+  const { startHostRoom, isCreatingRoom } = useInstantHostRoom(surface);
 
   return (
     <Button
-      variant="secondary"
-      size={size}
+      size="lg"
+      {...props}
       onClick={() => void startHostRoom()}
-      aria-label="Host a Room"
-      aria-busy={isBusy}
-      className={cn("w-full", className)}
-      disabled={isBusy}
-      data-testid="create-room-button"
+      aria-busy={isCreatingRoom}
+      disabled={isCreatingRoom}
     >
-      {isCreatingRoom ? (
-        <Loader2 className="animate-spin" aria-hidden="true" />
-      ) : (
-        <Users aria-hidden="true" />
-      )}
-      {isCreatingRoom
-        ? "Creating Room..."
-        : isLoading
-          ? "Loading..."
-          : "Host a Room"}
+      {isCreatingRoom ? "Opening a room..." : "Start a room"}
     </Button>
   );
 };

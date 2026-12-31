@@ -1,7 +1,7 @@
 {
-  "name": "Prompty - Multiplayer AI Image Game",
+  "name": "Prompty — An AI party game for up to 12 people",
   "short_name": "Prompty",
-  "description": "Generate hilarious AI images to match crazy prompts with friends",
+  "description": "Everyone finishes the same sentence. AI draws it. The room votes. Free to try, in your browser.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0d0d16",
