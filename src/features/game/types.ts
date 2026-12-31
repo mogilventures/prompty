@@ -68,19 +68,6 @@ export const GAME_CONFIG = {
   TIME_WARNING_THRESHOLD: 10,
 } as const;
 
-export const WINNER_MESSAGES = [
-  "Absolutely unhinged! 🔥",
-  "Chef's kiss! 👨‍🍳💋",
-  "Pure genius! 🧠✨",
-  "Comedy gold! 🏆",
-  "Masterpiece! 🎨",
-  "Legendary! 🦸‍♂️",
-  "Iconic! 💫",
-  "Brilliant! 💡",
-  "Flawless victory! ⚡",
-  "Mind-blowing! 🤯"
-] as const;
-
 export const CONFETTI_COLORS = [
   "#FFD700",
   "#FF6B6B",

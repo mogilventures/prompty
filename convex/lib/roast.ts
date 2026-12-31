@@ -144,7 +144,10 @@ export const ROAST_BANKS = [
   ...Object.values(WINNER_LINES).flat(),
 ];
 
-export function fallbackRoast(outcome: RoastOutcome): { intro: string; winner: string } {
-  const intros = outcome === "none" ? NO_VOTES_INTRO_LINES : INTRO_LINES;
-  return { intro: pick(intros), winner: pick(WINNER_LINES[outcome]) };
+export function cannedIntro(hasVotes: boolean): RoastLine {
+  return { kind: "intro", line: pick(hasVotes ? INTRO_LINES : NO_VOTES_INTRO_LINES) };
+}
+
+export function fallbackWinnerLine(outcome: RoastOutcome): string {
+  return pick(WINNER_LINES[outcome]);
 }

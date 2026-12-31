@@ -146,7 +146,7 @@ describe("roast LLM requests", () => {
   it("caps Gemini output tokens and replaces unsafe model output", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-key");
     const fetch = vi.fn(async (_url: unknown, _init: RequestInit) =>
-      geminiReply('{"intro":"Holy shit, here we go","winner":"{winner} did that."}')
+      geminiReply('{"winner":"Holy shit, {winner} did that."}')
     );
     vi.stubGlobal("fetch", fetch);
     const t = convexTest(schema);
@@ -154,7 +154,9 @@ describe("roast LLM requests", () => {
 
     await t.action(internal.generate.roast.generateRoast, { roundId });
 
-    expect(await lines(t, roundId)).toEqual([SAFE_ROAST_LINE, "TestPlayer2 did that."]);
+    const [intro, winner] = await lines(t, roundId);
+    expect(ROAST_BANKS).toContain(intro);
+    expect(winner).toBe(SAFE_ROAST_LINE);
     expect(JSON.parse(String(fetch.mock.calls[0][1].body)).generationConfig.maxOutputTokens).toBe(
       200
     );
@@ -211,7 +213,7 @@ describe("roast LLM requests", () => {
           )
         : jsonResponse(
             JSON.stringify({
-              choices: [{ message: { content: '{"intro":"Hi","winner":"{winner} won."}' } }],
+              choices: [{ message: { content: '{"winner":"{winner} won."}' } }],
             })
           )
     );
@@ -229,7 +231,9 @@ describe("roast LLM requests", () => {
     await vi.advanceTimersByTimeAsync(1500);
     await action;
 
-    expect(await lines(t, roundId)).toEqual(["Hi", "TestPlayer2 won."]);
+    const [intro, winner] = await lines(t, roundId);
+    expect(ROAST_BANKS).toContain(intro);
+    expect(winner).toBe("TestPlayer2 won.");
     expect((await t.run((ctx) => ctx.db.get(roundId)))!.roastAudioStorageId).toBeUndefined();
     expect(warn.mock.calls).toEqual([
       ["[roast] TTS failed, using browser voice", { reason: "timeout" }],

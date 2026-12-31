@@ -1,303 +1,218 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Check, Loader2, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card } from "@/components/ui/card";
-import { motion, AnimatePresence } from "framer-motion";
-import { Lightbulb, CheckCircle } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { JoinedSentence } from "@/components/game/JoinedSentence";
+import { PhaseHeading } from "@/components/game/PhaseHeading";
 import type { BasePhaseProps } from "@/features/game/types";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { getConvexErrorMessage } from "@/lib/errors";
+import { playGameSfx } from "@/lib/gameSfx";
+import { ImpactStyle, triggerWebHaptic } from "@/lib/haptics";
+import { getPromptSparks } from "@/lib/promptSparks";
+import { cn } from "@/lib/utils";
 
-const EXAMPLE_PROMPTS = [
-  "A cat wearing a space helmet",
-  "A robot painting a masterpiece",
-  "A dinosaur at a coffee shop",
-  "A wizard's magical garden",
-  "A pirate ship in the clouds",
-  "A dragon playing chess",
-  "A fairy tale castle made of candy",
-  "An underwater disco party",
-  "A superhero walking their dog",
-  "A time-traveling pizza delivery"
-];
+const MIN_PROMPT_LENGTH = 3;
+const MAX_PROMPT_LENGTH = 200;
+const MAX_INPUT_HEIGHT_PX = 122;
+const KEYBOARD_GAP_PX = 12;
 
-const AI_SUGGESTIONS = [
-  "A mysterious forest glowing at midnight",
-  "A steampunk elephant with mechanical wings",
-  "A cozy library inside a giant mushroom",
-  "A chef cooking with rainbow flames",
-  "A knight riding a giant butterfly",
-  "A crystal cave with floating islands",
-  "A vintage car race through the clouds",
-  "A magical bookstore in a tree",
-  "A cyberpunk garden with neon flowers",
-  "A winter festival with dancing snowmen"
-];
-
-const PromptPhase: React.FC<BasePhaseProps> = ({
-  gameState,
-  timeRemaining,
-  handleSubmitPrompt,
-}) => {
+const PromptPhase: React.FC<BasePhaseProps> = ({ gameState, handleSubmitPrompt }) => {
   const { players, myPrompt, round } = gameState;
-  const currentQuestion = round?.question || "Create something amazing";
-  const hasSubmitted = !!myPrompt;
+  const question = round?.question || "Create something amazing";
 
-  const [prompt, setPrompt] = useState(myPrompt || "");
-  const [placeholderIndex, setPlaceholderIndex] = useState(0);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [currentSuggestions, setCurrentSuggestions] = useState<string[]>([]);
-  const [showSubmitted, setShowSubmitted] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [characterCount, setCharacterCount] = useState(0);
-  const [validationError, setValidationError] = useState<string | null>(null);
-  const submittedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [sparkPage, setSparkPage] = useState(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const submittedRef = useRef<HTMLDivElement>(null);
+  const submittedHere = useRef(false);
+  const keyboardInset = useKeyboardInset();
+
+  const lockedInCount = players.filter((player) => player.hasSubmitted).length;
+  const sparks = getPromptSparks(question, sparkPage);
+  const remaining = MAX_PROMPT_LENGTH - prompt.length;
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight + 2, MAX_INPUT_HEIGHT_PX)}px`;
+  }, [prompt]);
 
   useEffect(() => {
-    return () => {
-      if (submittedTimeoutRef.current) {
-        clearTimeout(submittedTimeoutRef.current);
-      }
-    };
-  }, []);
+    if (myPrompt && submittedHere.current) submittedRef.current?.focus({ preventScroll: true });
+  }, [myPrompt]);
 
-  const submittedCount = players.filter(p => p.hasSubmitted).length;
-  const totalPlayers = players.length;
-  const remaining = 200 - prompt.length;
-
-  const validatePrompt = useCallback((text: string) => {
-    const trimmed = text.trim();
-    setCharacterCount(trimmed.length);
-
-    if (trimmed.length === 0) {
-      setValidationError("Prompt cannot be empty");
-      return false;
-    }
-    if (trimmed.length < 3) {
-      setValidationError("Prompt must be at least 3 characters");
-      return false;
-    }
-    if (trimmed.length > 200) {
-      setValidationError("Prompt must be less than 200 characters");
-      return false;
-    }
-
-    setValidationError(null);
-    return true;
-  }, []);
-
-  const handlePromptChange = useCallback((value: string) => {
+  const updatePrompt = (value: string) => {
     setPrompt(value);
-    validatePrompt(value);
-  }, [validatePrompt]);
+    setError(null);
+  };
 
-  const onSubmitPrompt = useCallback(async (promptText: string) => {
-    if (!validatePrompt(promptText) || isSubmitting) {
+  const submit = async () => {
+    if (isSubmitting) return;
+    const text = prompt.replace(/\s+/g, " ").trim();
+    if (text.length < MIN_PROMPT_LENGTH) {
+      setError(`Write at least ${MIN_PROMPT_LENGTH} characters to finish the sentence`);
+      inputRef.current?.focus();
       return;
     }
 
+    playGameSfx("pop");
+    triggerWebHaptic(ImpactStyle.Light);
+    submittedHere.current = true;
     setIsSubmitting(true);
     try {
-      if (handleSubmitPrompt) {
-        await handleSubmitPrompt(promptText.trim());
-        setShowSubmitted(true);
-        if (submittedTimeoutRef.current) {
-          clearTimeout(submittedTimeoutRef.current);
-        }
-        submittedTimeoutRef.current = setTimeout(() => setShowSubmitted(false), 3000);
-      }
-    } catch (error) {
-      console.error("Failed to submit prompt:", error);
-      setShowSubmitted(false);
-      setValidationError(getConvexErrorMessage(error, "Failed to submit prompt"));
+      await handleSubmitPrompt?.(text);
+    } catch (cause) {
+      submittedHere.current = false;
+      setError(getConvexErrorMessage(cause, "Failed to submit prompt"));
     } finally {
       setIsSubmitting(false);
     }
-  }, [validatePrompt, isSubmitting, handleSubmitPrompt]);
-
-  useEffect(() => {
-    if (myPrompt && !prompt) {
-      setPrompt(myPrompt);
-    }
-  }, [myPrompt, prompt]);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setPlaceholderIndex((prev) => (prev + 1) % EXAMPLE_PROMPTS.length);
-    }, 3000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const generateSuggestions = useCallback(() => {
-    const shuffled = [...AI_SUGGESTIONS].sort(() => Math.random() - 0.5);
-    setCurrentSuggestions(shuffled.slice(0, 3));
-    setShowSuggestions(true);
-  }, []);
-
-  const handleSubmit = useCallback(() => {
-    if (!prompt.trim() || hasSubmitted || validationError || isSubmitting) return;
-    void onSubmitPrompt(prompt.trim());
-  }, [prompt, hasSubmitted, validationError, isSubmitting, onSubmitPrompt]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        handleSubmit();
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [prompt, hasSubmitted, handleSubmit]);
-
-  const getCharacterCountColor = () => {
-    if (remaining < 20) return "text-destructive";
-    if (remaining < 50) return "text-warning";
-    return "text-muted-foreground";
   };
 
+  const lockedInChip = (
+    <span
+      className="inline-flex shrink-0 items-center rounded-full bg-secondary px-3 py-1 text-sm font-semibold tabular-nums"
+      data-testid="locked-in-count"
+    >
+      {lockedInCount} / {players.length} locked in
+    </span>
+  );
+
+  if (myPrompt) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4" data-testid="prompt-phase">
+        <PhaseHeading className="text-xl text-muted-foreground md:text-xl">
+          You're locked in
+        </PhaseHeading>
+        <div
+          ref={submittedRef}
+          tabIndex={-1}
+          data-testid="prompt-submitted-indicator"
+          className="space-y-4 rounded-2xl border-2 border-success bg-success/10 p-5 outline-none"
+        >
+          <JoinedSentence question={question} punchline={myPrompt} className="text-2xl" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-success">
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Submitted
+            </span>
+            {lockedInChip}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-w-0 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="min-w-0 text-2xl md:text-3xl font-display [overflow-wrap:anywhere]">
-          {currentQuestion}
-        </h2>
-        <div className="flex shrink-0 items-center gap-4">
-          <span className="text-sm text-muted-foreground">
-            {submittedCount}/{totalPlayers} submitted
-          </span>
-          <span className={`text-sm font-mono ${timeRemaining <= 10 ? "text-destructive animate-pulse" : "text-muted-foreground"}`}>
-            {timeRemaining}s
+    <form
+      className="mx-auto max-w-2xl space-y-4"
+      data-testid="prompt-phase"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <PhaseHeading>{question}</PhaseHeading>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="prompt-input" className="text-sm font-medium">
+            Finish the sentence
+          </Label>
+          {lockedInChip}
+        </div>
+        <Textarea
+          ref={inputRef}
+          id="prompt-input"
+          data-testid="prompt-input"
+          rows={2}
+          maxLength={MAX_PROMPT_LENGTH}
+          value={prompt}
+          placeholder={`…${sparks[0]}`}
+          autoComplete="off"
+          enterKeyHint="send"
+          aria-invalid={error !== null}
+          aria-describedby={error ? "prompt-error prompt-count" : "prompt-count"}
+          onChange={(event) => updatePrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void submit();
+          }}
+          className={cn(
+            "min-h-[4.5rem] resize-none text-base md:text-base",
+            error && "border-destructive"
+          )}
+        />
+        <div className="flex items-start justify-between gap-3 text-sm">
+          <p id="prompt-error" className="min-w-0 text-destructive">
+            {error}
+          </p>
+          <span
+            id="prompt-count"
+            className={cn(
+              "ml-auto shrink-0 tabular-nums",
+              remaining < 20 ? "font-semibold text-destructive" : "text-muted-foreground"
+            )}
+          >
+            {prompt.length}/{MAX_PROMPT_LENGTH}
+            <span className="sr-only"> characters</span>
           </span>
         </div>
       </div>
 
-      <AnimatePresence>
-        {hasSubmitted && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            data-testid="prompt-submitted-indicator"
-            className="flex items-center gap-2 p-3 bg-success/20 border border-success rounded-xl"
+      <div
+        className="sticky z-10 bg-background py-1"
+        style={{
+          bottom: keyboardInset > 0 ? keyboardInset + KEYBOARD_GAP_PX : "env(safe-area-inset-bottom)",
+        }}
+      >
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isSubmitting}
+          className="w-full"
+          data-testid="submit-prompt-button"
+        >
+          {isSubmitting && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {isSubmitting ? "Locking in…" : "Lock it in"}
+        </Button>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium text-muted-foreground">Need a spark?</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Show different sparks"
+            onClick={() => setSparkPage((page) => page + 1)}
           >
-            <CheckCircle className="w-4 h-4 text-success" />
-            <span className="text-sm font-medium text-success">
-              Prompt submitted! Waiting for other players...
-            </span>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {!hasSubmitted && (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="prompt-input" className="text-sm font-medium">
-              Your Creative Prompt
-            </Label>
-            <div className="relative">
-              <Input
-                id="prompt-input"
-                data-testid="prompt-input"
-                maxLength={200}
-                value={prompt}
-                onChange={(e) => handlePromptChange(e.target.value)}
-                placeholder={EXAMPLE_PROMPTS[placeholderIndex]}
-                className={`w-full pr-16 ${validationError ? 'border-destructive' : ''}`}
-                disabled={hasSubmitted}
-              />
-              <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                <span className={`text-xs ${getCharacterCountColor()}`}>
-                  {characterCount}/200
-                </span>
-              </div>
-            </div>
-            
-            {validationError && (
-              <p className="text-destructive text-sm mt-1">{validationError}</p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={generateSuggestions}
-            >
-              <Lightbulb className="w-3 h-3" />
-              AI Assistant
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={!prompt.trim() || !!validationError || isSubmitting}
-              data-testid="submit-prompt-button"
-            >
-              {isSubmitting ? "Submitting..." : "Submit"}
-              {!isSubmitting && <span className="hidden sm:inline text-xs opacity-60">(Ctrl+Enter)</span>}
-            </Button>
-          </div>
-
-          <AnimatePresence>
-            {showSuggestions && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
-              >
-                <Card className="p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-medium">AI Suggestions</h3>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowSuggestions(false)}
-                      aria-label="Close suggestions"
-                    >
-                      ✕
-                    </Button>
-                  </div>
-                  <div className="space-y-2">
-                    {currentSuggestions.map((suggestion, index) => (
-                      <button
-                        key={index}
-                        onClick={() => {
-                          handlePromptChange(suggestion);
-                          setShowSuggestions(false);
-                        }}
-                        className="w-full min-h-11 text-left px-3 py-2 text-sm bg-muted/50 hover:bg-muted transition-colors rounded-lg border border-border hover:border-primary"
-                      >
-                        {suggestion}
-                      </button>
-                    ))}
-                  </div>
-                </Card>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            <Shuffle className="h-4 w-4" aria-hidden="true" />
+          </Button>
         </div>
-      )}
-
-      <AnimatePresence>
-        {showSubmitted && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="fixed inset-0 flex items-center justify-center bg-background/90 backdrop-blur-sm z-50"
-          >
-            <Card className="p-6 text-center space-y-4 max-w-sm">
-              <CheckCircle className="w-12 h-12 text-success mx-auto" />
-              <h3 className="text-xl font-display">Prompt Submitted!</h3>
-              <p className="text-sm text-muted-foreground">
-                Your creative prompt is in the queue. Get ready for some AI magic!
-              </p>
-            </Card>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+        <ul className="flex flex-wrap gap-2">
+          {sparks.map((spark) => (
+            <li key={spark}>
+              <button
+                type="button"
+                onClick={() => updatePrompt(spark)}
+                className="min-h-11 rounded-full border border-border bg-card px-4 py-2 text-left text-sm transition-[transform,background-color] duration-150 ease-out hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-[0.96] motion-reduce:active:scale-100"
+              >
+                {spark}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </form>
   );
 };
 

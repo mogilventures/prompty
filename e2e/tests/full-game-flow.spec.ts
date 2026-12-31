@@ -23,7 +23,7 @@ async function setupAndStartGame(
   }
 
   await playerPage.getByTestId("join-room-button").click();
-  const roomCodeInput = playerPage.getByPlaceholder(/enter 6-letter code/i);
+  const roomCodeInput = playerPage.getByPlaceholder(/enter 6-character code/i);
   await expect(roomCodeInput).toBeVisible({ timeout: 5000 });
   await roomCodeInput.fill(roomCode);
   await playerPage.getByRole("button", { name: /^join$/i }).click();
@@ -73,10 +73,20 @@ async function submitPrompts(
   ]);
 }
 
+async function skipReveal(page: Page): Promise<void> {
+  const grid = page.getByTestId("voting-grid");
+  const skipButton = page.getByTestId("skip-reveal-button");
+  await expect(grid.or(skipButton)).toBeVisible({ timeout: 15000 });
+  if (await skipButton.isVisible()) await skipButton.click();
+  await expect(grid).toBeVisible();
+}
+
 async function completeVoting(
   hostPage: Page,
   playerPage: Page
 ): Promise<void> {
+  await Promise.all([skipReveal(hostPage), skipReveal(playerPage)]);
+
   const hostVotableImage = hostPage
     .locator('[data-testid^="image-card-"]')
     .filter({
@@ -84,7 +94,6 @@ async function completeVoting(
     })
     .first();
   await hostVotableImage.click();
-  await hostPage.getByTestId("vote-confirm-button").click();
   await expect(hostPage.getByTestId("vote-submitted-indicator")).toBeVisible({
     timeout: 5000,
   });
@@ -96,7 +105,6 @@ async function completeVoting(
     })
     .first();
   await playerVotableImage.click();
-  await playerPage.getByTestId("vote-confirm-button").click();
   await Promise.race([
     expect(playerPage.getByTestId("vote-submitted-indicator")).toBeVisible({ timeout: 5000 }),
     expect(playerPage.getByTestId("results-phase")).toBeVisible({ timeout: 5000 }),
@@ -129,7 +137,7 @@ test.describe("Full Game Flow", () => {
 
     await playerPage.getByTestId("join-room-button").click();
 
-    const roomCodeInput = playerPage.getByPlaceholder(/enter 6-letter code/i);
+    const roomCodeInput = playerPage.getByPlaceholder(/enter 6-character code/i);
     await expect(roomCodeInput).toBeVisible({ timeout: 5000 });
 
     await roomCodeInput.fill(roomCode!);
@@ -160,7 +168,7 @@ test.describe("Full Game Flow", () => {
     const roomCode = await roomCodeBadge.textContent();
 
     await playerPage.getByTestId("join-room-button").click();
-    const roomCodeInput = playerPage.getByPlaceholder(/enter 6-letter code/i);
+    const roomCodeInput = playerPage.getByPlaceholder(/enter 6-character code/i);
     await roomCodeInput.fill(roomCode!);
     await playerPage.getByRole("button", { name: /^join$/i }).click();
     await playerPage.waitForURL(/\/room\//, { timeout: 10000 });
@@ -197,7 +205,7 @@ test.describe("Full Game Flow", () => {
 
     const result = await mockImageGeneration(roomCode);
     expect(result.success).toBe(true);
-    expect(result.imageCount).toBe(2); // One per player
+    expect(result.imageCount).toBe(2);
   });
 
   test("players can complete voting phase", async ({ hostUser, playerUser }) => {
@@ -221,13 +229,14 @@ test.describe("Full Game Flow", () => {
       timeout: 15000,
     });
 
+    await skipReveal(hostPage);
     await expect(hostPage.getByTestId("image-card-0")).toBeVisible();
     await expect(hostPage.getByTestId("image-card-1")).toBeVisible();
 
     await completeVoting(hostPage, playerPage);
 
     const state = await getRoomState(roomCode);
-    expect(state.voteCount).toBe(2); // Both players voted
+    expect(state.voteCount).toBe(2);
   });
 
   test("results phase shows winner and scores correctly", async ({
@@ -254,8 +263,8 @@ test.describe("Full Game Flow", () => {
     await expect(hostPage.getByTestId("results-phase")).toBeVisible({
       timeout: 15000,
     });
-    await expect(hostPage.getByTestId("winner-image")).toBeVisible();
-    await expect(hostPage.getByTestId("winner-prompt")).toBeVisible();
+    await expect(hostPage.getByTestId("winner-image").first()).toBeVisible();
+    await expect(hostPage.getByTestId("winner-prompt").first()).toBeVisible();
     await expect(hostPage.getByTestId("scoreboard")).toBeVisible();
 
     const roomState = await getRoomState(roomCode);
@@ -276,7 +285,7 @@ test.describe("Full Game Flow", () => {
     const roomCode = (await roomCodeBadge.textContent())!;
 
     await playerPage.getByTestId("join-room-button").click();
-    await playerPage.getByPlaceholder(/enter 6-letter code/i).fill(roomCode);
+    await playerPage.getByPlaceholder(/enter 6-character code/i).fill(roomCode);
     await playerPage.getByRole("button", { name: /^join$/i }).click();
     await playerPage.waitForURL(/\/room\//, { timeout: 10000 });
 
@@ -320,6 +329,8 @@ test.describe("Full Game Flow", () => {
       timeout: 15000,
     });
 
+    await Promise.all([skipReveal(hostPage), skipReveal(playerPage)]);
+
     const hostVotable = hostPage
       .locator('[data-testid^="image-card-"]')
       .filter({
@@ -327,7 +338,6 @@ test.describe("Full Game Flow", () => {
       })
       .first();
     await hostVotable.click();
-    await hostPage.getByTestId("vote-confirm-button").click();
 
     const playerVotable = playerPage
       .locator('[data-testid^="image-card-"]')
@@ -336,7 +346,6 @@ test.describe("Full Game Flow", () => {
       })
       .first();
     await playerVotable.click();
-    await playerPage.getByTestId("vote-confirm-button").click();
 
     await waitForVoteCount(roomCode, 2);
     const stateAfterVoting = await getRoomState(roomCode);
@@ -350,7 +359,7 @@ test.describe("Full Game Flow", () => {
       timeout: 15000,
     });
 
-    await expect(hostPage.getByTestId("winner-image")).toBeVisible();
+    await expect(hostPage.getByTestId("winner-image").first()).toBeVisible();
     await expect(hostPage.getByTestId("scoreboard")).toBeVisible();
 
     const finalState = await getRoomState(roomCode);
@@ -394,7 +403,7 @@ test.describe("Room Management", () => {
     const roomCode = await roomCodeBadge.textContent();
 
     await playerPage.getByTestId("join-room-button").click();
-    await playerPage.getByPlaceholder(/enter 6-letter code/i).fill(roomCode!);
+    await playerPage.getByPlaceholder(/enter 6-character code/i).fill(roomCode!);
     await playerPage.getByRole("button", { name: /^join$/i }).click();
     await playerPage.waitForURL(/\/room\//, { timeout: 10000 });
 

@@ -1,14 +1,14 @@
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { getConvexErrorMessage } from "@/lib/errors";
+import { useSecondsLeft } from "./useSecondsLeft";
 
 export function useGame(roomId: string | undefined) {
   const navigate = useNavigate();
-  const [timeRemaining, setTimeRemaining] = useState(0);
   const wasFinishedRef = useRef(false);
 
   const gameState = useQuery(
@@ -17,6 +17,9 @@ export function useGame(roomId: string | undefined) {
   );
 
   const isFinished = gameState?.room?.status === "finished";
+  const timeRemaining = useSecondsLeft(
+    isFinished ? undefined : gameState?.round?.phaseEndTime
+  );
 
   const gameSummary = useQuery(
     api.game.getGameSummary,
@@ -35,7 +38,6 @@ export function useGame(roomId: string | undefined) {
         roomId: roomId as Id<"rooms">,
         prompt: prompt.trim()
       });
-      toast.success("Prompt submitted!", { description: "Waiting for other players..." });
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Please try again");
       toast.error("Failed to submit prompt", { description: errorMessage });
@@ -51,10 +53,10 @@ export function useGame(roomId: string | undefined) {
         roomId: roomId as Id<"rooms">,
         imageId
       });
-      toast.success("Vote submitted!", { description: "Waiting for results..." });
     } catch (error: unknown) {
       const errorMessage = getConvexErrorMessage(error, "Please try again");
       toast.error("Failed to submit vote", { description: errorMessage });
+      throw error;
     }
   }, [roomId, submitVote]);
   
@@ -70,24 +72,6 @@ export function useGame(roomId: string | undefined) {
       return false;
     }
   }, [roomId, playAgain]);
-
-  useEffect(() => {
-    if (!gameState?.round?.phaseEndTime || isFinished) {
-      setTimeRemaining(0);
-      return;
-    }
-
-    const phaseEndTime = gameState.round.phaseEndTime;
-    const updateTimer = () => {
-      const now = Date.now();
-      const remaining = Math.max(0, Math.floor((phaseEndTime - now) / 1000));
-      setTimeRemaining(remaining);
-    };
-
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [gameState?.round?.phaseEndTime, isFinished]);
 
   useEffect(() => {
     if (gameState?.room?.status === "finished") {
@@ -107,17 +91,6 @@ export function useGame(roomId: string | undefined) {
   const currentPhase = isFinished
     ? "finished"
     : gameState?.round?.status || "waiting";
-  const hasSubmittedPrompt = !!gameState?.myPrompt;
-  const hasVoted = !!gameState?.myVote;
-
-  const showProgressTimer =
-    currentPhase === "generating" &&
-    gameState?.round?.generationExpectedCount !== undefined;
-
-  const generationProgress = {
-    expected: gameState?.round?.generationExpectedCount || 0,
-    completed: gameState?.round?.generationCompletedCount || 0,
-  };
 
   return {
     gameState,
@@ -125,10 +98,6 @@ export function useGame(roomId: string | undefined) {
     isFinished,
     currentPhase,
     timeRemaining,
-    hasSubmittedPrompt,
-    hasVoted,
-    showProgressTimer,
-    generationProgress,
     handleSubmitPrompt,
     handleSubmitVote,
     handlePlayAgain,

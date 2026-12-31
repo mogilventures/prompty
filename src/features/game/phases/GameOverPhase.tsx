@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import {
-  Bot,
+  Award,
   Check,
   Clock,
   Copy,
@@ -19,14 +19,22 @@ import {
   RotateCcw,
   Share2,
   Smartphone,
-  Sparkles,
   Square,
   Trophy,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { BotBadge } from "@/components/game/BotBadge";
 import { GameImage } from "@/components/game/GameImage";
+import { JoinedSentence } from "@/components/game/JoinedSentence";
+import { PhaseHeading } from "@/components/game/PhaseHeading";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +43,7 @@ import { useTrackEvent, useTrackOnce } from "@/hooks/useAnalytics";
 import { useAuth } from "@/hooks/useAuth";
 import { useCheckoutSuccessToast } from "@/hooks/useCheckoutSuccessToast";
 import { useHostIntent, useInstantHostRoom } from "@/hooks/useHostIntent";
+import { IMAGE_OUTLINE } from "@/lib/imageOutline";
 import { buildInviteUrl } from "@/lib/inviteUrl";
 import {
   canNativeShareFiles,
@@ -43,6 +52,8 @@ import {
   type GameOverCardInput,
   type RecapCardAspect,
 } from "@/lib/recapCard";
+import { formatOrdinal, getSuperlatives, type Superlative } from "@/lib/superlatives";
+import { cn } from "@/lib/utils";
 
 export interface GameSummaryPlayer {
   _id: string;
@@ -111,18 +122,15 @@ function formatMatchDuration(startedAt?: number, finishedAt?: number): string {
   return `${minutes}m ${seconds.toString().padStart(2, "0")}s`;
 }
 
-function formatOrdinal(rank: number): string {
-  if (rank === 1) return "1st";
-  if (rank === 2) return "2nd";
-  if (rank === 3) return "3rd";
-  return `${rank}th`;
-}
-
 function formatPlayerWithBot(name: string, isBot?: boolean): string {
   return isBot ? `${name} [BOT]` : name;
 }
 
-function buildShareableRecap(summary: GameSummaryData, origin: string): string {
+function buildShareableRecap(
+  summary: GameSummaryData,
+  superlatives: Superlative[],
+  origin: string
+): string {
   const winners = summary.players.filter((p) => p.rank === 1 && p.score > 0);
   const winnerLine =
     winners.length === 1
@@ -157,6 +165,16 @@ function buildShareableRecap(summary: GameSummaryData, origin: string): string {
 
   if (highlightLines.length > 0) {
     lines.push("", "Winning Prompts:", ...highlightLines);
+  }
+
+  if (superlatives.length > 0) {
+    lines.push(
+      "",
+      "Awards:",
+      ...superlatives.map(
+        ({ title, displayName, isBot }) => `${title}: ${formatPlayerWithBot(displayName, isBot)}`
+      )
+    );
   }
 
   if (summary.recapId) {
@@ -227,8 +245,6 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
   const handleHostIntent = useHostIntent("game_over");
   const { startHostRoom, isCreatingRoom } = useInstantHostRoom("game_over");
   const reduceMotion = useReducedMotion() ?? false;
-  const [copiedRecap, setCopiedRecap] = useState(false);
-  const [copiedRecapUrl, setCopiedRecapUrl] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
   const [downloadingImageId, setDownloadingImageId] = useState<string | null>(null);
@@ -261,6 +277,11 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       }))
     );
   }, [summary]);
+
+  const superlatives = useMemo(
+    () => (summary ? getSuperlatives(summary.players, summary.roundHighlights) : []),
+    [summary]
+  );
 
   if (summary === undefined) {
     return (
@@ -331,16 +352,14 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         };
 
   const handleCopyRecap = async () => {
-    const recap = buildShareableRecap(summary, window.location.origin);
+    const recap = buildShareableRecap(summary, superlatives, window.location.origin);
     try {
       await navigator.clipboard.writeText(recap);
       trackEvent("invite_shared", {
         roomId: summary.roomId,
         props: { channel: "recap" },
       });
-      setCopiedRecap(true);
       toast.success("Match recap copied to clipboard!");
-      setTimeout(() => setCopiedRecap(false), 2000);
     } catch {
       toast.error("Could not copy recap to clipboard");
     }
@@ -360,9 +379,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
     const url = `${window.location.origin}/recap/${publicRecapId}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedRecapUrl(true);
       toast.success("Public recap link copied!");
-      setTimeout(() => setCopiedRecapUrl(false), 2000);
     } catch {
       toast.error("Could not copy public recap link");
     }
@@ -504,232 +521,287 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
       : null,
   ].filter((slot): slot is NonNullable<typeof slot> => slot !== null);
 
+  const isBusy = exportingAspect !== null;
+
   return (
-    <div className="space-y-6 max-w-5xl mx-auto" data-testid="game-over-phase">
-      <motion.div {...enterProps(0)}>
-        <Card className="p-6 md:p-8 text-center">
-          <div className="rounded-full inline-flex max-w-full items-center gap-2 px-3 py-1 mb-4 bg-primary/10 text-xs font-semibold text-foreground">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Game Over • {summary.roomName}
+    <div className="mx-auto max-w-5xl space-y-8" data-testid="game-over-phase">
+      <motion.div {...enterProps(0)} className="space-y-2 text-center">
+        <p className="text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere]">
+          {summary.roomName}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {topWinners.length > 0 && (
+            <Crown className="h-8 w-8 shrink-0 text-primary md:h-10 md:w-10" aria-hidden="true" />
+          )}
+          <PhaseHeading className="text-3xl md:text-5xl">{headline}</PhaseHeading>
+          {topWinners.length === 1 && topWinners[0].isBot && (
+            <span data-testid="winner-bot-badge">
+              <BotBadge />
+            </span>
+          )}
+        </div>
+        <p className="text-muted-foreground md:text-lg">{subheadline}</p>
+      </motion.div>
+
+      <motion.section {...enterProps(0.05)}>
+          <div className="flex items-center justify-between gap-2 mb-5">
+            <h2 className="text-xl font-display flex items-center gap-2">
+              <ImageIcon className="h-5 w-5 text-primary" aria-hidden="true" />
+              Winning Images Gallery
+            </h2>
+            {allWinningImages.length > 0 && (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {allWinningImages.length}{" "}
+                {allWinningImages.length === 1 ? "highlight" : "highlights"}
+              </span>
+            )}
           </div>
 
-          <h1 className="text-3xl md:text-5xl font-display flex items-center justify-center gap-3 flex-wrap">
-            {topWinners.length > 0 && (
-              <Crown
-                className="h-8 w-8 md:h-10 md:w-10 text-primary shrink-0"
+          {allWinningImages.length === 0 ? (
+            <div className="rounded-xl py-10 text-center border border-dashed border-border">
+              <ImageIcon
+                className="h-8 w-8 mx-auto mb-2 text-muted-foreground/60"
                 aria-hidden="true"
               />
-            )}
-            <span>{headline}</span>
-            {topWinners.length === 1 && topWinners[0].isBot && (
-              <Badge
-                variant="outline"
-                className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                data-testid="winner-bot-badge"
-              >
-                <Bot className="h-3.5 w-3.5" aria-hidden="true" />
-                BOT
-              </Badge>
-            )}
-          </h1>
-
-          <p className="mt-2 text-base md:text-lg text-muted-foreground">
-            {subheadline}
-          </p>
-
-          {isAnonymousSoloMatch && (
+              <p className="text-sm text-muted-foreground">
+                No winning images were recorded for this match.
+              </p>
+            </div>
+          ) : (
             <div
-              className="rounded-xl mt-6 max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              data-testid="solo-rematch-signin-banner"
+              className={cn(
+                "grid gap-4",
+                allWinningImages.length === 1
+                  ? "mx-auto max-w-md"
+                  : "sm:grid-cols-2 lg:grid-cols-3"
+              )}
+              data-testid="winning-images-gallery"
             >
-              <div className="space-y-1">
-                <p className="font-bold text-base">
-                  Your gremlins want a rematch — sign in to host full games with friends
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Guest solo matches cap at 2 rounds. Sign in with email for unlimited rooms, custom prompt packs, and full parties.
-                </p>
-              </div>
-              <Button
-                onClick={handleHostIntent}
-                className="shrink-0"
-              >
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                Sign In with Email
-              </Button>
+              {allWinningImages.map((winner) => {
+                const isDownloading = downloadingImageId === winner.imageId;
+                return (
+                  <article
+                    key={`${winner.roundNumber}-${winner.imageId}`}
+                    className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-2"
+                  >
+                    <div className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                      <GameImage
+                        src={winner.imageUrl}
+                        alt={`Round ${winner.roundNumber} winning image: ${winner.promptText}`}
+                        loading="lazy"
+                        className={cn("h-full w-full rounded-lg object-cover", IMAGE_OUTLINE)}
+                      />
+                      <div className="rounded-md absolute top-2 left-2 px-2 py-0.5 bg-background/90 text-xs font-semibold tabular-nums">
+                        Round {winner.roundNumber}
+                      </div>
+                      <div className="rounded-md absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-bold tabular-nums">
+                        {winner.voteCount}{" "}
+                        {winner.voteCount === 1 ? "vote" : "votes"}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-col justify-between gap-3 px-2 pb-1">
+                      <JoinedSentence
+                        question={winner.question}
+                        punchline={winner.promptText}
+                        className="text-base"
+                      />
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                        <span className="text-xs font-medium text-primary min-w-0 inline-flex items-center gap-1.5">
+                          <span className="truncate">by {winner.authorName}</span>
+                          {winner.authorIsBot && <BotBadge />}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDownloadImage(winner)}
+                          disabled={isDownloading}
+                          aria-label={`Download Round ${winner.roundNumber} winning image`}
+                          className="shrink-0"
+                        >
+                          {isDownloading ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Download
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                          )}
+                          Save
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
+      </motion.section>
 
-          {isAnonymousGuestHostedMatch && (
-            <div
-              className="rounded-xl mt-6 max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              data-testid="guest-host-upgrade-banner"
+      <motion.div {...enterProps(0.1)} className="space-y-4">
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {summary.isHost && !isAnonymousHostBlockedRematch ? (
+            <Button
+              size="lg"
+              onClick={handlePlayAgainClick}
+              disabled={isRestarting}
+              className="min-w-[170px]"
+              data-testid="play-again-button"
             >
-              <div className="space-y-1">
-                <p className="font-bold text-base">
-                  Loved that round? Sign in with email to keep hosting &amp; unlock the $4.99 Party Pack
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Your free 3-round guest room is complete. Sign in with email to host unlimited rooms, up to 10 rounds, custom decks, and Party Packs.
-                </p>
-              </div>
-              <Button
-                onClick={handleHostIntent}
-                className="shrink-0"
-                data-testid="guest-host-upgrade-cta"
-              >
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                Sign In with Email
-              </Button>
+              {isRestarting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isRestarting ? "Resetting Room..." : "Play Again"}
+            </Button>
+          ) : !summary.isHost ? (
+            <div
+              className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 bg-secondary text-sm text-muted-foreground"
+              role="status"
+            >
+              <Loader2
+                className="h-4 w-4 animate-spin text-primary"
+                aria-hidden="true"
+              />
+              <span>Waiting for host to start a rematch</span>
             </div>
-          )}
+          ) : null}
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {summary.isHost && !isAnonymousHostBlockedRematch ? (
-              <Button
-                size="lg"
-                onClick={handlePlayAgainClick}
-                disabled={isRestarting}
-                className="min-w-[170px]"
-                data-testid="play-again-button"
-              >
-                {isRestarting ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="lg" disabled={isBusy} data-testid="share-menu-trigger">
+                {isBusy ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                 ) : (
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
                 )}
-                {isRestarting ? "Resetting Room..." : "Play Again"}
+                {isBusy ? "Rendering card…" : "Share"}
               </Button>
-            ) : !summary.isHost ? (
-              <div
-                className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 bg-secondary text-sm text-muted-foreground"
-                role="status"
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="min-w-60">
+              <DropdownMenuItem
+                className="min-h-11 gap-3"
+                onSelect={() => void handleExportHighlightCard("square")}
+                data-testid="export-recap-square"
               >
-                <Loader2
-                  className="h-4 w-4 animate-spin text-primary"
-                  aria-hidden="true"
-                />
-                <span>Waiting for host to start a rematch</span>
-              </div>
-            ) : null}
-
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={handleCopyRecap}
-              className="whitespace-normal"
-              data-testid="copy-recap-button"
-            >
-              <Share2 className="h-4 w-4" aria-hidden="true" />
-              {copiedRecap ? "Recap Copied!" : "Copy Shareable Recap"}
-            </Button>
-
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={
-                isAnonymousUser
-                  ? isAnonymousHostBlockedRematch
-                    ? handleHostIntent
-                    : () => void startHostRoom()
-                  : () => navigate("/app/dashboard")
-              }
-              disabled={isCreatingRoom}
-              className="whitespace-normal"
-              data-testid={isAnonymousUser ? "guest-host-cta" : undefined}
-            >
-              {isCreatingRoom ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : isAnonymousUser ? (
-                <Play className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Home className="h-4 w-4" aria-hidden="true" />
+                <Square className="h-4 w-4" aria-hidden="true" />
+                {canShareFiles ? "Share square card" : "Save square card"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 gap-3"
+                onSelect={() => void handleExportHighlightCard("story")}
+                data-testid="export-recap-story"
+              >
+                <Smartphone className="h-4 w-4" aria-hidden="true" />
+                {canShareFiles ? "Share story card" : "Save story card"}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 gap-3"
+                onSelect={() => void handleCopyRecap()}
+                data-testid="copy-recap-button"
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+                Copy recap and awards
+              </DropdownMenuItem>
+              {publicRecapId && (
+                <>
+                  <DropdownMenuItem
+                    className="min-h-11 gap-3"
+                    onSelect={() => void handleCopyRecapLink()}
+                    data-testid="copy-public-recap-link"
+                  >
+                    <Link2 className="h-4 w-4" aria-hidden="true" />
+                    Copy recap link
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="min-h-11 gap-3"
+                    onSelect={() => navigate(`/recap/${publicRecapId}`)}
+                  >
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                    Open recap page
+                  </DropdownMenuItem>
+                </>
               )}
-              {isCreatingRoom
-                ? "Creating Room..."
-                : isAnonymousUser
-                  ? "Host your own room"
-                  : "Dashboard"}
-            </Button>
-          </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-          <div className="mt-5 pt-5 border-t border-border/70 flex flex-wrap items-center justify-center gap-2.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void handleExportHighlightCard("square")}
-              disabled={exportingAspect !== null}
-              data-testid="export-recap-square"
-            >
-              {exportingAspect === "square" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Square className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {canShareFiles ? "Share 1:1 Card" : "1:1 Share Card"}
-            </Button>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void handleExportHighlightCard("story")}
-              disabled={exportingAspect !== null}
-              data-testid="export-recap-story"
-            >
-              {exportingAspect === "story" ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : (
-                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {canShareFiles ? "Share 9:16 Reels/Story" : "9:16 Reels / Story Card"}
-            </Button>
-
-            {publicRecapId && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void handleCopyRecapLink()}
-                  data-testid="copy-public-recap-link"
-                >
-                  {copiedRecapUrl ? (
-                    <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-                  ) : (
-                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {copiedRecapUrl ? "Recap URL Copied" : "Copy Public Recap URL"}
-                </Button>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => navigate(`/recap/${publicRecapId}`)}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                  Open Public Page
-                </Button>
-              </>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={
+              isAnonymousUser
+                ? isAnonymousHostBlockedRematch
+                  ? handleHostIntent
+                  : () => void startHostRoom()
+                : () => navigate("/app/dashboard")
+            }
+            disabled={isCreatingRoom}
+            className="whitespace-normal"
+            data-testid={isAnonymousUser ? "guest-host-cta" : undefined}
+          >
+            {isCreatingRoom ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : isAnonymousUser ? (
+              <Play className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Home className="h-4 w-4" aria-hidden="true" />
             )}
-          </div>
+            {isCreatingRoom
+              ? "Creating Room..."
+              : isAnonymousUser
+                ? "Host your own room"
+                : "Dashboard"}
+          </Button>
+        </div>
 
-          <div className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <span>Room Code:</span>
-            <button
-              type="button"
-              onClick={handleCopyRoomCode}
-              className="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label={`Copy room code ${summary.roomCode}`}
-            >
-              <span>{summary.roomCode}</span>
-              <CopyStatusIcon copied={copiedCode} reduceMotion={reduceMotion} />
-            </button>
-          </div>
-        </Card>
+        <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+          <span>Room Code:</span>
+          <button
+            type="button"
+            onClick={handleCopyRoomCode}
+            className="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label={`Copy room code ${summary.roomCode}`}
+          >
+            <span>{summary.roomCode}</span>
+            <CopyStatusIcon copied={copiedCode} reduceMotion={reduceMotion} />
+          </button>
+        </div>
       </motion.div>
+
+      {superlatives.length > 0 && (
+        <motion.section {...enterProps(0.15)} className="space-y-4">
+          <h2 className="text-center font-display text-xl">Everyone's award</h2>
+          <ul className="grid gap-3 sm:grid-cols-2" data-testid="superlatives">
+            {superlatives.map(({ playerId, displayName, isBot, title, reason }) => (
+              <li
+                key={playerId}
+                className="flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card p-4"
+              >
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-highlight-foreground">
+                  <Award className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-display text-lg leading-tight">{title}</h3>
+                  <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <span className="truncate">{displayName}</span>
+                    {isBot && <BotBadge />}
+                  </div>
+                  <p className="text-sm text-muted-foreground">{reason}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </motion.section>
+      )}
 
       {summary.players.length > 0 && (
         <motion.div
-          {...enterProps(0.06)}
+          {...enterProps(0.2)}
           className="grid grid-cols-1 lg:grid-cols-12 gap-6"
         >
           <Card className="min-w-0 p-6 lg:col-span-7 flex flex-col justify-between">
@@ -767,15 +839,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                       >
                         {player.displayName}
                       </p>
-                      {player.isBot && (
-                        <Badge
-                          variant="outline"
-                          className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                        >
-                          <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                          BOT
-                        </Badge>
-                      )}
+                      {player.isBot && <BotBadge />}
                       <p className="text-xl font-display text-primary tabular-nums">
                         {player.score} pts
                       </p>
@@ -819,15 +883,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
                         Host
                       </Badge>
                     )}
-                    {player.isBot && (
-                      <Badge
-                        variant="outline"
-                        className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                      >
-                        <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                        BOT
-                      </Badge>
-                    )}
+                    {player.isBot && <BotBadge />}
                   </div>
                   <span className="font-bold tabular-nums shrink-0 ml-2">
                     {player.score} pts
@@ -839,18 +895,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </motion.div>
       )}
 
-      {summary.isHost && !isAnonymousHostBlockedRematch && (
-        <motion.div {...enterProps(0.09)}>
-          <HostBillingPanel
-            surface="game_over"
-            returnPath={`/play/${summary.roomId}`}
-            roomId={summary.roomId}
-            defaultOpen
-          />
-        </motion.div>
-      )}
-
-      <motion.div {...enterProps(0.12)}>
+      <motion.div {...enterProps(0.25)}>
         <Card className="p-6">
           <h2 className="text-xl font-display mb-4 text-center">Match Stats</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
@@ -900,112 +945,63 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
         </Card>
       </motion.div>
 
-      <motion.div {...enterProps(0.18)}>
-        <Card className="p-6">
-          <div className="flex items-center justify-between gap-2 mb-5">
-            <h2 className="text-xl font-display flex items-center gap-2">
-              <ImageIcon className="h-5 w-5 text-primary" aria-hidden="true" />
-              Winning Images Gallery
-            </h2>
-            {allWinningImages.length > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {allWinningImages.length}{" "}
-                {allWinningImages.length === 1 ? "highlight" : "highlights"}
-              </span>
-            )}
+      {isAnonymousSoloMatch && (
+        <div
+          className="rounded-xl max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          data-testid="solo-rematch-signin-banner"
+        >
+          <div className="space-y-1">
+            <p className="font-bold text-base">
+              Your gremlins want a rematch — sign in to host full games with friends
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Guest solo matches cap at 2 rounds. Sign in with email for unlimited rooms, custom prompt packs, and full parties.
+            </p>
           </div>
+          <Button
+            onClick={handleHostIntent}
+            className="shrink-0"
+          >
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            Sign In with Email
+          </Button>
+        </div>
+      )}
 
-          {allWinningImages.length === 0 ? (
-            <div className="rounded-xl py-10 text-center border border-dashed border-border">
-              <ImageIcon
-                className="h-8 w-8 mx-auto mb-2 text-muted-foreground/60"
-                aria-hidden="true"
-              />
-              <p className="text-sm text-muted-foreground">
-                No winning images were recorded for this match.
-              </p>
-            </div>
-          ) : (
-            <div
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-              data-testid="winning-images-gallery"
-            >
-              {allWinningImages.map((winner) => {
-                const isDownloading = downloadingImageId === winner.imageId;
-                return (
-                  <article
-                    key={`${winner.roundNumber}-${winner.imageId}`}
-                    className="flex min-w-0 flex-col rounded-xl border border-border/60 bg-card overflow-hidden"
-                  >
-                    <div className="relative aspect-square bg-muted overflow-hidden">
-                      <GameImage
-                        src={winner.imageUrl}
-                        alt={`Round ${winner.roundNumber} winning image: ${winner.promptText}`}
-                        loading="lazy"
-                        className="h-full w-full object-cover outline outline-1 -outline-offset-1 outline-[oklch(0_0_0_/_0.1)] dark:outline-[oklch(1_0_0_/_0.1)]"
-                      />
-                      <div className="rounded-md absolute top-2 left-2 px-2 py-0.5 bg-background/90 text-xs font-semibold tabular-nums">
-                        Round {winner.roundNumber}
-                      </div>
-                      <div className="rounded-md absolute top-2 right-2 px-2 py-0.5 bg-primary text-primary-foreground text-xs font-bold tabular-nums">
-                        {winner.voteCount}{" "}
-                        {winner.voteCount === 1 ? "vote" : "votes"}
-                      </div>
-                    </div>
+      {isAnonymousGuestHostedMatch && (
+        <div
+          className="rounded-xl max-w-2xl mx-auto p-4 border border-primary bg-primary/10 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          data-testid="guest-host-upgrade-banner"
+        >
+          <div className="space-y-1">
+            <p className="font-bold text-base">
+              Loved that round? Sign in with email to keep hosting &amp; unlock the $4.99 Party Pack
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Your free 3-round guest room is complete. Sign in with email to host unlimited rooms, up to 10 rounds, custom decks, and Party Packs.
+            </p>
+          </div>
+          <Button
+            onClick={handleHostIntent}
+            className="shrink-0"
+            data-testid="guest-host-upgrade-cta"
+          >
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            Sign In with Email
+          </Button>
+        </div>
+      )}
 
-                    <div className="p-4 flex flex-col flex-1 justify-between gap-3">
-                      <div className="space-y-1.5">
-                        <p className="text-xs text-muted-foreground line-clamp-2">
-                          {winner.question}
-                        </p>
-                        <p className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">
-                          “{winner.promptText}”
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
-                        <span className="text-xs font-medium text-primary min-w-0 inline-flex items-center gap-1.5">
-                          <span className="truncate">by {winner.authorName}</span>
-                          {winner.authorIsBot && (
-                            <Badge
-                              variant="outline"
-                              className="gap-1 px-2 border-warning/60 bg-warning/20 text-foreground"
-                            >
-                              <Bot className="h-2.5 w-2.5" aria-hidden="true" />
-                              BOT
-                            </Badge>
-                          )}
-                        </span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDownloadImage(winner)}
-                          disabled={isDownloading}
-                          aria-label={`Download Round ${winner.roundNumber} winning image`}
-                          className="shrink-0"
-                        >
-                          {isDownloading ? (
-                            <Loader2
-                              className="h-3.5 w-3.5 animate-spin"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <Download
-                              className="h-3.5 w-3.5"
-                              aria-hidden="true"
-                            />
-                          )}
-                          Save
-                        </Button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-      </motion.div>
+      {summary.isHost && !isAnonymousHostBlockedRematch && (
+        <motion.div {...enterProps(0.3)}>
+          <HostBillingPanel
+            surface="game_over"
+            returnPath={`/play/${summary.roomId}`}
+            roomId={summary.roomId}
+            defaultOpen
+          />
+        </motion.div>
+      )}
     </div>
   );
 };

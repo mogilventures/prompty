@@ -13,6 +13,7 @@ export const getRoastContext = internalQuery({
     v.null(),
     v.object({
       question: v.string(),
+      intro: v.optional(roastLineValidator),
       winners: v.array(
         v.object({
           imageId: v.id("generatedImages"),
@@ -46,7 +47,12 @@ export const getRoastContext = internalQuery({
       })
     );
 
-    return { question: round.customPromptText ?? card?.text ?? "", winners };
+    const intro = round.roastLines?.find((entry) => entry.kind === "intro");
+    return {
+      question: round.customPromptText ?? card?.text ?? "",
+      ...(intro ? { intro } : {}),
+      winners,
+    };
   },
 });
 

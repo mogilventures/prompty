@@ -1,10 +1,3 @@
-/**
- * Web-first haptic feedback helper backed by the Vibration API.
- *
- * Safely no-ops in environments without `navigator.vibrate` (desktop browsers,
- * iOS Safari, SSR) or when vibration is blocked outside a user gesture.
- */
-
 export const ImpactStyle = {
   Light: "LIGHT",
   Medium: "MEDIUM",
@@ -32,6 +25,6 @@ export function triggerWebHaptic(
   try {
     navigator.vibrate(HAPTIC_DURATION_MS[style]);
   } catch {
-    // Browsers may reject vibration calls outside an active user gesture.
+    return;
   }
 }

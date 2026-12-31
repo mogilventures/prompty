@@ -1,237 +1,123 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import React, { useEffect, useRef } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Check } from "lucide-react";
 import { GenerationErrorBanner } from "@/components/game/GenerationErrorBanner";
+import { JoinedSentence } from "@/components/game/JoinedSentence";
+import { PhaseHeading } from "@/components/game/PhaseHeading";
 import type { BasePhaseProps } from "@/features/game/types";
-import { Check, EyeOff, Loader2, Sparkles, Zap } from "lucide-react";
+import { playGameSfx } from "@/lib/gameSfx";
+import { cn } from "@/lib/utils";
 
-const EASE_OUT = [0.23, 1, 0.32, 1] as const;
-
-const LOADING_MESSAGES = [
-  "Painting all prompts in parallel...",
-  "Mixing pixels with chaos...",
-  "Developing anonymous mystery cards...",
-  "Consulting the digital muse...",
-  "Sealing entries for blind voting...",
-  "Calibrating comedy sensors...",
+const SILHOUETTES = [
+  { sky: "bg-primary/50", body: "left-[20%] top-[30%] h-[55%] w-[40%] bg-highlight", accent: "right-[15%] top-[15%] h-[30%] w-[30%] bg-success" },
+  { sky: "bg-highlight/60", body: "left-[30%] top-[20%] h-[65%] w-[45%] bg-primary", accent: "bottom-[10%] left-[10%] h-[25%] w-[35%] bg-foreground" },
+  { sky: "bg-success/50", body: "left-[15%] top-[40%] h-[45%] w-[60%] bg-warning", accent: "right-[20%] top-[10%] h-[35%] w-[25%] bg-primary" },
+  { sky: "bg-warning/50", body: "left-[35%] top-[25%] h-[60%] w-[35%] bg-foreground", accent: "left-[10%] top-[15%] h-[30%] w-[30%] bg-primary" },
 ];
 
-const GeneratingPhase: React.FC<BasePhaseProps> = ({
-  gameState,
-  timeRemaining,
-}) => {
-  const { players } = gameState;
+function PaintingSlot({ index, isReady }: { index: number; isReady: boolean }) {
   const reduceMotion = useReducedMotion() ?? false;
-  const [messageIndex, setMessageIndex] = useState(0);
-
-  const expectedCount = Math.max(
-    1,
-    gameState.round?.generationExpectedCount ?? players.length
-  );
-  const completedCount = Math.min(
-    expectedCount,
-    Math.max(0, gameState.round?.generationCompletedCount ?? 0)
-  );
-  const progress = expectedCount > 0 ? (completedCount / expectedCount) * 100 : 0;
-  const isComplete = completedCount >= expectedCount && expectedCount > 0;
-  const isNearComplete = isComplete || timeRemaining <= 2;
-
-  const slotIndices = useMemo(
-    () => Array.from({ length: expectedCount }, (_, index) => index),
-    [expectedCount]
-  );
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setMessageIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
-    }, 2200);
-    return () => clearInterval(interval);
-  }, []);
+  const silhouette = SILHOUETTES[index % SILHOUETTES.length];
 
   return (
-    <div
-      className="space-y-6 relative overflow-hidden"
-      data-testid="generating-phase"
+    <li
+      className={cn(
+        "relative w-[calc((100%-1.5rem)/3)] sm:w-[calc((100%-2.25rem)/4)] aspect-square overflow-hidden rounded-xl border bg-muted transition-colors duration-150",
+        isReady ? "border-success" : "border-dashed border-border"
+      )}
+      aria-label={`Painting ${index + 1}: ${isReady ? "ready" : "in progress"}`}
+      data-testid={`generation-slot-${index + 1}`}
+      data-arrived={isReady}
     >
-      <GenerationErrorBanner message={gameState.round?.generationError} />
+      {isReady ? (
+        <motion.div
+          initial={{ opacity: 0, transform: reduceMotion ? "scale(1)" : "scale(0.94)" }}
+          animate={{ opacity: 1, transform: "scale(1)" }}
+          transition={{ type: "spring", duration: 0.35, bounce: reduceMotion ? 0 : 0.2 }}
+          className="absolute inset-0"
+          aria-hidden="true"
+        >
+          <div className={cn("absolute -inset-[20%] blur-[20px]", silhouette.sky)}>
+            <span className={cn("absolute rounded-full", silhouette.body)} />
+            <span className={cn("absolute rounded-full", silhouette.accent)} />
+          </div>
+          <span className="absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-success text-success-foreground">
+            <Check className="h-4 w-4" />
+          </span>
+        </motion.div>
+      ) : (
+        <span
+          className="absolute inset-0 flex items-center justify-center font-display text-2xl tabular-nums text-muted-foreground"
+          aria-hidden="true"
+        >
+          {index + 1}
+        </span>
+      )}
+    </li>
+  );
+}
 
-      <div className="text-center space-y-3 relative z-10">
-        <div className="rounded-full inline-flex flex-wrap items-center justify-center gap-2 px-3 py-1 bg-primary/10 text-xs font-semibold text-primary">
-          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-          Prompts Sealed · Anonymous Until Voting
-        </div>
+const GeneratingPhase: React.FC<BasePhaseProps> = ({ gameState }) => {
+  const { players, round, myPrompt } = gameState;
+  const expectedCount = Math.max(1, round?.generationExpectedCount ?? players.length);
+  const completedCount = Math.min(expectedCount, round?.generationCompletedCount ?? 0);
+  const isComplete = completedCount >= expectedCount;
+  const previousCount = useRef(completedCount);
 
-        <h2 className="text-2xl md:text-3xl font-display flex items-center justify-center gap-3">
-          <Sparkles className="hidden sm:block w-5 h-5 text-primary shrink-0" aria-hidden="true" />
-          <span className="min-w-0">Generating AI Masterpieces</span>
-          <Sparkles className="hidden sm:block w-5 h-5 text-primary shrink-0" aria-hidden="true" />
-        </h2>
+  useEffect(() => {
+    if (completedCount > previousCount.current) playGameSfx("tick");
+    previousCount.current = completedCount;
+  }, [completedCount]);
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={messageIndex}
-            initial={reduceMotion ? undefined : { opacity: 0, y: 8 }}
-            animate={reduceMotion ? undefined : { opacity: 1, y: 0 }}
-            exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="text-base text-muted-foreground flex items-center justify-center gap-2"
-          >
-            <Loader2 className="w-4 h-4 animate-spin text-primary" aria-hidden="true" />
-            <span>{LOADING_MESSAGES[messageIndex]}</span>
-          </motion.div>
-        </AnimatePresence>
+  return (
+    <div className="space-y-6" data-testid="generating-phase">
+      <GenerationErrorBanner message={round?.generationError} />
 
-        <AnimatePresence initial={false}>
-          {isComplete && (
-            <motion.div
-              key="all-ready"
-              initial={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
-              animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              className="text-base font-semibold text-success flex items-center justify-center gap-2"
-              role="status"
-            >
-              <Zap className="w-4 h-4" aria-hidden="true" />
-              <span>All masterpieces ready! Opening the voting arena...</span>
-            </motion.div>
-          )}
-          {!isComplete && isNearComplete && (
-            <motion.div
-              key="almost-ready"
-              initial={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
-              animate={reduceMotion ? undefined : { opacity: 1, scale: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, scale: 0.94 }}
-              transition={{ duration: 0.22, ease: EASE_OUT }}
-              className="text-base font-semibold text-primary flex items-center justify-center gap-2"
-            >
-              <Zap className="w-4 h-4" aria-hidden="true" />
-              <span>Get ready to vote!</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      <div className="space-y-3 text-center">
+        <PhaseHeading>Generating AI masterpieces</PhaseHeading>
+        {round && (
+          <p className="mx-auto max-w-2xl text-xl" data-testid="generating-own-prompt">
+            {myPrompt ? (
+              <JoinedSentence question={round.question} punchline={myPrompt} />
+            ) : (
+              <span className="text-muted-foreground">{round.question}</span>
+            )}
+          </p>
+        )}
       </div>
 
-      <div className="space-y-2 relative z-10">
-        <div className="flex flex-wrap justify-between items-center gap-x-3 text-sm">
-          <span className="font-medium">
-            {isComplete ? "Generation Complete" : "Live Arrival Progress"}
-          </span>
-          <span
-            className="text-muted-foreground font-bold tabular-nums"
-            data-testid="generation-counter"
-          >
-            {completedCount}/{expectedCount} arrived
-          </span>
-        </div>
-        <div className="h-3 bg-muted rounded-full overflow-hidden">
-          <motion.div
-            className={`h-full ${
+      <div className="mx-auto max-w-2xl space-y-2">
+        <p
+          className="text-center font-display text-lg tabular-nums"
+          data-testid="generation-counter"
+        >
+          {isComplete
+            ? "Every painting is ready"
+            : `${completedCount} of ${expectedCount} paintings ready`}
+        </p>
+        <div
+          className="h-3 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Paintings ready"
+          aria-valuemin={0}
+          aria-valuemax={expectedCount}
+          aria-valuenow={completedCount}
+        >
+          <div
+            className={cn(
+              "h-full origin-left transition-transform duration-300 ease-out motion-reduce:transition-none",
               isComplete ? "bg-success" : "bg-primary"
-            }`}
-            initial={false}
-            animate={{ width: `${progress}%` }}
-            transition={{ duration: 0.25, ease: EASE_OUT }}
+            )}
+            style={{ transform: `scaleX(${completedCount / expectedCount})` }}
           />
         </div>
-        <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground tabular-nums">
-          <span>
-            {isComplete
-              ? "Transitioning to voting..."
-              : "Up to 6 images rendering in parallel"}
-          </span>
-          <span>
-            {isComplete ? "Ready" : `Safety timer: ${timeRemaining}s`}
-          </span>
-        </div>
       </div>
 
-      <div className="space-y-3 relative z-10">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {slotIndices.map((slotIndex) => {
-            const isArrived = slotIndex < completedCount;
-            const slotNumber = slotIndex + 1;
-
-            return (
-              <div
-                key={slotIndex}
-                className="space-y-2"
-                data-testid={`generation-slot-${slotNumber}`}
-                data-arrived={isArrived ? "true" : "false"}
-              >
-                <div className="relative aspect-square" style={{ perspective: 900 }}>
-                  <AnimatePresence mode="wait" initial={false}>
-                    {isArrived ? (
-                      <motion.div
-                        key="arrived"
-                        initial={
-                          reduceMotion
-                            ? { opacity: 0 }
-                            : { opacity: 0, rotateY: -78, scale: 0.94 }
-                        }
-                        animate={
-                          reduceMotion
-                            ? { opacity: 1 }
-                            : { opacity: 1, rotateY: 0, scale: 1 }
-                        }
-                        transition={{ duration: 0.28, ease: EASE_OUT }}
-                        className="rounded-xl absolute inset-0 border border-success bg-success/15 flex flex-col items-center justify-center p-3 text-center gap-2"
-                      >
-                        <div className="rounded-full w-10 h-10 bg-success text-success-foreground flex items-center justify-center">
-                          <Check className="w-5 h-5" aria-hidden="true" />
-                        </div>
-                        <span className="text-xs font-bold text-success">
-                          Sealed &amp; Ready
-                        </span>
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          Mystery Card #{slotNumber}
-                        </span>
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="pending"
-                        initial={false}
-                        exit={
-                          reduceMotion
-                            ? { opacity: 0 }
-                            : { opacity: 0, rotateY: 78, scale: 0.94 }
-                        }
-                        transition={{ duration: 0.2, ease: EASE_OUT }}
-                        className="rounded-xl absolute inset-0 border border-border bg-muted flex flex-col items-center justify-center p-3 text-center gap-2 overflow-hidden"
-                      >
-                        {!reduceMotion && (
-                          <motion.div
-                            className="absolute inset-x-0 h-0.5 bg-primary/60"
-                            animate={{ top: ["0%", "100%"] }}
-                            transition={{
-                              duration: 1.6,
-                              repeat: Infinity,
-                              delay: (slotIndex % 4) * 0.25,
-                              ease: "linear",
-                            }}
-                          />
-                        )}
-                        <Loader2
-                          className="w-6 h-6 animate-spin text-primary"
-                          aria-hidden="true"
-                        />
-                        <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                          Slot #{slotNumber}
-                        </span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div className="text-center">
-                  <p className="text-xs font-semibold tabular-nums">
-                    {isArrived ? `Artwork #${slotNumber} Arrived` : `Rendering #${slotNumber}...`}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <ul className="mx-auto flex max-w-3xl flex-wrap justify-center gap-3">
+        {Array.from({ length: expectedCount }, (_, index) => (
+          <PaintingSlot key={index} index={index} isReady={index < completedCount} />
+        ))}
+      </ul>
     </div>
   );
 };

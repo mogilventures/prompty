@@ -1,25 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { setAudioMuted, useAudioMuted } from "@/lib/audioPrefs";
+import { unlockGameSfx } from "@/lib/gameSfx";
 import { canSpeak, startVoicePlayback } from "@/lib/voicePlayback";
 
-const MUTE_KEY = "prompty-voice-muted";
 const SILENT_CLIP =
   "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==";
-
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function saveMuted(muted: boolean): void {
-  try {
-    localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
-  } catch (error) {
-    console.warn("Could not save voice preference", error);
-  }
-}
 
 interface VoiceHostOptions {
   roomKey: string | undefined;
@@ -38,7 +23,7 @@ export function useVoiceHost({
 }: VoiceHostOptions) {
   const supported = canSpeak() || typeof Audio !== "undefined";
   const [unlocked, setUnlocked] = useState(false);
-  const [muted, setMuted] = useState(readMuted);
+  const muted = useAudioMuted();
   const [failedAudioUrl, setFailedAudioUrl] = useState<string>();
   const audio = useRef<HTMLAudioElement>();
   const played = useRef("");
@@ -69,14 +54,11 @@ export function useVoiceHost({
     }
     if (canSpeak()) window.speechSynthesis.speak(new SpeechSynthesisUtterance(" "));
     setUnlocked(true);
-    setMuted(false);
-    saveMuted(false);
+    setAudioMuted(false);
+    unlockGameSfx();
   }, []);
 
-  const toggleMute = useCallback(() => {
-    saveMuted(!muted);
-    setMuted(!muted);
-  }, [muted]);
+  const toggleMute = useCallback(() => setAudioMuted(!muted), [muted]);
 
   const active = unlocked && !muted;
   const studio = active && audioUrl !== undefined && audioUrl !== failedAudioUrl;
