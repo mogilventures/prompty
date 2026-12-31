@@ -384,7 +384,7 @@ test.describe("Authentication Flow", () => {
 
     await page.getByRole("button", { name: /sign out/i }).click();
 
-    await expect(page.getByRole("heading", { level: 1, name: /worst ideas into instant ai art/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { level: 1, name: /DMV license photo taken right after/i })).toBeVisible({ timeout: 10000 });
   });
 });
 

@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { HelmetProvider } from "react-helmet-async";
@@ -41,14 +41,17 @@ function PostLoginRedirect() {
 }
 
 function useScrollToTopOnNavigate() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const navigationType = useNavigationType();
+  const prevPathnameRef = useRef(pathname);
 
   useLayoutEffect(() => {
-    if (navigationType !== "POP") {
+    const pathnameChanged = pathname !== prevPathnameRef.current;
+    prevPathnameRef.current = pathname;
+    if (pathnameChanged && !hash && navigationType !== "POP") {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
-  }, [pathname, navigationType]);
+  }, [pathname, hash, navigationType]);
 }
 
 function AppRoutes() {
