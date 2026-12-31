@@ -7,7 +7,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuthActions } from "@convex-dev/auth/react";
@@ -161,9 +160,9 @@ const Login = () => {
                     <div className="mx-auto mb-4 w-16 h-16 bg-primary/15 rounded-full flex items-center justify-center">
                       <Gamepad2 className="w-8 h-8 text-primary" aria-hidden="true" />
                     </div>
-                    <CardTitle id="login-title" className="text-2xl">
+                    <h1 id="login-title" className="font-display text-2xl leading-tight">
                       Sign in or create account
-                    </CardTitle>
+                    </h1>
                     <CardDescription className="text-sm">
                       {step === "email"
                         ? "Enter your email to get a 6-digit login code"

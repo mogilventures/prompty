@@ -169,3 +169,4 @@ dist-capacitor/
 
 # MCP server directories
 .playwright-mcp/
+test-results/ui-gate/

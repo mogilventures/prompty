@@ -764,7 +764,7 @@ const GameOverPhase: React.FC<GameOverPhaseProps> = ({
           <button
             type="button"
             onClick={handleCopyRoomCode}
-            className="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex items-center gap-1.5 min-h-9 rounded-lg px-2.5 py-1 border border-border bg-muted/60 font-mono text-sm font-semibold text-foreground hover:border-primary/60 transition-[border-color,transform] duration-150 active:scale-[0.96] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={`Copy room code ${summary.roomCode}`}
           >
             <span>{summary.roomCode}</span>
